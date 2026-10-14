@@ -1,9 +1,14 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { Lock, Mail, ShieldCheck, User } from "lucide-react";
 import { api, setSession } from "../api";
 import Logo from "../components/Logo";
-import Aurora from "../components/Aurora";
+
+/** Демо-аккаунты из backend/src/seed.ts — выбор роли заполняет email. */
+const DEMO: [string, string, string][] = [
+  ["student@skillup.ru", "Студент", "Расписание, записи уроков, тесты"],
+  ["teacher@skillup.ru", "Преподаватель", "Курсы, вебинары, проверка заданий"],
+  ["admin@skillup.ru", "Администратор", "Пользователи, роли, безопасность"],
+];
 
 export default function Login() {
   const navigate = useNavigate();
@@ -53,46 +58,39 @@ export default function Login() {
     }
   };
 
+  const title = pending ? "Код подтверждения" : mode === "login" ? "Вход на платформу" : "Регистрация";
+
   return (
-    <div className="min-h-screen grid lg:grid-cols-2">
-      <Aurora />
-      <div className="hidden lg:flex flex-col justify-between p-12">
-        <Logo size={40} />
-        <div>
-          <span className="chip mb-5">Платформа онлайн-обучения</span>
-          <h1 className="text-4xl font-extrabold leading-tight text-slate-900">
-            Учитесь <span className="neon-text">везде</span>, растите <span className="neon-text">быстрее</span>
-          </h1>
-          <p className="mt-4 max-w-md text-slate-500">
-            Курсы, записи уроков, форум, WebRTC-вебинары до 500 зрителей и именные сертификаты.
-          </p>
-          <ul className="mt-8 space-y-3 text-sm text-slate-600">
-            {[
-              "Интерактивные тесты с автопроверкой",
-              "Вебинары с чатом и записью",
-              "Домашние задания с отзывом преподавателя",
-            ].map((t) => (
-              <li key={t} className="flex items-center gap-2.5">
-                <ShieldCheck size={16} className="shrink-0 text-neon-300" />
-                {t}
-              </li>
-            ))}
-          </ul>
-        </div>
-        <p className="text-sm text-slate-500">Демо: student@skillup.ru / password123</p>
-      </div>
-      <div className="flex items-center justify-center p-8">
-        <form onSubmit={submit} className="card w-full max-w-md p-8 space-y-4">
-          <div className="lg:hidden">
-            <Logo size={40} />
+    <div className="grid min-h-dvh place-items-center p-5">
+      <form
+        onSubmit={submit}
+        className="w-full max-w-[430px] rounded-[18px] border border-slate-200 bg-white p-7"
+      >
+        <Logo size={32} />
+        <h1 className="mb-1.5 mt-[18px] font-display text-[1.3rem] font-bold leading-tight">{title}</h1>
+        <p className="mb-4 text-slate-500">
+          {pending
+            ? "Введите 6 цифр из приложения-аутентификатора."
+            : mode === "login"
+              ? "Войдите по email или выберите демо-роль."
+              : "Создайте аккаунт студента или преподавателя."}
+        </p>
+
+        {error && (
+          <div className="mb-3 rounded-lg border border-[#c2264b]/30 bg-[#c2264b]/5 p-3 text-sm text-[#c2264b]">
+            {error}
           </div>
-          <h2 className="text-2xl font-extrabold">{pending ? "Код 2FA" : mode === "login" ? "Вход" : "Регистрация"}</h2>
-          {error && <div className="text-sm text-red-600 bg-red-50 border border-red-100 p-3 rounded-xl">{error}</div>}
+        )}
+
+        <div className="space-y-2.5">
           {pending ? (
             <input
-              className="input text-center text-lg tracking-[0.3em]"
-              placeholder="000000"
+              className="input"
+              placeholder="123456"
               inputMode="numeric"
+              maxLength={6}
+              autoFocus
+              aria-label="Код"
               value={code}
               onChange={(e) => setCode(e.target.value)}
             />
@@ -100,58 +98,78 @@ export default function Login() {
             <>
               {mode === "register" && (
                 <>
-                  <div className="relative">
-                    <User size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
-                    <input
-                      className="input pl-10"
-                      placeholder="ФИО"
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                    />
-                  </div>
-                  <select className="input" value={role} onChange={(e) => setRole(e.target.value)}>
+                  <input
+                    className="input"
+                    placeholder="Имя и фамилия"
+                    aria-label="Имя и фамилия"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                  />
+                  <select className="input" aria-label="Роль" value={role} onChange={(e) => setRole(e.target.value)}>
                     <option value="STUDENT">Студент</option>
                     <option value="TEACHER">Преподаватель</option>
                   </select>
                 </>
               )}
-              <div className="relative">
-                <Mail size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
-                <input
-                  className="input pl-10"
-                  placeholder="Email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              </div>
-              <div className="relative">
-                <Lock size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
-                <input
-                  className="input pl-10"
-                  type="password"
-                  placeholder="Пароль"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              </div>
+              <input
+                className="input"
+                placeholder="Email"
+                aria-label="Email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+              <input
+                className="input"
+                type="password"
+                placeholder="Пароль"
+                aria-label="Пароль"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
             </>
           )}
-          <button className="btn btn-primary btn-lg btn-block">Продолжить</button>
-          {!pending && (
-            <button
-              type="button"
-              className="w-full text-sm text-slate-500"
-              onClick={() => setMode(mode === "login" ? "register" : "login")}
-            >
-              {mode === "login" ? "Нет аккаунта? Регистрация" : "Уже есть аккаунт? Вход"}
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <button className="btn btn-primary">{pending ? "Войти" : mode === "login" ? "Войти" : "Создать аккаунт"}</button>
+          {pending ? (
+            <button type="button" className="lnk" onClick={() => setPending(null)}>
+              Назад
+            </button>
+          ) : (
+            <button type="button" className="lnk" onClick={() => setMode(mode === "login" ? "register" : "login")}>
+              {mode === "login" ? "Регистрация" : "Уже есть аккаунт"}
             </button>
           )}
-          <Link to="/verify" className="block text-center text-xs text-slate-500">
-            Проверить сертификат
-          </Link>
-        </form>
-      </div>
+        </div>
+
+        {!pending && mode === "login" && (
+          <div className="mt-5">
+            <small className="block text-[13px] text-slate-500">Демо-вход, пароль password123</small>
+            {DEMO.map(([mail, name, hint]) => (
+              <button
+                key={mail}
+                type="button"
+                onClick={() => {
+                  setEmail(mail);
+                  setPassword("password123");
+                }}
+                className={`mt-2.5 block w-full rounded-[10px] border px-3.5 py-3 text-left transition hover:border-neon-600 ${
+                  email === mail ? "border-neon-600 bg-neon-50" : "border-slate-200 bg-slate-50"
+                }`}
+              >
+                <b>{name}</b>
+                <span className="block text-sm text-slate-500">{hint}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        <Link to="/verify" className="lnk mt-5 block">
+          Проверить подлинность сертификата
+        </Link>
+      </form>
     </div>
   );
 }

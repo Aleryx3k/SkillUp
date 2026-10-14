@@ -18,16 +18,20 @@
   }
 
   body {
-    @apply bg-slate-50 text-slate-800 antialiased;
-    /* Один мягкий индиго-подсвет сверху — лёгкая глубина без «грязных» переливов */
-    background-image:
-      radial-gradient(1200px 700px at 50% -20%, rgba(99, 102, 241, 0.08), transparent 70%);
-    background-attachment: fixed;
+    @apply bg-slate-50 text-slate-900 antialiased;
+    font-size: 15px;
+    line-height: 1.55;
+  }
+
+  h1,
+  h2,
+  h3 {
+    overflow-wrap: anywhere;
   }
 
   ::selection {
-    background: rgba(99, 102, 241, 0.22);
-    color: #1e1b4b;
+    background: #ffe45c;
+    color: #14152e;
   }
 
   /* Скроллбар в стиле темы */
@@ -43,19 +47,19 @@
     background: transparent;
   }
   *::-webkit-scrollbar-thumb {
-    background: linear-gradient(180deg, rgba(99, 102, 241, 0.45), rgba(129, 140, 248, 0.45));
+    background: #c9cde2;
     border-radius: 999px;
     border: 2px solid transparent;
     background-clip: padding-box;
   }
   *::-webkit-scrollbar-thumb:hover {
-    background: linear-gradient(180deg, rgba(79, 70, 229, 0.7), rgba(99, 102, 241, 0.7));
+    background: #9497b3;
     background-clip: padding-box;
   }
 
-  /* Фокус по умолчанию — индиго-кольцо */
+  /* Фокус по умолчанию — толстая кобальтовая обводка, как в макете */
   :where(a, button, input, select, textarea):focus-visible {
-    outline: 2px solid rgba(79, 70, 229, 0.55);
+    outline: 3px solid #2f4bff;
     outline-offset: 2px;
   }
 }
@@ -63,7 +67,7 @@
 @layer components {
   /* ================================================================== панели */
   .glass {
-    @apply rounded-2xl border border-slate-200/70 bg-white shadow-card;
+    @apply rounded-xl border border-slate-200 bg-white;
   }
 
   .glass-strong {
@@ -71,107 +75,110 @@
   }
 
   /* ================================================================= кнопки */
+  /* Кнопки-«таблетки»: сплошная кобальтовая или контурная */
   .btn {
     @apply relative inline-flex select-none items-center justify-center gap-2 overflow-hidden
-      rounded-xl px-4 py-2.5 text-sm font-semibold transition duration-200
-      focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon-400/60
-      disabled:pointer-events-none disabled:opacity-50;
+      rounded-full px-5 py-2.5 text-sm font-bold transition duration-200
+      focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-neon-600
+      disabled:cursor-not-allowed disabled:opacity-45;
   }
 
   .btn-primary {
-    @apply bg-neon-600 font-bold text-white shadow-glow
-      hover:bg-neon-700 active:scale-[.98];
+    @apply bg-neon-600 text-white hover:bg-neon-700 active:scale-[.98];
+  }
+
+  /* Лимонная кнопка — на синих баннерах */
+  .btn-lemon {
+    @apply bg-lm text-ink hover:brightness-95 active:scale-[.98];
   }
 
   .btn-dark {
-    @apply border border-slate-200 bg-white text-slate-800
-      hover:border-neon-300 hover:bg-neon-50 active:scale-[.98];
+    @apply border-[1.5px] border-neon-600 bg-transparent px-4 py-[7px] text-neon-600
+      hover:bg-neon-50 active:scale-[.98];
   }
 
   .btn-success {
-    @apply bg-emerald-600 font-bold text-white shadow-[0_1px_2px_rgba(15,23,42,.10),0_6px_16px_-8px_rgba(5,150,105,.5)]
-      hover:bg-emerald-700 active:scale-[.98];
+    @apply bg-emerald-700 text-white hover:bg-emerald-800 active:scale-[.98];
   }
 
   .btn-danger {
-    @apply bg-red-600 font-bold text-white shadow-[0_1px_2px_rgba(15,23,42,.10),0_6px_16px_-8px_rgba(225,29,72,.5)]
-      hover:bg-red-700 active:scale-[.98];
+    @apply bg-[#c2264b] text-white hover:brightness-95 active:scale-[.98];
   }
 
   .btn-ghost {
-    @apply text-slate-600 hover:bg-slate-100 hover:text-slate-900;
+    @apply font-semibold text-slate-600 hover:bg-neon-50 hover:text-slate-900;
   }
 
   .btn-outline {
-    @apply border border-slate-200 bg-white text-slate-700
-      hover:border-neon-300 hover:bg-neon-50 hover:text-neon-700;
+    @apply border-[1.5px] border-neon-600 bg-transparent px-4 py-[7px] text-neon-600
+      hover:bg-neon-50;
   }
 
   .btn-sm {
-    @apply rounded-lg px-3 py-1.5 text-xs;
+    @apply px-3.5 py-1.5 text-xs;
   }
 
   .btn-lg {
-    @apply rounded-2xl px-6 py-3.5 text-base;
+    @apply px-7 py-3 text-base;
   }
 
   .btn-block {
     @apply w-full;
   }
 
+  /* Текстовая ссылка-кнопка */
+  .lnk {
+    @apply text-left text-sm font-semibold text-neon-600 hover:underline;
+  }
+
   /* Кнопка-иконка (шапка, меню) */
   .icon-btn {
-    @apply inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl
-      text-slate-500 transition duration-200 hover:bg-slate-100 hover:text-neon-600
-      focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon-400/60;
+    @apply inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg
+      text-slate-500 transition duration-200 hover:bg-neon-50 hover:text-neon-600;
   }
 
   /* =================================================================== поля */
   .input {
-    @apply w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-800
+    @apply w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-[15px] text-slate-900
       placeholder:text-slate-400 transition duration-200
-      focus:border-neon-400 focus:outline-none focus:ring-4 focus:ring-neon-400/15;
+      focus:border-neon-600 focus:outline-none;
   }
 
   textarea.input {
-    @apply py-3;
+    @apply min-h-[70px] resize-y;
   }
 
   select.input {
-    @apply cursor-pointer;
+    @apply cursor-pointer py-2;
   }
 
   /* =============================================================== карточки */
   .card {
-    @apply glass shadow-card;
+    @apply glass;
   }
 
   .card-hover {
-    @apply transition duration-300 hover:-translate-y-0.5 hover:border-neon-300/60
-      hover:shadow-pop;
+    @apply transition duration-200 hover:-translate-y-[3px] hover:shadow-pop;
   }
 
-  /* Акцентная кромка сверху — проявляется при наведении */
+  /* Раньше — неоновая кромка; в плоской теме ничего не добавляет */
   .card-lit {
-    @apply relative overflow-hidden;
+    @apply relative;
   }
-  .card-lit::before {
-    content: "";
-    position: absolute;
-    inset-inline: 20%;
-    top: 0;
-    height: 1px;
-    background: linear-gradient(90deg, transparent, rgba(79, 70, 229, 0.7), rgba(99, 102, 241, 0.7), transparent);
-    opacity: 0;
-    transition: opacity 0.3s ease;
-  }
-  .card-lit:hover::before {
-    opacity: 1;
+
+  /* Синий баннер «Ближайший вебинар» со срезанным нижним правым углом */
+  .hero {
+    @apply flex flex-wrap items-center justify-between gap-4 bg-neon-600 p-6 text-white;
+    border-radius: 18px 18px 4px 18px;
   }
 
   /* ================================================================ страницы */
   .page-title {
-    @apply text-3xl font-extrabold tracking-tight text-slate-900;
+    @apply font-display text-[1.35rem] font-bold leading-tight text-slate-900 sm:text-2xl;
+  }
+
+  .section-title {
+    @apply text-base font-extrabold text-slate-900;
   }
 
   .neon-text {
@@ -179,32 +186,44 @@
   }
 
   .field-label {
-    @apply mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500;
+    @apply mb-1.5 block text-xs font-semibold text-slate-500;
   }
 
+  /* Метка-«пилюля»: синяя по умолчанию, розовая (.chip-pk), зелёная (.chip-ok) */
   .chip {
-    @apply inline-flex items-center gap-1.5 rounded-full border border-slate-200
-      bg-white px-3 py-1 text-xs font-semibold text-slate-600;
+    @apply inline-flex items-center gap-1.5 rounded-full bg-neon-50 px-2.5 py-0.5 text-xs font-semibold text-neon-600;
+  }
+  .chip-pk {
+    @apply bg-pk text-white;
+  }
+  .chip-ok {
+    @apply bg-[#d6f5e8] text-[#0b5c41];
   }
 
-  /* Плитка статистики */
+  /* Плитка статистики: подпись сверху, крупное число шрифтом Unbounded */
   .stat {
-    @apply glass card-hover p-5;
+    @apply glass p-[18px];
+  }
+
+  .stat-value {
+    @apply my-0.5 block font-display text-[1.7rem] font-bold leading-tight text-slate-900;
   }
 
   .stat-icon {
-    @apply mb-3 grid h-11 w-11 place-items-center rounded-xl bg-neon-gradient-soft
-      text-neon-600 ring-1 ring-inset ring-neon-500/10;
+    @apply mb-2 grid h-9 w-9 place-items-center rounded-lg bg-neon-50 text-neon-600;
   }
 
   /* Прогресс-бар */
   .progress {
-    @apply h-2 w-full overflow-hidden rounded-full bg-slate-100 ring-1 ring-inset ring-slate-200/70;
+    @apply h-2 w-full overflow-hidden rounded-full bg-slate-200;
   }
 
   .progress-bar {
-    @apply relative h-full rounded-full bg-neon-gradient bg-[length:200%_100%]
-      transition-[width] duration-700 ease-out;
+    @apply h-full rounded-full bg-neon-600 transition-[width] duration-700 ease-out;
+  }
+
+  .progress-pk .progress-bar {
+    @apply bg-pk;
   }
 
   /* Skeleton-загрузка */

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
+import WeekCalendar from "../components/WeekCalendar";
 
 type Webinar = {
   id: string;
@@ -21,6 +22,7 @@ export default function Schedule() {
   return (
     <div className="space-y-6">
       <h1 className="page-title">Расписание</h1>
+      <WeekCalendar items={items} />
       <div className="space-y-3">
         {items.map((w) => (
           <Link key={w.id} to={`/webinars/${w.id}`} className="card card-hover block p-5">

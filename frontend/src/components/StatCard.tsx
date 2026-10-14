@@ -1,8 +1,9 @@
 import type { LucideIcon } from "lucide-react";
-import { useCountUp, useReveal, useTilt } from "../hooks/useMotion";
+import { useCountUp } from "../hooks/useMotion";
 
 type StatCardProps = {
-  icon: LucideIcon;
+  /** Оставлен для совместимости: в плоской теме плитки без иконок. */
+  icon?: LucideIcon;
   label: string;
   /** Число «догоняет» значение с анимацией. */
   value: number;
@@ -10,36 +11,22 @@ type StatCardProps = {
   suffix?: string;
   /** Знаков после запятой (для среднего балла). */
   decimals?: number;
-  /** Задержка появления — каскад плиток. */
+  /** Каскад: чуть разная длительность счётчика у соседних плиток. */
   index?: number;
 };
 
-/** Плитка статистики: 3D-наклон за курсором, появление при скролле, счётчик числа. */
-export default function StatCard({
-  icon: Icon,
-  label,
-  value,
-  suffix = "",
-  decimals = 0,
-  index = 0,
-}: StatCardProps) {
-  const tiltRef = useTilt<HTMLDivElement>(6);
-  const revealRef = useReveal<HTMLDivElement>();
+/** Плитка статистики из макета: подпись сверху, крупное число шрифтом Unbounded. */
+export default function StatCard({ label, value, suffix = "", decimals = 0, index = 0 }: StatCardProps) {
   const animated = useCountUp(value, 700 + index * 120);
   const shown = decimals ? animated.toFixed(decimals) : Math.round(animated);
 
   return (
-    <div ref={revealRef} className="reveal" style={{ transitionDelay: `${index * 70}ms` }}>
-      <div ref={tiltRef} className="stat tilt h-full">
-        <span className="stat-icon">
-          <Icon size={20} />
-        </span>
-        <div className="neon-text text-2xl font-extrabold tabular-nums">
-          {shown}
-          {suffix}
-        </div>
-        <div className="text-sm text-slate-500">{label}</div>
-      </div>
+    <div className="stat h-full">
+      <small className="block text-[13px] text-slate-500">{label}</small>
+      <b className="stat-value tabular-nums">
+        {shown}
+        {suffix}
+      </b>
     </div>
   );
 }
