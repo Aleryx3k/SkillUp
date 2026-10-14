@@ -10,6 +10,7 @@
     "prisma:migrate": "prisma migrate deploy",
     "prisma:push": "prisma db push",
     "seed": "tsx src/seed.ts",
+    "seed:content": "tsx src/seedContent.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:stress": "vitest run --config vitest.stress.config.ts"
