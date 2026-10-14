@@ -1,0 +1,270 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ==========================================================================
+   Тема «SaaS-минимализм» — базовый слой (светлая, Linear/Notion)
+   ========================================================================== */
+@layer base {
+  html {
+    color-scheme: light;
+    scroll-behavior: smooth;
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    @apply bg-slate-50 text-slate-800 antialiased;
+    /* Один мягкий индиго-подсвет сверху — лёгкая глубина без «грязных» переливов */
+    background-image:
+      radial-gradient(1200px 700px at 50% -20%, rgba(99, 102, 241, 0.08), transparent 70%);
+    background-attachment: fixed;
+  }
+
+  ::selection {
+    background: rgba(99, 102, 241, 0.22);
+    color: #1e1b4b;
+  }
+
+  /* Скроллбар в стиле темы */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(100, 116, 139, 0.35) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: linear-gradient(180deg, rgba(99, 102, 241, 0.45), rgba(129, 140, 248, 0.45));
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(180deg, rgba(79, 70, 229, 0.7), rgba(99, 102, 241, 0.7));
+    background-clip: padding-box;
+  }
+
+  /* Фокус по умолчанию — индиго-кольцо */
+  :where(a, button, input, select, textarea):focus-visible {
+    outline: 2px solid rgba(79, 70, 229, 0.55);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* ================================================================== панели */
+  .glass {
+    @apply rounded-2xl border border-slate-200/70 bg-white shadow-card;
+  }
+
+  .glass-strong {
+    @apply rounded-2xl border border-slate-200 bg-white shadow-pop;
+  }
+
+  /* ================================================================= кнопки */
+  .btn {
+    @apply relative inline-flex select-none items-center justify-center gap-2 overflow-hidden
+      rounded-xl px-4 py-2.5 text-sm font-semibold transition duration-200
+      focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon-400/60
+      disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .btn-primary {
+    @apply bg-neon-600 font-bold text-white shadow-glow
+      hover:bg-neon-700 active:scale-[.98];
+  }
+
+  .btn-dark {
+    @apply border border-slate-200 bg-white text-slate-800
+      hover:border-neon-300 hover:bg-neon-50 active:scale-[.98];
+  }
+
+  .btn-success {
+    @apply bg-emerald-600 font-bold text-white shadow-[0_1px_2px_rgba(15,23,42,.10),0_6px_16px_-8px_rgba(5,150,105,.5)]
+      hover:bg-emerald-700 active:scale-[.98];
+  }
+
+  .btn-danger {
+    @apply bg-red-600 font-bold text-white shadow-[0_1px_2px_rgba(15,23,42,.10),0_6px_16px_-8px_rgba(225,29,72,.5)]
+      hover:bg-red-700 active:scale-[.98];
+  }
+
+  .btn-ghost {
+    @apply text-slate-600 hover:bg-slate-100 hover:text-slate-900;
+  }
+
+  .btn-outline {
+    @apply border border-slate-200 bg-white text-slate-700
+      hover:border-neon-300 hover:bg-neon-50 hover:text-neon-700;
+  }
+
+  .btn-sm {
+    @apply rounded-lg px-3 py-1.5 text-xs;
+  }
+
+  .btn-lg {
+    @apply rounded-2xl px-6 py-3.5 text-base;
+  }
+
+  .btn-block {
+    @apply w-full;
+  }
+
+  /* Кнопка-иконка (шапка, меню) */
+  .icon-btn {
+    @apply inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl
+      text-slate-500 transition duration-200 hover:bg-slate-100 hover:text-neon-600
+      focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neon-400/60;
+  }
+
+  /* =================================================================== поля */
+  .input {
+    @apply w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-800
+      placeholder:text-slate-400 transition duration-200
+      focus:border-neon-400 focus:outline-none focus:ring-4 focus:ring-neon-400/15;
+  }
+
+  textarea.input {
+    @apply py-3;
+  }
+
+  select.input {
+    @apply cursor-pointer;
+  }
+
+  /* =============================================================== карточки */
+  .card {
+    @apply glass shadow-card;
+  }
+
+  .card-hover {
+    @apply transition duration-300 hover:-translate-y-0.5 hover:border-neon-300/60
+      hover:shadow-pop;
+  }
+
+  /* Акцентная кромка сверху — проявляется при наведении */
+  .card-lit {
+    @apply relative overflow-hidden;
+  }
+  .card-lit::before {
+    content: "";
+    position: absolute;
+    inset-inline: 20%;
+    top: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(79, 70, 229, 0.7), rgba(99, 102, 241, 0.7), transparent);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+  .card-lit:hover::before {
+    opacity: 1;
+  }
+
+  /* ================================================================ страницы */
+  .page-title {
+    @apply text-3xl font-extrabold tracking-tight text-slate-900;
+  }
+
+  .neon-text {
+    @apply text-neon-600;
+  }
+
+  .field-label {
+    @apply mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-slate-200
+      bg-white px-3 py-1 text-xs font-semibold text-slate-600;
+  }
+
+  /* Плитка статистики */
+  .stat {
+    @apply glass card-hover p-5;
+  }
+
+  .stat-icon {
+    @apply mb-3 grid h-11 w-11 place-items-center rounded-xl bg-neon-gradient-soft
+      text-neon-600 ring-1 ring-inset ring-neon-500/10;
+  }
+
+  /* Прогресс-бар */
+  .progress {
+    @apply h-2 w-full overflow-hidden rounded-full bg-slate-100 ring-1 ring-inset ring-slate-200/70;
+  }
+
+  .progress-bar {
+    @apply relative h-full rounded-full bg-neon-gradient bg-[length:200%_100%]
+      transition-[width] duration-700 ease-out;
+  }
+
+  /* Skeleton-загрузка */
+  .skeleton {
+    @apply relative overflow-hidden rounded-lg bg-slate-200/70;
+  }
+  .skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.6), transparent);
+    animation: shimmer 1.6s linear infinite;
+  }
+}
+
+@layer utilities {
+  /* ---------------------------------------------------- появление при скролле */
+  .reveal {
+    opacity: 0;
+    transform: translateY(16px);
+    transition: opacity 0.6s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .reveal.is-visible {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* ------------------------------------------------------ 3D-наклон карточек */
+  .tilt {
+    transform: perspective(1000px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(0);
+    transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+    transform-style: preserve-3d;
+  }
+
+  /* ------------------------------------------------------------ фон приложения */
+  .aurora-blob {
+    @apply pointer-events-none absolute rounded-full blur-3xl;
+    filter: blur(70px);
+    will-change: transform;
+  }
+
+  /* Тонкая индиго-линия-разделитель (шапка) */
+  .neon-rule {
+    background: linear-gradient(90deg, transparent, rgba(99, 102, 241, 0.5), rgba(99, 102, 241, 0.5), transparent);
+  }
+}
+
+/* Уважаем системную настройку «меньше движения» */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .reveal {
+    opacity: 1;
+    transform: none;
+  }
+}

@@ -1,0 +1,52 @@
+import type { ReactElement } from "react";
+import { Navigate, Route, Routes } from "react-router-dom";
+import { getToken } from "./api";
+import Layout from "./components/Layout";
+import Login from "./pages/Login";
+import Dashboard from "./pages/Dashboard";
+import Courses from "./pages/Courses";
+import CoursePage from "./pages/CoursePage";
+import LessonPage from "./pages/LessonPage";
+import Schedule from "./pages/Schedule";
+import WebinarPage from "./pages/WebinarPage";
+import Certificates from "./pages/Certificates";
+import Security from "./pages/Security";
+import Verify from "./pages/Verify";
+import Profile from "./pages/Profile";
+import Grading from "./pages/Grading";
+import Analytics from "./pages/Analytics";
+import Notifications from "./pages/Notifications";
+
+function Private({ children }: { children: ReactElement }) {
+  return getToken() ? children : <Navigate to="/login" replace />;
+}
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/login" element={<Login />} />
+      <Route path="/verify" element={<Verify />} />
+      <Route
+        path="/"
+        element={
+          <Private>
+            <Layout />
+          </Private>
+        }
+      >
+        <Route index element={<Dashboard />} />
+        <Route path="courses" element={<Courses />} />
+        <Route path="courses/:id" element={<CoursePage />} />
+        <Route path="lessons/:id" element={<LessonPage />} />
+        <Route path="schedule" element={<Schedule />} />
+        <Route path="webinars/:id" element={<WebinarPage />} />
+        <Route path="certificates" element={<Certificates />} />
+        <Route path="profile" element={<Profile />} />
+        <Route path="grading" element={<Grading />} />
+        <Route path="analytics" element={<Analytics />} />
+        <Route path="notifications" element={<Notifications />} />
+        <Route path="security" element={<Security />} />
+      </Route>
+    </Routes>
+  );
+}

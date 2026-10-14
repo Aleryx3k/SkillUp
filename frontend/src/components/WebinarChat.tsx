@@ -1,0 +1,215 @@
+import { useEffect, useRef, useState } from "react";
+import { api, getToken } from "../api";
+
+type ChatMsg = { id?: string; from: string; role: string; text: string; at: string; deleted?: boolean };
+type Peer = { id?: string; name: string; role: string };
+type Incoming = {
+  type: string;
+  room?: string;
+  id?: string;
+  from?: string;
+  role?: string;
+  text?: string;
+  at?: string;
+  count?: number;
+  users?: Peer[];
+  messageId?: string;
+  target?: string;
+  action?: string;
+  by?: string;
+  muted?: string[];
+  banned?: string[];
+};
+type HistoryRow = { id: string; from: string; role: string; text: string | null; at: string; deleted: boolean };
+
+// Чат вебинара поверх WebSocket (/ws): присутствие, история, модерация и лимиты.
+export default function WebinarChat({
+  roomName,
+  userName,
+  role,
+  webinarId,
+}: {
+  roomName: string;
+  userName: string;
+  role: string;
+  webinarId?: string;
+}) {
+  const [messages, setMessages] = useState<ChatMsg[]>([]);
+  const [users, setUsers] = useState<Peer[]>([]);
+  const [text, setText] = useState("");
+  const [connected, setConnected] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [muted, setMuted] = useState<string[]>([]);
+  const wsRef = useRef<WebSocket | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const canModerate = role === "TEACHER" || role === "ADMIN";
+  const targetOf = (p: Peer) => p.id || p.name;
+
+  // История чата из БД (последние сообщения вебинара).
+  useEffect(() => {
+    if (!webinarId) return;
+    api<HistoryRow[]>(`/webinars/${webinarId}/messages`)
+      .then((rows) =>
+        setMessages(rows.map((r) => ({ id: r.id, from: r.from, role: r.role, text: r.text || "", at: r.at, deleted: r.deleted })))
+      )
+      .catch(() => undefined);
+  }, [webinarId]);
+
+
+  // WebSocket-подключение: вход с JWT, история, присутствие, модерация и лимиты.
+  useEffect(() => {
+    const proto = window.location.protocol === "https:" ? "wss" : "ws";
+    const ws = new WebSocket(`${proto}://${window.location.host}/ws`);
+    wsRef.current = ws;
+    ws.onopen = () => {
+      setConnected(true);
+      ws.send(JSON.stringify({ type: "join", room: roomName, name: userName, token: getToken() || undefined }));
+    };
+    ws.onclose = () => setConnected(false);
+    ws.onerror = () => setConnected(false);
+    ws.onmessage = (ev) => {
+      let m: Incoming;
+      try {
+        m = JSON.parse(ev.data);
+      } catch {
+        return;
+      }
+      const target = m.target;
+
+      if (m.type === "chat" && m.text) {
+        setMessages((prev) => [
+          ...prev,
+          { id: m.id, from: m.from || "Гость", role: m.role || "STUDENT", text: m.text!, at: m.at || "" },
+        ]);
+      } else if (m.type === "presence") {
+        setUsers(m.users || []);
+      } else if (m.type === "roster" && m.muted) {
+        setMuted(m.muted);
+      } else if (m.type === "error" && m.text) {
+        const text = m.text;
+        setNotice(text);
+        setTimeout(() => setNotice((cur) => (cur === text ? "" : cur)), 4000);
+      } else if (m.type === "mod") {
+        if (m.action === "delete" && m.messageId) {
+          const messageId = m.messageId;
+          setMessages((prev) => prev.map((msg) => (msg.id === messageId ? { ...msg, deleted: true, text: "" } : msg)));
+        } else if (target && (m.action === "mute" || m.action === "ban")) {
+          setMuted((prev) => (prev.includes(target) ? prev : [...prev, target]));
+        } else if (target) {
+          setMuted((prev) => prev.filter((t) => t !== target));
+        }
+      }
+    };
+    return () => ws.close();
+  }, [roomName, userName]);
+
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+  }, [messages]);
+
+  const send = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!text.trim() || wsRef.current?.readyState !== 1) return;
+    wsRef.current.send(JSON.stringify({ type: "message", room: roomName, text }));
+    setText("");
+  };
+
+  const mod = (action: string, target: string) => {
+    if (wsRef.current?.readyState !== 1) return;
+    wsRef.current.send(JSON.stringify({ type: "mod", room: roomName, action, target }));
+  };
+
+  const removeMessage = (msgId?: string) => {
+    if (!msgId || wsRef.current?.readyState !== 1) return;
+    wsRef.current.send(JSON.stringify({ type: "mod", room: roomName, action: "delete", messageId: msgId }));
+  };
+
+  return (
+    <div className="card flex flex-col h-[520px]">
+      <div className="px-4 py-3 border-b flex justify-between items-center">
+        <span className="font-bold text-sm">Чат вебинара</span>
+        <span className={`text-xs font-semibold ${connected ? "text-emerald-600" : "text-slate-500"}`}>
+          {connected ? `● онлайн: ${users.length}` : "○ подключение..."}
+        </span>
+      </div>
+
+      {notice && (
+        <div className="px-4 py-2 bg-amber-50 border-b text-xs font-semibold text-amber-700">{notice}</div>
+      )}
+
+      {users.length > 0 && (
+        <div className="px-4 py-2 border-b text-xs text-slate-500 flex flex-wrap gap-2 items-center">
+          {users.map((u, i) => {
+            const key = targetOf(u);
+            const isMuted = muted.includes(key);
+            const privileged = u.role === "TEACHER" || u.role === "ADMIN";
+            return (
+              <span
+                key={i}
+                className={`px-2 py-0.5 rounded-full flex items-center gap-1 ${isMuted ? "bg-amber-400/15 text-amber-700" : "bg-slate-100 text-slate-500"}`}
+              >
+                {u.name}
+                {privileged ? " · препод." : ""}
+                {isMuted ? " · приглушён" : ""}
+                {canModerate && !privileged && (
+                  <span className="flex gap-1 ml-1">
+                    <button type="button" className="text-neon-300 hover:underline" onClick={() => mod(isMuted ? "unmute" : "mute", key)}>
+                      {isMuted ? "вернуть" : "mute"}
+                    </button>
+                    <button type="button" className="text-red-600 hover:underline" onClick={() => mod("ban", key)}>
+                      ban
+                    </button>
+                  </span>
+                )}
+              </span>
+            );
+          })}
+        </div>
+      )}
+
+      <div ref={listRef} className="flex-1 overflow-y-auto p-4 space-y-3">
+        {messages.length === 0 && <p className="text-sm text-slate-500">Сообщений пока нет. Напишите первым.</p>}
+        {messages.map((m, i) => {
+          const mine = m.from === userName;
+          return (
+            <div key={m.id || i} className={`flex animate-pop-in flex-col ${mine ? "items-end" : "items-start"}`}>
+              <div className="text-[11px] text-slate-500 mb-0.5 flex items-center gap-2">
+                <span>
+                  {m.from} {m.role === "TEACHER" || m.role === "ADMIN" ? "· преподаватель" : ""}
+                </span>
+                {canModerate && m.id && !m.deleted && (
+                  <button type="button" className="text-red-500 hover:underline" onClick={() => removeMessage(m.id)}>
+                    удалить
+                  </button>
+                )}
+              </div>
+              <div
+                className={`max-w-[80%] px-3 py-2 rounded-2xl text-sm transition ${
+                  m.deleted
+                    ? "bg-slate-50 text-slate-500 italic"
+                    : mine
+                      ? "bg-neon-600 font-semibold text-white shadow-glow"
+                      : "border border-slate-200 bg-slate-50 text-slate-700"
+                }`}
+              >
+                {m.deleted ? "сообщение удалено модератором" : m.text}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <form onSubmit={send} className="p-3 border-t flex gap-2">
+        <input
+          className="input flex-1"
+          placeholder="Сообщение..."
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+        <button disabled={!connected} className="btn btn-primary px-4">
+          Отправить
+        </button>
+      </form>
+    </div>
+  );
+}
