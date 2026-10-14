@@ -17,15 +17,18 @@ export default function VideoPlayer({
     if (!video) return;
 
     // hls.js сам не прикрепляет Authorization к вложениям (ключу и сегментам),
-    // поэтому каждый сетевой запрос переносим в наш сервер: он проверяет токен.
-    const hls = new Hls({ enableWorker: true, xhrSetup: (xhr, config) => {
-      const token = localStorage.getItem("skillup_token");
-      if (token) {
-        config.headers = config.headers || {};
-        config.headers.Authorization = `Bearer ${token}`;
-      }
-      config.withCredentials = true;
-    }});
+    // поэтому добавляем токен к каждому запросу к нашему серверу: он его проверяет.
+    // Чужим хостам (например, ссылке S3) токен не отдаём.
+    const apiOrigin = new URL(src, window.location.href).origin;
+    const hls = new Hls({
+      enableWorker: true,
+      xhrSetup: (xhr, url) => {
+        if (new URL(url, window.location.href).origin !== apiOrigin) return;
+        const token = localStorage.getItem("skillup_token");
+        if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+        xhr.withCredentials = true;
+      },
+    });
     hls.loadSource(src);
     hls.attachMedia(video);
     return () => hls.destroy();
