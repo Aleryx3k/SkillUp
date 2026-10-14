@@ -1,4 +1,5 @@
 import { defineConfig } from "vitest/config";
+import { testDatabaseUrl } from "./tests/testDatabase";
 
 /** Конфиг стресс-тестов: длинные таймауты, запуск отдельно от npm test (npm run test:stress). */
 export default defineConfig({
@@ -11,6 +12,6 @@ export default defineConfig({
     pool: "forks",
     fileParallelism: false,
     // В тестах Redis не участвует — fanout локальный.
-    env: { REDIS_URL: "" },
+    env: { REDIS_URL: "", DATABASE_URL: testDatabaseUrl() },
   },
 });
