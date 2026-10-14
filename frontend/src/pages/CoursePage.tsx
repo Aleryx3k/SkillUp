@@ -128,10 +128,10 @@ export default function CoursePage() {
         {threads.map((t) => (
           <div key={t.id} className="border rounded-xl p-4">
             <div className="font-semibold">{t.title}</div>
-            <div className="text-xs text-slate-500 mb-2">{t.author.fullName}</div>
-            {t.posts.map((p: any) => (
+            <div className="text-xs text-slate-500 mb-2">{t.author}</div>
+            {(t.replies || []).map((p: any) => (
               <p key={p.id} className="text-sm text-slate-700 mt-1">
-                <b>{p.author.fullName}:</b> {p.content}
+                <b>{p.author}:</b> {p.content}
               </p>
             ))}
           </div>
