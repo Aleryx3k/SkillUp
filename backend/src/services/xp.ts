@@ -58,14 +58,22 @@ function dayKey(d: Date): string {
 export async function breakdownOf(userId: string): Promise<XpBreakdown> {
   const [lessons, quizSubs, labDone, events] = await Promise.all([
     prisma.lessonProgress.count({ where: { userId, completed: true } }),
-    prisma.quizSubmission.findMany({ where: { studentId: userId }, select: { score: true } }),
+    prisma.quizSubmission.findMany({
+      where: { studentId: userId },
+      select: { score: true, quiz: { select: { questions: { select: { points: true } } } } },
+    }),
     prisma.labCompletion.count({ where: { userId } }),
     prisma.eventRsvp.count({ where: { userId } }),
   ]);
 
   const parts = {
     lessons: lessons * XP_LESSON,
-    quizzes: quizSubs.reduce((a, s) => a + s.score * XP_QUIZ_POINT, 0),
+    // `score` в базе — проценты (0–100), а XP начисляется за каждый верный балл теста:
+    // переводим процент обратно в набранные баллы, иначе один тест на 100% дал бы 400 XP.
+    quizzes: quizSubs.reduce((a, s) => {
+      const maxPoints = s.quiz.questions.reduce((sum, q) => sum + q.points, 0);
+      return a + Math.round((s.score / 100) * maxPoints) * XP_QUIZ_POINT;
+    }, 0),
     lab: labDone * XP_LAB,
     events: events * XP_EVENT,
   };

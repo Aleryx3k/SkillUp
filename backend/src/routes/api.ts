@@ -3,6 +3,8 @@ import { QuestionType } from "@prisma/client";
 import { prisma } from "../prisma";
 import { authenticateToken, AuthRequest, requireRole } from "../middleware/auth";
 import { QuizEngine, QuestionPayload, UserAnswerPayload } from "../services/quizEngine";
+import { publicMatchingPairs, resolveMatchingAnswers } from "../services/quizPublic";
+import { safe } from "../middleware/safe";
 import { CertificateGenerator } from "../services/certificateGenerator";
 import { Audit } from "../services/audit";
 import { Xp } from "../services/xp";
@@ -102,13 +104,11 @@ apiRouter.get("/lessons/:id", authenticateToken, async (req: AuthRequest, res) =
       const safePayload = {
         ...payload,
         options: payload.options?.map((o) => ({ id: o.id, text: o.text })),
-        matchingPairs: payload.matchingPairs?.map((p) => ({
-          leftId: p.leftId,
-          leftText: p.leftText,
-          rightId: p.rightId,
-          rightText: p.rightText,
-        })),
+        // Пары сопоставления отдаём с непрозрачными id и перемешанными правыми частями:
+        // исходные id (l1/r1…) и порядок выдают верный ответ (см. services/quizPublic.ts).
+        matchingPairs: payload.matchingPairs ? publicMatchingPairs(question.id, payload.matchingPairs) : undefined,
         correctAnswers: undefined,
+        caseSensitive: undefined,
       };
       return { ...question, payload: safePayload };
     })
@@ -199,22 +199,34 @@ apiRouter.post("/lessons/:id/quizzes", authenticateToken, requireRole(["TEACHER"
   res.json(quiz);
 });
 
-apiRouter.post("/quizzes/:id/submit", authenticateToken, async (req: AuthRequest, res) => {
+apiRouter.post("/quizzes/:id/submit", authenticateToken, safe(async (req, res) => {
   const quiz = await prisma.quiz.findUnique({
     where: { id: req.params.id },
     include: { questions: true, lesson: { include: { module: true } } },
   });
   if (!quiz) return res.status(404).json({ error: "Тест не найден" });
-  const answers = req.body.answers as Record<string, UserAnswerPayload>;
-  const result = QuizEngine.evaluateSubmission(
-    quiz.questions.map((q) => ({
-      id: q.id,
-      type: q.type,
-      points: q.points,
-      payload: q.payload as QuestionPayload,
-    })),
-    answers
-  );
+
+  const rawAnswers = req.body?.answers;
+  if (!rawAnswers || typeof rawAnswers !== "object" || Array.isArray(rawAnswers)) {
+    return res.status(400).json({ error: "Передайте ответы в поле answers" });
+  }
+
+  // Попытка засчитывается только записанному на курс: иначе она попадёт в статистику преподавателя.
+  const enrolled = await prisma.enrollment.findFirst({
+    where: { userId: req.user!.id, courseId: quiz.lesson.module.courseId },
+    select: { id: true },
+  });
+  if (!enrolled) return res.status(403).json({ error: "Запишитесь на курс, чтобы пройти тест" });
+
+  const questions = quiz.questions.map((q) => ({
+    id: q.id,
+    type: q.type,
+    points: q.points,
+    payload: q.payload as QuestionPayload,
+  }));
+  // Непрозрачные id пар сопоставления возвращаем к исходным до проверки.
+  const answers = resolveMatchingAnswers(questions, rawAnswers as Record<string, UserAnswerPayload>);
+  const result = QuizEngine.evaluateSubmission(questions, answers);
   const passed = result.percentage >= quiz.passingScore;
   const submission = await prisma.quizSubmission.create({
     data: {
@@ -226,7 +238,7 @@ apiRouter.post("/quizzes/:id/submit", authenticateToken, async (req: AuthRequest
     },
   });
   res.json({ ...result, passed, submissionId: submission.id, passingScore: quiz.passingScore });
-});
+}));
 
 apiRouter.get("/analytics/course/:id", authenticateToken, requireRole(["TEACHER", "ADMIN"]), async (req: AuthRequest, res) => {
   const enrollments = await prisma.enrollment.findMany({
