@@ -13,7 +13,9 @@ interface Question {
 export const QuizRunner: React.FC<{
   questions: Question[];
   onSubmit: (answers: Record<string, unknown>) => void;
-}> = ({ questions, onSubmit }) => {
+  /** Блокирует кнопку на время отправки, чтобы ответы не ушли дважды. */
+  disabled?: boolean;
+}> = ({ questions, onSubmit, disabled = false }) => {
   const [answers, setAnswers] = useState<Record<string, any>>({});
 
   const handleOptionSelect = (qId: string, optionId: string, isMultiple: boolean) => {
@@ -38,28 +40,29 @@ export const QuizRunner: React.FC<{
   };
 
   return (
-    <div className="glass mx-auto max-w-3xl space-y-8 p-6 shadow-pop">
-      <h2 className="text-2xl font-bold text-slate-800">Интерактивное тестирование</h2>
+    <div className="mx-auto max-w-3xl space-y-4">
+      <h2 className="section-title">Интерактивное тестирование</h2>
       {questions.map((q, idx) => (
-        <div key={q.id} className="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
-          <p className="text-lg font-semibold text-slate-700">
+        <fieldset key={q.id} className="card min-w-0 space-y-3 p-4">
+          <legend className="mb-1 break-words px-1 text-base font-bold text-slate-900">
             {idx + 1}. {q.prompt}
-          </p>
+          </legend>
           {(q.type === "SINGLE_CHOICE" || q.type === "MULTIPLE_CHOICE") && (
             <div className="space-y-2">
+              {q.type === "MULTIPLE_CHOICE" && <p className="text-sm text-slate-500">Можно выбрать несколько вариантов.</p>}
               {q.payload.options?.map((opt) => (
                 <label
                   key={opt.id}
-                  className="flex cursor-pointer items-center space-x-3 rounded-xl border border-slate-200 bg-white p-2 transition hover:border-neon-300 hover:bg-neon-50"
+                  className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 transition hover:border-neon-600 has-[:checked]:border-neon-600 has-[:checked]:bg-neon-50"
                 >
                   <input
                     type={q.type === "SINGLE_CHOICE" ? "radio" : "checkbox"}
                     name={q.id}
                     checked={(answers[q.id]?.selectedOptionIds || []).includes(opt.id)}
                     onChange={() => handleOptionSelect(q.id, opt.id, q.type === "MULTIPLE_CHOICE")}
-                    className="h-4 w-4 text-neon-600"
+                    className="h-4 w-4 shrink-0 accent-[#2f4bff]"
                   />
-                  <span className="text-slate-700">{opt.text}</span>
+                  <span className="min-w-0 break-words text-slate-900">{opt.text}</span>
                 </label>
               ))}
             </div>
@@ -67,10 +70,13 @@ export const QuizRunner: React.FC<{
           {q.type === "MATCHING" && (
             <div className="space-y-3">
               {q.payload.matchingPairs?.map((pair) => (
-                <div key={pair.leftId} className="flex items-center gap-3">
-                  <span className="w-1/2 rounded-xl border border-slate-200 bg-slate-50 p-2 text-slate-700">{pair.leftText}</span>
+                <div key={pair.leftId} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <span className="min-w-0 break-words rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-900 sm:w-1/2">
+                    {pair.leftText}
+                  </span>
                   <select
-                    className="input w-1/2"
+                    className="input sm:w-1/2"
+                    aria-label={`Соответствие для «${pair.leftText}»`}
                     value={answers[q.id]?.matchingAnswers?.find((m: { leftId: string }) => m.leftId === pair.leftId)?.rightId || ""}
                     onChange={(e) => handleMatch(q.id, pair.leftId, e.target.value)}
                   >
@@ -88,19 +94,22 @@ export const QuizRunner: React.FC<{
           {q.type === "OPEN_ANSWER" && (
             <input
               type="text"
-              placeholder="Введите ваш ответ..."
+              placeholder="Введите ваш ответ"
+              aria-label={`Ответ на вопрос ${idx + 1}`}
               value={answers[q.id]?.textAnswer || ""}
               onChange={(e) => handleTextChange(q.id, e.target.value)}
               className="input"
             />
           )}
-        </div>
+        </fieldset>
       ))}
       <button
+        type="button"
         onClick={() => onSubmit(answers)}
+        disabled={disabled}
         className="btn btn-primary btn-lg btn-block"
       >
-        Завершить тест и отправить результаты
+        {disabled ? "Отправляем ответы…" : "Завершить тест и отправить результаты"}
       </button>
     </div>
   );

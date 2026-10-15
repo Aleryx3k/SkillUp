@@ -16,6 +16,9 @@ import Profile from "./pages/Profile";
 import Grading from "./pages/Grading";
 import Analytics from "./pages/Analytics";
 import Notifications from "./pages/Notifications";
+import Tests from "./pages/Tests";
+import Rating from "./pages/Rating";
+import Events from "./pages/Events";
 
 function Private({ children }: { children: ReactElement }) {
   return getToken() ? children : <Navigate to="/login" replace />;
@@ -38,6 +41,9 @@ export default function App() {
         <Route path="courses" element={<Courses />} />
         <Route path="courses/:id" element={<CoursePage />} />
         <Route path="lessons/:id" element={<LessonPage />} />
+        <Route path="tests" element={<Tests />} />
+        <Route path="rating" element={<Rating />} />
+        <Route path="events" element={<Events />} />
         <Route path="schedule" element={<Schedule />} />
         <Route path="webinars/:id" element={<WebinarPage />} />
         <Route path="certificates" element={<Certificates />} />

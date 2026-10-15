@@ -43,7 +43,10 @@ export default function Layout() {
   const items: [string, string][] = [
     ["/", "Мой кабинет"],
     ["/courses", "Курсы и записи"],
+    ["/tests", "Тесты"],
     ["/schedule", "Расписание"],
+    ["/rating", "Рейтинг"],
+    ["/events", "События"],
     ["/certificates", "Сертификаты"],
     ...(isTeacher
       ? ([
