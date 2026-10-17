@@ -2,6 +2,10 @@
 
 use App\Http\Controllers\Api\AdminController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\CourseController;
+use App\Http\Controllers\Api\ForumController;
+use App\Http\Controllers\Api\LessonController;
+use App\Http\Controllers\Api\ScheduleController;
 use App\Http\Controllers\HealthController;
 use Illuminate\Support\Facades\Route;
 
@@ -39,5 +43,26 @@ Route::prefix('v1')->group(function (): void {
         Route::get('audit', 'audit');
     });
 
-    // Блоки 2.3–2.9.
+    // Блок 2.3: курсы, уроки, прогресс, форум, расписание (backend/src/routes/api.ts).
+    Route::middleware(['json-only', 'jwt'])->group(function (): void {
+        Route::get('courses', [CourseController::class, 'index']);
+        Route::get('courses/{id}', [CourseController::class, 'show']);
+        Route::post('courses/{id}/enroll', [CourseController::class, 'enroll']);
+        Route::get('me/enrollments', [CourseController::class, 'myEnrollments']);
+        Route::get('lessons/{id}', [LessonController::class, 'show']);
+        Route::post('lessons/{id}/complete', [LessonController::class, 'complete']);
+        Route::get('forum/{courseId}', [ForumController::class, 'index']);
+        Route::post('forum/{courseId}', [ForumController::class, 'store']);
+        Route::post('forum/thread/{threadId}/posts', [ForumController::class, 'reply']);
+        Route::get('schedule', [ScheduleController::class, 'index']);
+
+        Route::middleware('role:TEACHER,ADMIN')->group(function (): void {
+            Route::post('courses', [CourseController::class, 'store']);
+            Route::post('courses/{id}/modules', [CourseController::class, 'storeModule']);
+            Route::post('modules/{id}/lessons', [LessonController::class, 'store']);
+            Route::post('forum/thread/{threadId}/resolve', [ForumController::class, 'resolve']);
+        });
+    });
+
+    // Блоки 2.4–2.9.
 });

@@ -24,6 +24,24 @@ const SIGNED_IN_ROUTES = [
     'POST v1/auth/change-password',
     'POST v1/auth/2fa/setup',
     'POST v1/auth/2fa/enable',
+    'GET v1/courses',
+    'GET v1/courses/{id}',
+    'POST v1/courses/{id}/enroll',
+    'GET v1/me/enrollments',
+    'GET v1/lessons/{id}',
+    'POST v1/lessons/{id}/complete',
+    'GET v1/forum/{courseId}',
+    'POST v1/forum/{courseId}',
+    'POST v1/forum/thread/{threadId}/posts',
+    'GET v1/schedule',
+];
+
+/** Только TEACHER и ADMIN: студент получает 403. */
+const STAFF_ROUTES = [
+    'POST v1/courses',
+    'POST v1/courses/{id}/modules',
+    'POST v1/modules/{id}/lessons',
+    'POST v1/forum/thread/{threadId}/resolve',
 ];
 
 const ADMIN_ROUTES = [
@@ -69,6 +87,16 @@ it('маршруты для вошедших: без токена 401, любо�
     expect(callRoute($route, bearer(User::factory()->create()))->status())->not->toBeIn([401, 403]);
 })->with(SIGNED_IN_ROUTES);
 
+it('маршруты преподавателя: без токена 401, негодный токен и студент 403, преподаватель и администратор проходят проверку роли', function (string $route) {
+    callRoute($route)->assertStatus(401);
+    foreach (rejectedTokens() as $kind => $headers) {
+        expect(callRoute($route, $headers)->status())->toBe(403, "{$route}: {$kind}");
+    }
+    callRoute($route, bearer(User::factory()->create()))->assertStatus(403);
+    expect(callRoute($route, bearer(User::factory()->teacher()->create()))->status())->not->toBeIn([401, 403]);
+    expect(callRoute($route, bearer(User::factory()->admin()->create()))->status())->not->toBeIn([401, 403]);
+})->with(STAFF_ROUTES);
+
 it('маршруты администратора: без токена 401, негодный токен, студент и преподаватель — 403', function (string $route) {
     callRoute($route)->assertStatus(401);
     foreach (rejectedTokens() as $kind => $headers) {
@@ -91,7 +119,7 @@ it('каждый маршрут /v1 внесён в матрицу прав', fu
         ->filter(fn ($r) => str_starts_with($r->uri(), 'v1/'))
         ->flatMap(fn ($r) => collect($r->methods())->reject(fn ($m) => $m === 'HEAD')->map(fn ($m) => "{$m} {$r->uri()}"))
         ->sort()->values()->all();
-    $listed = collect([...PUBLIC_ROUTES, ...SIGNED_IN_ROUTES, ...ADMIN_ROUTES])->sort()->values()->all();
+    $listed = collect([...PUBLIC_ROUTES, ...SIGNED_IN_ROUTES, ...STAFF_ROUTES, ...ADMIN_ROUTES])->sort()->values()->all();
 
     expect($registered)->toBe($listed);
 });

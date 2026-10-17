@@ -9,7 +9,7 @@
  * Настройки через переменные окружения (оба бэкенда — на ТЕСТОВЫХ базах, не на рабочих):
  *   CONTRACT_NODE_URL      адрес Node, по умолчанию http://localhost:5001
  *   CONTRACT_PHP_URL       адрес PHP,  по умолчанию http://localhost:8001
- *   CONTRACT_NODE_PROMOTE  команда, делающая пользователя администратором в базе Node; {id} — его id
+ *   CONTRACT_NODE_PROMOTE  команда, выдающая роль пользователю в базе Node; {id} — его id, {role} — роль
  *   CONTRACT_PHP_PROMOTE   то же для базы PHP
  *
  * Итог по каждому шагу: «совпадает», «осознанно» (отличие описано в сценарии со ссылкой на решение
@@ -19,8 +19,9 @@ import { execSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { scenarios as authScenarios } from "./scenarios/auth.mjs";
 import { scenarios as adminScenarios } from "./scenarios/admin.mjs";
+import { scenarios as courseScenarios } from "./scenarios/courses.mjs";
 
-const GROUPS = { auth: authScenarios, admin: adminScenarios };
+const GROUPS = { auth: authScenarios, admin: adminScenarios, courses: courseScenarios };
 const TIMEOUT_MS = 4000;
 
 const backends = {
@@ -107,10 +108,10 @@ function client(name, backend, run) {
       transcript.push({ step, status, body: normalize(shown, run) });
       return { status, body: data };
     },
-    /** Сделать пользователя администратором прямо в базе этого бэкенда (через API это невозможно). */
-    promote(userId) {
+    /** Выдать пользователю роль (по умолчанию ADMIN) прямо в базе этого бэкенда: через API это невозможно. */
+    promote(userId, role = "ADMIN") {
       if (!backend.promote) throw new Error(`Не задана CONTRACT_${name.toUpperCase()}_PROMOTE`);
-      execSync(backend.promote.replaceAll("{id}", userId), { stdio: "pipe" });
+      execSync(backend.promote.replaceAll("{id}", userId).replaceAll("{role}", role), { stdio: "pipe" });
     },
   };
 }

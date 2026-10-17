@@ -30,6 +30,9 @@ return [
     // В Node это был пояс процесса; здесь он задан явно.
     'display_timezone' => env('DISPLAY_TIMEZONE', 'Europe/Moscow'),
 
+    // Ключ непрозрачных id пар сопоставления; без него используется JWT_SECRET.
+    'quiz_id_secret' => env('QUIZ_ID_SECRET', ''),
+
     // Единственный разрешённый origin для CORS (как CORS_ORIGIN в Node).
     'cors_origin' => env('CORS_ORIGIN', 'http://localhost:5173'),
 
