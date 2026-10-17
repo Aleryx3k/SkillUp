@@ -23,8 +23,9 @@ import { scenarios as courseScenarios } from "./scenarios/courses.mjs";
 import { scenarios as quizScenarios } from "./scenarios/quizzes.mjs";
 import { scenarios as assignmentScenarios } from "./scenarios/assignments.mjs";
 import { scenarios as certificateScenarios } from "./scenarios/certificates.mjs";
+import { scenarios as cabinetScenarios } from "./scenarios/cabinet.mjs";
 
-const GROUPS = { auth: authScenarios, admin: adminScenarios, courses: courseScenarios, quizzes: quizScenarios, assignments: assignmentScenarios, certificates: certificateScenarios };
+const GROUPS = { auth: authScenarios, admin: adminScenarios, courses: courseScenarios, quizzes: quizScenarios, assignments: assignmentScenarios, certificates: certificateScenarios, cabinet: cabinetScenarios };
 const TIMEOUT_MS = 4000;
 
 const backends = {

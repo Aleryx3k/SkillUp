@@ -6,11 +6,16 @@ use App\Http\Controllers\Api\AssignmentController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CertificateController;
 use App\Http\Controllers\Api\CourseController;
+use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\EventController;
 use App\Http\Controllers\Api\ForumController;
+use App\Http\Controllers\Api\LabController;
 use App\Http\Controllers\Api\LessonController;
 use App\Http\Controllers\Api\MaterialController;
+use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\QuizCatalogController;
 use App\Http\Controllers\Api\QuizController;
+use App\Http\Controllers\Api\RatingController;
 use App\Http\Controllers\Api\ScheduleController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\StorageController;
@@ -74,6 +79,25 @@ Route::prefix('v1')->group(function (): void {
         Route::get('me/assignments', [AssignmentController::class, 'mine']);
         Route::get('lessons/{id}/materials', [MaterialController::class, 'index']);
 
+        // Блок 2.7: кабинет, события, практика, уведомления, рейтинг.
+        Route::get('me/dashboard', [DashboardController::class, 'dashboard']);
+        Route::get('me/courses', [DashboardController::class, 'courses']);
+        Route::get('lessons/{id}/note', [DashboardController::class, 'note']);
+        Route::put('lessons/{id}/note', [DashboardController::class, 'saveNote']);
+        Route::get('me/preferences', [DashboardController::class, 'preferences']);
+        Route::patch('me/preferences', [DashboardController::class, 'updatePreferences']);
+        Route::get('events', [EventController::class, 'index']);
+        Route::post('events/{id}/rsvp', [EventController::class, 'rsvp']);
+        Route::get('lab/tasks', [LabController::class, 'tasks']);
+        Route::post('lab/tasks/{code}/complete', [LabController::class, 'complete']);
+        Route::get('me/notifications', [NotificationController::class, 'index']);
+        Route::get('me/notifications/unread-count', [NotificationController::class, 'unreadCount']);
+        Route::post('notifications/{id}/read', [NotificationController::class, 'read']);
+        Route::post('me/notifications/read-all', [NotificationController::class, 'readAll']);
+        Route::get('rating/me', [RatingController::class, 'me']);
+        Route::get('rating', [RatingController::class, 'index']);
+        Route::post('me/activity', [RatingController::class, 'activity']);
+
         // Блок 2.6: сертификаты (api.ts).
         Route::post('courses/{id}/certificate', [CertificateController::class, 'issue']);
         Route::get('certificates', [CertificateController::class, 'index']);
@@ -91,6 +115,8 @@ Route::prefix('v1')->group(function (): void {
             Route::delete('materials/{id}', [MaterialController::class, 'destroy']);
             Route::get('analytics/course/{id}', [AnalyticsController::class, 'course']);
             Route::get('analytics/overview', [AnalyticsController::class, 'overview']);
+            Route::post('events', [EventController::class, 'store']);
+            Route::delete('events/{id}', [EventController::class, 'destroy']);
         });
     });
 
@@ -110,5 +136,5 @@ Route::prefix('v1')->group(function (): void {
         Route::get('me/quizzes/{id}', [QuizCatalogController::class, 'show']);
     });
 
-    // Блоки 2.7–2.9.
+    // Блоки 2.8–2.9.
 });

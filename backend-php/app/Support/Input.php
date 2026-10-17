@@ -53,7 +53,7 @@ final class Input
 
     /**
      * Срок сдачи: только ISO-8601 (дата, дата со временем, смещение или Z), реальная дата, год 1970–9999.
-     * Время без смещения считается UTC. Возвращает null для чего угодно другого (вызывающий отвечает 400).
+     * Дата без времени — UTC (как в JS), время без смещения — в skillup.display_timezone. Возвращает null для чего угодно другого (вызывающий отвечает 400).
      */
     public static function isoDate(mixed $value): ?\Illuminate\Support\Carbon
     {
@@ -64,10 +64,17 @@ final class Input
             return null;
         }
         try {
-            return \Illuminate\Support\Carbon::parse($value, 'UTC');
+            // Как в JS: дата без времени (YYYY-MM-DD) — UTC, а время без смещения (datetime-local из браузера) —
+            // местное, то есть в часовом поясе отображения.
+            $zone = preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) === 1 ? 'UTC' : (string) config('skillup.display_timezone');
+            $date = \Illuminate\Support\Carbon::parse($value, $zone);
         } catch (\Throwable) {
             return null;
         }
+        // Диапазон проверяется по UTC: MySQL хранит годы 1000–9999, а API — с 1970.
+        $utcYear = (int) $date->copy()->utc()->format('Y');
+
+        return $utcYear >= 1970 && $utcYear <= 9999 ? $date : null;
     }
 
     /** `Number(track) === 1 ? 1 : 0`. */
