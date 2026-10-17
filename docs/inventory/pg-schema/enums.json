@@ -1,0 +1,1 @@
+{ "QuestionType" : ["SINGLE_CHOICE", "MULTIPLE_CHOICE", "MATCHING", "OPEN_ANSWER"], "UserRole" : ["STUDENT", "TEACHER", "ADMIN"], "VideoStatus" : ["NONE", "UPLOADED", "PROCESSING", "READY", "FAILED"] }

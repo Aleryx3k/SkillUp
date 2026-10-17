@@ -31,6 +31,24 @@ php artisan serve --port=8000
 
 Проверка: `GET http://localhost:8000/health` отвечает `{"status":"ok","latencyMs":…}`.
 
+## Перенос данных из PostgreSQL
+
+```bash
+# 1. Выгрузка (в папке backend, только чтение Postgres; каталог должен быть новым)
+npx tsx scripts/export-data.ts C:\path\to\skillup-export\YYYY-MM-DD
+
+# 2. Схема и загрузка (в папке backend-php)
+php artisan migrate
+php artisan skillup:schema-diff
+php artisan skillup:import C:\path\to\skillup-export\YYYY-MM-DD
+```
+
+Импорт загружает всё в одной транзакции и сверяет каждую строку с источником; при любой ошибке база не меняется. На непустую базу он без `--fresh` не пишет.
+
+**Важно:**
+- в выгрузке хэши паролей, секреты 2FA и ключи видео в открытом виде — не передавайте её и удалите после приёмки;
+- секреты в MySQL зашифрованы ключом `APP_KEY`: сохраните его. Без него пользователи с 2FA не войдут и видео не расшифруется. Не запускайте `php artisan key:generate` на базе с данными; смена ключа — только через `APP_PREVIOUS_KEYS`.
+
 ## Тесты
 
 ```bash
@@ -44,4 +62,5 @@ vendor/bin/pest
 | Блок | Состояние |
 |---|---|
 | 2.0 Каркас: JWT, роли, формат ошибок `{error}`, CORS, лимит тела, `/health` | готов |
-| 2.1–2.11 | в работе, см. `../docs/TODO.md` |
+| 2.1 Схема MySQL (28 таблиц), модели, сверка схем, перенос данных | готов |
+| 2.2–2.11 | в работе, см. `../docs/TODO.md` |

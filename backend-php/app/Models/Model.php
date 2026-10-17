@@ -22,4 +22,14 @@ abstract class Model extends EloquentModel
     {
         return ApiDate::format($date);
     }
+
+    /**
+     * Запись времени в БД — всегда в UTC, как new Date(...) в Node: «2026-10-20T10:00:00+03:00»
+     * сохраняется как 07:00. Без этого Eloquent записал бы «стенные часы» 10:00 и сдвинул бы время.
+     * Строка без смещения трактуется как UTC (часовой пояс приложения).
+     */
+    public function fromDateTime($value)
+    {
+        return empty($value) ? $value : $this->asDateTime($value)->utc()->format($this->getDateFormat());
+    }
 }
