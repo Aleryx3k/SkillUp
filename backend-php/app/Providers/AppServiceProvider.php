@@ -2,7 +2,9 @@
 
 namespace App\Providers;
 
+use App\Http\Controllers\Api\AuthController;
 use App\Models\ApiDate;
+use App\Models\User;
 use App\Support\JwtTokens;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -35,12 +37,20 @@ class AppServiceProvider extends ServiceProvider
     {
         $limits = config('skillup.rate_limits');
 
-        RateLimiter::for('login', fn (Request $request) => [
-            // Подбор пароля к одному адресу…
-            Limit::perMinute($limits['login_per_email'])->by('login:'.mb_strtolower(trim((string) $request->input('email'))).'|'.$request->ip()),
-            // …и перебор адресов с одного IP.
-            Limit::perMinute($limits['login_per_ip'])->by('login-ip:'.$request->ip()),
-        ]);
+        RateLimiter::for('login', function (Request $request) use ($limits) {
+            // Ключ строится по найденной учётной записи: MySQL считает «a@x» и «a\u{200B}@x» одним адресом
+            // (collation), и ключ по написанию позволил бы обходить лимит вариантами записи.
+            $email = $request->json('email');
+            $normalized = is_string($email) ? AuthController::normalizeEmail($email) : '';
+            $account = $normalized === '' ? null : User::query()->where('email', $normalized)->value('id');
+
+            return [
+                // Подбор пароля к одной учётной записи…
+                Limit::perMinute($limits['login_per_email'])->by('login:'.($account ?? $normalized).'|'.$request->ip()),
+                // …и перебор адресов с одного IP.
+                Limit::perMinute($limits['login_per_ip'])->by('login-ip:'.$request->ip()),
+            ];
+        });
         RateLimiter::for('two-factor', fn (Request $request) => Limit::perMinute($limits['two_factor'])->by('2fa:'.($request->user()?->id ?? $request->ip())));
         RateLimiter::for('register', fn (Request $request) => Limit::perMinute($limits['register_per_ip'])->by('register:'.$request->ip()));
     }

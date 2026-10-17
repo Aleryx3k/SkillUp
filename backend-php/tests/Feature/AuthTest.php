@@ -187,8 +187,13 @@ it('R2: повторная настройка 2FA не отключает её �
     expect($pending)->not->toBeNull();
     $this->postJson('/v1/auth/2fa/verify-login', ['pendingToken' => $pending, 'code' => app(Totp::class)->now($oldSecret)])->assertOk();
 
-    // После подтверждения новым кодом действует новый секрет.
-    $this->postJson('/v1/auth/2fa/enable', ['code' => app(Totp::class)->now($newSecret)], tokenHeader($u['token']))->assertOk();
+    // Один токен подмену не делает: нужен и код текущего секрета (иначе утёкший токен запирает владельца).
+    $this->postJson('/v1/auth/2fa/enable', ['code' => app(Totp::class)->now($newSecret)], tokenHeader($u['token']))->assertStatus(400);
+    expect(User::find($u['id'])->totp_secret)->toBe($oldSecret);
+    $this->postJson('/v1/auth/2fa/enable', ['code' => app(Totp::class)->now($newSecret), 'currentCode' => '000000'], tokenHeader($u['token']))->assertStatus(400);
+
+    // С кодом текущего секрета и кодом нового действует новый секрет.
+    $this->postJson('/v1/auth/2fa/enable', ['code' => app(Totp::class)->now($newSecret), 'currentCode' => app(Totp::class)->now($oldSecret)], tokenHeader($u['token']))->assertOk();
     expect(User::find($u['id'])->totp_secret)->toBe($newSecret);
 });
 

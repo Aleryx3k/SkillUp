@@ -10,13 +10,13 @@ class ChangePasswordRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'currentPassword' => ['required', 'string'],
-            'newPassword' => ['required', 'string'],
+            'currentPassword' => ['present', 'string', 'min:1', 'max:1000'],
+            'newPassword' => ['present', 'string', 'min:1', 'max:1000'],
         ];
     }
 
     public function messages(): array
     {
-        return ['*.required' => 'Заполните все поля', '*.string' => 'Заполните все поля'];
+        return ['*.required' => 'Заполните все поля', '*.max' => 'Слишком длинное значение', '*.present' => 'Заполните все поля', '*.min' => 'Заполните все поля', '*.string' => 'Заполните все поля'];
     }
 }

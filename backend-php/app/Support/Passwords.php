@@ -9,8 +9,11 @@ final class Passwords
 {
     public const MIN_LENGTH = 6;
 
-    /** Настоящий bcrypt-хэш той же стоимости для несуществующего пользователя: время ответа не выдаёт, есть ли такой email. */
-    private static ?string $dummyHash = null;
+    /**
+     * Готовый bcrypt-хэш той же стоимости для несуществующего пользователя: вход с неизвестным email
+     * делает ровно одну проверку, как и с известным, и время ответа не выдаёт, есть ли такой email.
+     */
+    private const DUMMY_HASH = '$2y$10$9Fyqe6R8MvvJlxsLqGdlnu7UGZ65LjL7v3kdjo/WOmPbS2vX/8PsS';
 
     public static function hash(string $password): string
     {
@@ -20,12 +23,19 @@ final class Passwords
     public static function verify(string $password, ?string $hash): bool
     {
         if ($hash === null || $hash === '') {
-            password_verify($password, self::$dummyHash ??= self::hash(bin2hex(random_bytes(16))));
+            password_verify($password, self::DUMMY_HASH);
 
             return false;
         }
 
-        return password_verify($password, $hash);
+        // password_verify обрезает пароль по NUL; bcryptjs в Node такой пароль не принял бы.
+        return ! self::hasNul($password) && password_verify($password, $hash);
+    }
+
+    /** NUL ломает password_hash (ValueError), поэтому такой пароль отклоняется до хэширования. */
+    public static function hasNul(string $password): bool
+    {
+        return str_contains($password, "\0");
     }
 
     /** Длина как у String.length в JS (в единицах UTF-16): правило «не короче 6» совпадает с Node. */

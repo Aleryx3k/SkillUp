@@ -13,6 +13,7 @@ use App\Services\Audit;
 use App\Services\Totp;
 use App\Support\JwtTokens;
 use App\Support\Passwords;
+use App\Support\Text;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,6 +31,8 @@ use Illuminate\Support\Facades\Cache;
  */
 class AuthController extends Controller
 {
+    public const MAX_LENGTH = 255;
+
     public function __construct(
         private readonly JwtTokens $tokens,
         private readonly Audit $audit,
@@ -42,8 +45,8 @@ class AuthController extends Controller
         $email = self::normalizeEmail($request->input('email'));
         $password = (string) $request->input('password');
 
-        if (Passwords::length($password) < Passwords::MIN_LENGTH) {
-            return response()->json(['error' => 'Пароль должен быть не короче 6 символов'], 400);
+        if ($error = self::passwordError($password, 'Пароль')) {
+            return response()->json(['error' => $error], 400);
         }
         if (User::query()->where('email', $email)->exists()) {
             return response()->json(['error' => 'Email уже зарегистрирован'], 409);
@@ -67,7 +70,12 @@ class AuthController extends Controller
 
     public function login(LoginRequest $request): JsonResponse
     {
-        $user = User::query()->where('email', self::normalizeEmail($request->input('email')))->first();
+        $email = self::normalizeEmail($request->input('email'));
+        $user = User::query()->where('email', $email)->first();
+        // MySQL сравнивает без учёта диакритики и невидимых символов («jose» = «josé»): вход только по точному адресу.
+        if ($user !== null && mb_strtolower($user->email) !== $email) {
+            $user = null;
+        }
 
         if (! Passwords::verify((string) $request->input('password'), $user?->password_hash)) {
             return response()->json(['error' => 'Неверный email или пароль'], 401);
@@ -109,12 +117,15 @@ class AuthController extends Controller
     public function updateMe(Request $request): JsonResponse
     {
         $fullName = $request->input('fullName');
-        if (! is_string($fullName) || trim($fullName) === '') {
+        if (! is_string($fullName) || Text::trim($fullName) === '') {
             return response()->json(['error' => 'Укажите ФИО'], 400);
+        }
+        if (mb_strlen($fullName) > self::MAX_LENGTH) {
+            return response()->json(['error' => 'ФИО слишком длинное'], 400);
         }
 
         $user = $request->user();
-        $user->forceFill(['full_name' => trim($fullName)])->save();
+        $user->forceFill(['full_name' => Text::trim($fullName)])->save();
 
         return response()->json(UserPayload::profile($user));
     }
@@ -122,8 +133,8 @@ class AuthController extends Controller
     public function changePassword(ChangePasswordRequest $request): JsonResponse
     {
         $new = (string) $request->input('newPassword');
-        if (Passwords::length($new) < Passwords::MIN_LENGTH) {
-            return response()->json(['error' => 'Новый пароль должен быть не короче 6 символов'], 400);
+        if ($error = self::passwordError($new, 'Новый пароль')) {
+            return response()->json(['error' => $error], 400);
         }
 
         $user = $request->user();
@@ -156,11 +167,19 @@ class AuthController extends Controller
     {
         $user = $request->user();
         $pending = Cache::get(self::pendingSecretKey($user));
-        // Новый секрет из /2fa/setup; без него — ранее сохранённый (как в Node, если 2FA была выключена админом).
-        $secret = $pending !== null ? decrypt($pending) : ($user->is_2fa_enabled ? null : $user->totp_secret);
 
+        // Новый секрет из /2fa/setup; без него — сохранённый (как в Node: повторное включение безвредно).
+        $secret = $pending !== null ? decrypt($pending) : $user->totp_secret;
         if (! $secret) {
             return response()->json(['error' => 'Сначала настройте 2FA'], 400);
+        }
+
+        // R2: действующий второй фактор заменяется только с кодом текущего секрета. Иначе украденный
+        // токен (setup + enable) подменил бы секрет и запер владельца.
+        if ($pending !== null && $user->is_2fa_enabled && $user->totp_secret) {
+            if (! $this->totp->verify($user->totp_secret, $request->input('currentCode'))) {
+                return response()->json(['error' => 'Введите код текущей 2FA (currentCode)'], 400);
+            }
         }
         if (! $this->totp->verify($secret, $request->input('code'))) {
             return response()->json(['error' => 'Неверный код 2FA'], 400);
@@ -185,7 +204,17 @@ class AuthController extends Controller
     /** D3: email без учёта регистра и краевых пробелов. */
     public static function normalizeEmail(mixed $email): string
     {
-        return mb_strtolower(trim((string) $email));
+        return mb_strtolower(Text::trim((string) $email));
+    }
+
+    /** Текст ошибки пароля или null. NUL ломает bcrypt, поэтому отклоняется здесь, а не 500-й ошибкой. */
+    public static function passwordError(string $password, string $subject): ?string
+    {
+        if (Passwords::hasNul($password)) {
+            return "{$subject} содержит недопустимый символ";
+        }
+
+        return Passwords::length($password) < Passwords::MIN_LENGTH ? "{$subject} должен быть не короче 6 символов" : null;
     }
 
     private static function pendingSecretKey(User $user): string

@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Middleware\AtomicThrottle;
+use App\Http\Middleware\JsonBodyOnly;
 use App\Http\Middleware\JwtAuthenticate;
 use App\Http\Middleware\LimitJsonBody;
 use App\Http\Middleware\RejectMalformedJson;
@@ -37,6 +39,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'jwt' => JwtAuthenticate::class,
             'role' => RequireRole::class,
+            'json-only' => JsonBodyOnly::class,
+            'throttle' => AtomicThrottle::class,
         ]);
 
         // Node не обрезает строки и не превращает "" в null: пароль « pass » должен остаться
@@ -51,6 +55,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // 404/401 можно узнать, существует ли запись, а студент на маршруте админа получит 404 вместо 403.
         // Токен проверяется и раньше ограничителя попыток: так лимиты для вошедших считаются по пользователю.
         $middleware->prependToPriorityList(before: ThrottleRequests::class, prepend: JwtAuthenticate::class);
+        $middleware->prependToPriorityList(before: ThrottleRequests::class, prepend: JsonBodyOnly::class);
+        $middleware->appendToPriorityList(after: ThrottleRequests::class, append: AtomicThrottle::class);
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: RequireRole::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

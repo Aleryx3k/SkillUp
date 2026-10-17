@@ -16,7 +16,7 @@ Route::get('/health', HealthController::class);
 Route::prefix('v1')->group(function (): void {
 
     // Блок 2.2: вход, регистрация, 2FA, профиль (backend/src/routes/auth.ts).
-    Route::prefix('auth')->controller(AuthController::class)->group(function (): void {
+    Route::prefix('auth')->middleware('json-only')->controller(AuthController::class)->group(function (): void {
         Route::post('register', 'register')->middleware('throttle:register');
         Route::post('login', 'login')->middleware('throttle:login');
         Route::post('2fa/verify-login', 'verifyLogin')->middleware('throttle:two-factor');
@@ -31,7 +31,7 @@ Route::prefix('v1')->group(function (): void {
     });
 
     // Блок 2.2: администрирование (backend/src/routes/admin.ts). Весь раздел — только ADMIN.
-    Route::prefix('admin')->middleware(['jwt', 'role:ADMIN'])->controller(AdminController::class)->group(function (): void {
+    Route::prefix('admin')->middleware(['json-only', 'jwt', 'role:ADMIN'])->controller(AdminController::class)->group(function (): void {
         Route::get('users', 'users');
         Route::post('users', 'createUser');
         Route::patch('users/{id}/role', 'updateRole');

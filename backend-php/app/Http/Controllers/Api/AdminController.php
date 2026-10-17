@@ -8,6 +8,7 @@ use App\Http\Resources\UserPayload;
 use App\Models\User;
 use App\Services\Audit;
 use App\Support\Passwords;
+use App\Support\Text;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,10 +35,10 @@ class AdminController extends Controller
     {
         $email = AuthController::normalizeEmail($request->input('email'));
         $password = (string) $request->input('password');
-        $fullName = trim((string) $request->input('fullName'));
+        $fullName = Text::trim((string) $request->input('fullName'));
 
-        if (Passwords::length($password) < Passwords::MIN_LENGTH) {
-            return response()->json(['error' => 'Пароль должен быть не короче 6 символов'], 400);
+        if ($error = AuthController::passwordError($password, 'Пароль')) {
+            return response()->json(['error' => $error], 400);
         }
         if (User::query()->where('email', $email)->exists()) {
             return response()->json(['error' => 'Email уже зарегистрирован'], 409);

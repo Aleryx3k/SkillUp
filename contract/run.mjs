@@ -102,7 +102,8 @@ function client(name, backend, run) {
       } catch (e) {
         status = e.name === "TimeoutError" ? "нет ответа" : `ошибка: ${e.message}`;
       }
-      const shown = project && data && typeof data === "object" ? project(data) : data;
+      // Проекция только для успешных ответов: тексты ошибок сравниваются всегда.
+      const shown = project && status >= 200 && status < 300 && data && typeof data === "object" ? project(data) : data;
       transcript.push({ step, status, body: normalize(shown, run) });
       return { status, body: data };
     },
@@ -115,6 +116,21 @@ function client(name, backend, run) {
 }
 
 // ------------------------------------------------------------------ прогон
+
+// Оба сервера должны отвечать и быть разными: иначе одинаковые «нет ответа» дали бы ложный зелёный итог.
+if (backends.node.url === backends.php.url) {
+  console.error("Адреса Node и PHP совпадают: сравнивать нечего.");
+  process.exit(2);
+}
+for (const [name, backend] of Object.entries(backends)) {
+  try {
+    const res = await fetch(backend.url + "/health", { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+  } catch (e) {
+    console.error(`Сервер ${name} (${backend.url}) не отвечает на /health: ${e.message}`);
+    process.exit(2);
+  }
+}
 
 const selected = process.argv.slice(2);
 const groups = selected.length ? selected : Object.keys(GROUPS);
@@ -142,7 +158,7 @@ for (const group of groups) {
       const n = results.node[i];
       const p = results.php[i];
       const step = (p ?? n).step;
-      const equal = n && p && n.status === p.status && JSON.stringify(n.body) === JSON.stringify(p.body);
+      const equal = n && p && typeof n.status === "number" && n.status === p.status && JSON.stringify(n.body) === JSON.stringify(p.body);
       const expected = scenario.differences?.[step];
       if (equal) {
         same++;
