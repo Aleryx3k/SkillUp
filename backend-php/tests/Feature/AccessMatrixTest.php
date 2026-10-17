@@ -15,6 +15,7 @@ const PUBLIC_ROUTES = [
     'POST v1/auth/register',
     'POST v1/auth/login',
     'POST v1/auth/2fa/verify-login',
+    'GET v1/certificates/verify/{code}',
 ];
 
 /** Любой вошедший пользователь. */
@@ -43,6 +44,8 @@ const SIGNED_IN_ROUTES = [
     'POST v1/assignments/{id}/submit',
     'GET v1/me/assignments',
     'GET v1/lessons/{id}/materials',
+    'POST v1/courses/{id}/certificate',
+    'GET v1/certificates',
 ];
 
 /** Только TEACHER и ADMIN: студент получает 403. */
@@ -58,6 +61,8 @@ const STAFF_ROUTES = [
     'DELETE v1/assignments/{id}',
     'POST v1/lessons/{id}/materials',
     'DELETE v1/materials/{id}',
+    'GET v1/analytics/course/{id}',
+    'GET v1/analytics/overview',
 ];
 
 const ADMIN_ROUTES = [

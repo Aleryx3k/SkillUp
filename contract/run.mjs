@@ -22,8 +22,9 @@ import { scenarios as adminScenarios } from "./scenarios/admin.mjs";
 import { scenarios as courseScenarios } from "./scenarios/courses.mjs";
 import { scenarios as quizScenarios } from "./scenarios/quizzes.mjs";
 import { scenarios as assignmentScenarios } from "./scenarios/assignments.mjs";
+import { scenarios as certificateScenarios } from "./scenarios/certificates.mjs";
 
-const GROUPS = { auth: authScenarios, admin: adminScenarios, courses: courseScenarios, quizzes: quizScenarios, assignments: assignmentScenarios };
+const GROUPS = { auth: authScenarios, admin: adminScenarios, courses: courseScenarios, quizzes: quizScenarios, assignments: assignmentScenarios, certificates: certificateScenarios };
 const TIMEOUT_MS = 4000;
 
 const backends = {
@@ -53,6 +54,8 @@ function normalize(value, run) {
     if (value.startsWith("data:image/")) return "<data-url>";
     // Непрозрачные id пар сопоставления зависят от секрета бэкенда.
     if (/^[lr][0-9a-f]{16}$/.test(value)) return "<opaque>";
+    // Код сертификата: 16 hex-символов верхнего регистра, случайный.
+    if (/^[0-9A-F]{16}$/.test(value)) return "<code>";
     // Ссылки на файлы: Node отдаёт /storage/<папка>/<время>-<имя>, PHP — с короткой случайной частью и подписью.
     const file = value.match(/^\/storage\/(materials|submissions)\/\d+-(?:[a-z0-9]{8}-)?([^?]+)(\?.*)?$/);
     if (file) return `/storage/${file[1]}/<time>-${file[2]}`;

@@ -1,8 +1,10 @@
 <?php
 
 use App\Http\Controllers\Api\AdminController;
+use App\Http\Controllers\Api\AnalyticsController;
 use App\Http\Controllers\Api\AssignmentController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\CertificateController;
 use App\Http\Controllers\Api\CourseController;
 use App\Http\Controllers\Api\ForumController;
 use App\Http\Controllers\Api\LessonController;
@@ -72,6 +74,10 @@ Route::prefix('v1')->group(function (): void {
         Route::get('me/assignments', [AssignmentController::class, 'mine']);
         Route::get('lessons/{id}/materials', [MaterialController::class, 'index']);
 
+        // Блок 2.6: сертификаты (api.ts).
+        Route::post('courses/{id}/certificate', [CertificateController::class, 'issue']);
+        Route::get('certificates', [CertificateController::class, 'index']);
+
         Route::middleware('role:TEACHER,ADMIN')->group(function (): void {
             Route::post('courses', [CourseController::class, 'store']);
             Route::post('courses/{id}/modules', [CourseController::class, 'storeModule']);
@@ -83,6 +89,8 @@ Route::prefix('v1')->group(function (): void {
             Route::post('submissions/{id}/grade', [AssignmentController::class, 'grade']);
             Route::delete('assignments/{id}', [AssignmentController::class, 'destroy']);
             Route::delete('materials/{id}', [MaterialController::class, 'destroy']);
+            Route::get('analytics/course/{id}', [AnalyticsController::class, 'course']);
+            Route::get('analytics/overview', [AnalyticsController::class, 'overview']);
         });
     });
 
@@ -92,6 +100,9 @@ Route::prefix('v1')->group(function (): void {
         Route::post('lessons/{id}/materials', [MaterialController::class, 'store'])->middleware('role:TEACHER,ADMIN');
     });
 
+    // Публичная проверка сертификата по коду: без токена, с ограничением частоты (R11).
+    Route::get('certificates/verify/{code}', [CertificateController::class, 'verify'])->middleware('throttle:verify');
+
     // Блок 2.4: «Тесты» (dashboard.ts). Без json-only: ?limit читается из строки запроса, как в Node.
     Route::middleware('jwt')->group(function (): void {
         Route::get('me/quizzes', [QuizCatalogController::class, 'index']);
@@ -99,5 +110,5 @@ Route::prefix('v1')->group(function (): void {
         Route::get('me/quizzes/{id}', [QuizCatalogController::class, 'show']);
     });
 
-    // Блоки 2.6–2.9.
+    // Блоки 2.7–2.9.
 });

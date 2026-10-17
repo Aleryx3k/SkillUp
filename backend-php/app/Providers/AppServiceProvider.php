@@ -54,6 +54,8 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('two-factor', fn (Request $request) => Limit::perMinute($limits['two_factor'])->by('2fa:'.($request->user()?->id ?? $request->ip())));
         // Сдача теста: у ответа есть оракул «верно/неверно», безлимитные попытки позволяют подобрать ответ перебором.
         RateLimiter::for('quiz-submit', fn (Request $request) => Limit::perMinute($limits['quiz_submit'])->by('quiz-submit:'.($request->user()?->id ?? $request->ip())));
+        // Публичная проверка сертификатов: код — 64 бита, но перебор без ограничения не нужен никому.
+        RateLimiter::for('verify', fn (Request $request) => Limit::perMinute($limits['verify_per_ip'])->by('verify:'.$request->ip()));
         RateLimiter::for('register', fn (Request $request) => Limit::perMinute($limits['register_per_ip'])->by('register:'.$request->ip()));
     }
 
