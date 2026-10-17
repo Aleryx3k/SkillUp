@@ -16,7 +16,6 @@ export default function Login() {
   const [email, setEmail] = useState("student@skillup.ru");
   const [password, setPassword] = useState("password123");
   const [fullName, setFullName] = useState("");
-  const [role, setRole] = useState("STUDENT");
   const [error, setError] = useState("");
   const [pending, setPending] = useState<string | null>(null);
   const [code, setCode] = useState("");
@@ -37,7 +36,8 @@ export default function Login() {
       if (mode === "register") {
         const data = await api<{ token: string; user: unknown }>("/auth/register", {
           method: "POST",
-          body: JSON.stringify({ email, password, fullName, role }),
+          // Регистрация создаёт студента; роль преподавателя выдаёт администратор (решение D7).
+          body: JSON.stringify({ email, password, fullName }),
         });
         setSession(data.token, data.user);
         navigate("/");
@@ -73,7 +73,7 @@ export default function Login() {
             ? "Введите 6 цифр из приложения-аутентификатора."
             : mode === "login"
               ? "Войдите по email или выберите демо-роль."
-              : "Создайте аккаунт студента или преподавателя."}
+              : "Создайте аккаунт студента. Роль преподавателя выдаёт администратор."}
         </p>
 
         {error && (
@@ -105,10 +105,6 @@ export default function Login() {
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                   />
-                  <select className="input" aria-label="Роль" value={role} onChange={(e) => setRole(e.target.value)}>
-                    <option value="STUDENT">Студент</option>
-                    <option value="TEACHER">Преподаватель</option>
-                  </select>
                 </>
               )}
               <input

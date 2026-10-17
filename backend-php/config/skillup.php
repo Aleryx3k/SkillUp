@@ -15,6 +15,21 @@ return [
         'pending_ttl' => 600,
     ],
 
+    // Ограничение попыток в минуту (R11). Поднимать только для служебных прогонов (контрактный набор).
+    'rate_limits' => [
+        'login_per_email' => (int) env('RATE_LIMIT_LOGIN_PER_EMAIL', 5),
+        'login_per_ip' => (int) env('RATE_LIMIT_LOGIN_PER_IP', 30),
+        'two_factor' => (int) env('RATE_LIMIT_TWO_FACTOR', 5),
+        'register_per_ip' => (int) env('RATE_LIMIT_REGISTER_PER_IP', 10),
+    ],
+
+    // Новый секрет 2FA ждёт подтверждения кодом столько секунд; действующая 2FA до этого не меняется (R2).
+    'pending_totp_ttl' => 600,
+
+    // Часовой пояс для «человеческих» значений: время в журнале (ЧЧ:ММ) и календарный день активности.
+    // В Node это был пояс процесса; здесь он задан явно.
+    'display_timezone' => env('DISPLAY_TIMEZONE', 'Europe/Moscow'),
+
     // Единственный разрешённый origin для CORS (как CORS_ORIGIN в Node).
     'cors_origin' => env('CORS_ORIGIN', 'http://localhost:5173'),
 

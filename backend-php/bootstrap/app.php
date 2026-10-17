@@ -17,6 +17,7 @@ use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Exceptions\PostTooLargeException;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
@@ -48,7 +49,8 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Сначала токен и роль, потом поиск моделей по id из URL: иначе без токена по ответу
         // 404/401 можно узнать, существует ли запись, а студент на маршруте админа получит 404 вместо 403.
-        $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: JwtAuthenticate::class);
+        // Токен проверяется и раньше ограничителя попыток: так лимиты для вошедших считаются по пользователю.
+        $middleware->prependToPriorityList(before: ThrottleRequests::class, prepend: JwtAuthenticate::class);
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: RequireRole::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -1,0 +1,195 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\ChangePasswordRequest;
+use App\Http\Requests\LoginRequest;
+use App\Http\Requests\RegisterRequest;
+use App\Http\Resources\UserPayload;
+use App\Models\User;
+use App\Services\Activity;
+use App\Services\Audit;
+use App\Services\Totp;
+use App\Support\JwtTokens;
+use App\Support\Passwords;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+
+/**
+ * /v1/auth/* — перенос backend/src/routes/auth.ts (спецификация: docs/inventory/routes-core.md).
+ * Осознанные отличия от Node (docs/PHP_DESIGN.md, разделы 5 и 12):
+ *  - D3: email приводится к нижнему регистру при регистрации и входе;
+ *  - D7: регистрация создаёт только студента, роль из тела игнорируется;
+ *  - пароль при регистрации не короче 6 символов (как при смене пароля и создании админом);
+ *  - R2: /2fa/setup готовит новый секрет, но не отключает действующую 2FA; секрет применяется в /2fa/enable;
+ *  - R11: ограничение попыток входа и проверки кодов (маршруты, AppServiceProvider);
+ *  - вход без полей — 400, а не зависший запрос; время ответа не выдаёт, есть ли такой email.
+ */
+class AuthController extends Controller
+{
+    public function __construct(
+        private readonly JwtTokens $tokens,
+        private readonly Audit $audit,
+        private readonly Activity $activity,
+        private readonly Totp $totp,
+    ) {}
+
+    public function register(RegisterRequest $request): JsonResponse
+    {
+        $email = self::normalizeEmail($request->input('email'));
+        $password = (string) $request->input('password');
+
+        if (Passwords::length($password) < Passwords::MIN_LENGTH) {
+            return response()->json(['error' => 'Пароль должен быть не короче 6 символов'], 400);
+        }
+        if (User::query()->where('email', $email)->exists()) {
+            return response()->json(['error' => 'Email уже зарегистрирован'], 409);
+        }
+
+        try {
+            $user = (new User)->forceFill([
+                'email' => $email,
+                'password_hash' => Passwords::hash($password),
+                'full_name' => (string) $request->input('fullName'),
+                'role' => 'STUDENT', // D7: роль преподавателя выдаёт администратор
+            ]);
+            $user->save();
+        } catch (UniqueConstraintViolationException) {
+            // Две одновременные регистрации с одним email: вторая получает тот же ответ, что при проверке выше.
+            return response()->json(['error' => 'Email уже зарегистрирован'], 409);
+        }
+
+        return response()->json(['token' => $this->tokens->issue($user), 'user' => UserPayload::session($user)]);
+    }
+
+    public function login(LoginRequest $request): JsonResponse
+    {
+        $user = User::query()->where('email', self::normalizeEmail($request->input('email')))->first();
+
+        if (! Passwords::verify((string) $request->input('password'), $user?->password_hash)) {
+            return response()->json(['error' => 'Неверный email или пароль'], 401);
+        }
+
+        if ($user->is_2fa_enabled) {
+            return response()->json(['requires2fa' => true, 'pendingToken' => $this->tokens->issuePending($user)]);
+        }
+
+        return $this->completeLogin($user, 'пароль');
+    }
+
+    public function verifyLogin(Request $request): JsonResponse
+    {
+        $claims = is_string($request->input('pendingToken')) ? $this->tokens->decode($request->input('pendingToken')) : null;
+        if ($claims === null || ! isset($claims->id) || ! is_string($claims->id)) {
+            return response()->json(['error' => 'Сессия 2FA истекла'], 403);
+        }
+        if (empty($claims->pending2fa)) {
+            return response()->json(['error' => 'Неверный этап входа'], 400);
+        }
+
+        $user = User::query()->find($claims->id);
+        if ($user === null || ! $user->totp_secret) {
+            return response()->json(['error' => '2FA не настроена'], 400);
+        }
+        if (! $this->totp->verify($user->totp_secret, $request->input('code'))) {
+            return response()->json(['error' => 'Неверный код 2FA'], 400);
+        }
+
+        return $this->completeLogin($user, '2FA пройдена');
+    }
+
+    public function me(Request $request): JsonResponse
+    {
+        return response()->json(UserPayload::profile($request->user()));
+    }
+
+    public function updateMe(Request $request): JsonResponse
+    {
+        $fullName = $request->input('fullName');
+        if (! is_string($fullName) || trim($fullName) === '') {
+            return response()->json(['error' => 'Укажите ФИО'], 400);
+        }
+
+        $user = $request->user();
+        $user->forceFill(['full_name' => trim($fullName)])->save();
+
+        return response()->json(UserPayload::profile($user));
+    }
+
+    public function changePassword(ChangePasswordRequest $request): JsonResponse
+    {
+        $new = (string) $request->input('newPassword');
+        if (Passwords::length($new) < Passwords::MIN_LENGTH) {
+            return response()->json(['error' => 'Новый пароль должен быть не короче 6 символов'], 400);
+        }
+
+        $user = $request->user();
+        if (! Passwords::verify((string) $request->input('currentPassword'), $user->password_hash)) {
+            return response()->json(['error' => 'Неверный текущий пароль'], 400);
+        }
+
+        $user->forceFill(['password_hash' => Passwords::hash($new)])->save();
+
+        return response()->json(['ok' => true]);
+    }
+
+    /**
+     * Новый секрет 2FA и QR-код. В отличие от Node (R2), действующая 2FA не отключается и старый
+     * секрет не перезаписывается: новый секрет ждёт подтверждения кодом в /2fa/enable.
+     */
+    public function setupTwoFactor(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $secret = $this->totp->generateSecret();
+        Cache::put(self::pendingSecretKey($user), encrypt($secret), (int) config('skillup.pending_totp_ttl'));
+
+        return response()->json([
+            'qr' => $this->totp->qrDataUri($this->totp->provisioningUri($secret, $user->email)),
+            'secret' => $secret,
+        ]);
+    }
+
+    public function enableTwoFactor(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $pending = Cache::get(self::pendingSecretKey($user));
+        // Новый секрет из /2fa/setup; без него — ранее сохранённый (как в Node, если 2FA была выключена админом).
+        $secret = $pending !== null ? decrypt($pending) : ($user->is_2fa_enabled ? null : $user->totp_secret);
+
+        if (! $secret) {
+            return response()->json(['error' => 'Сначала настройте 2FA'], 400);
+        }
+        if (! $this->totp->verify($secret, $request->input('code'))) {
+            return response()->json(['error' => 'Неверный код 2FA'], 400);
+        }
+
+        $user->forceFill(['totp_secret' => $secret, 'is_2fa_enabled' => true])->save();
+        Cache::forget(self::pendingSecretKey($user));
+
+        return response()->json(['ok' => true]);
+    }
+
+    // ------------------------------------------------------------------ общее
+
+    private function completeLogin(User $user, string $method): JsonResponse
+    {
+        $this->audit->log($user->id, $user->full_name, "Вход: {$user->role}, {$method}");
+        $this->activity->markToday($user->id);
+
+        return response()->json(['token' => $this->tokens->issue($user), 'user' => UserPayload::session($user)]);
+    }
+
+    /** D3: email без учёта регистра и краевых пробелов. */
+    public static function normalizeEmail(mixed $email): string
+    {
+        return mb_strtolower(trim((string) $email));
+    }
+
+    private static function pendingSecretKey(User $user): string
+    {
+        return "2fa:pending-secret:{$user->id}";
+    }
+}

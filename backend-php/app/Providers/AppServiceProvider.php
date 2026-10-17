@@ -4,7 +4,10 @@ namespace App\Providers;
 
 use App\Models\ApiDate;
 use App\Support\JwtTokens;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use RuntimeException;
 
@@ -21,6 +24,25 @@ class AppServiceProvider extends ServiceProvider
         Carbon::serializeUsing(fn (Carbon $date) => ApiDate::format($date));
 
         $this->guardConfiguration();
+        $this->configureRateLimits();
+    }
+
+    /**
+     * Ограничение попыток (R11 в docs/PHP_DESIGN.md): в Node подбирать пароль и код 2FA можно было без конца.
+     * Превышение — 429 «Слишком много запросов. Подождите немного.» с заголовком Retry-After.
+     */
+    private function configureRateLimits(): void
+    {
+        $limits = config('skillup.rate_limits');
+
+        RateLimiter::for('login', fn (Request $request) => [
+            // Подбор пароля к одному адресу…
+            Limit::perMinute($limits['login_per_email'])->by('login:'.mb_strtolower(trim((string) $request->input('email'))).'|'.$request->ip()),
+            // …и перебор адресов с одного IP.
+            Limit::perMinute($limits['login_per_ip'])->by('login-ip:'.$request->ip()),
+        ]);
+        RateLimiter::for('two-factor', fn (Request $request) => Limit::perMinute($limits['two_factor'])->by('2fa:'.($request->user()?->id ?? $request->ip())));
+        RateLimiter::for('register', fn (Request $request) => Limit::perMinute($limits['register_per_ip'])->by('register:'.$request->ip()));
     }
 
     /**

@@ -1,0 +1,97 @@
+<?php
+
+use App\Models\User;
+use App\Support\JwtTokens;
+use Firebase\JWT\JWT;
+use Illuminate\Support\Facades\Route;
+
+/*
+ * Матрица прав (docs/PHP_DESIGN.md, раздел 10, уровень 3): каждый маршрут /v1 × кто спрашивает.
+ * Новый маршрут без записи здесь роняет последний тест, чтобы права не забыли проверить.
+ * Блоки 2.3–2.9 дописывают свои маршруты в эти списки.
+ */
+
+const PUBLIC_ROUTES = [
+    'POST v1/auth/register',
+    'POST v1/auth/login',
+    'POST v1/auth/2fa/verify-login',
+];
+
+/** Любой вошедший пользователь. */
+const SIGNED_IN_ROUTES = [
+    'GET v1/auth/me',
+    'PATCH v1/auth/me',
+    'POST v1/auth/change-password',
+    'POST v1/auth/2fa/setup',
+    'POST v1/auth/2fa/enable',
+];
+
+const ADMIN_ROUTES = [
+    'GET v1/admin/users',
+    'POST v1/admin/users',
+    'PATCH v1/admin/users/{id}/role',
+    'PATCH v1/admin/users/{id}/2fa',
+    'GET v1/admin/audit',
+];
+
+/** Запрос по записи «МЕТОД путь»; параметры пути заменяются несуществующим id. */
+function callRoute(string $route, array $headers = [])
+{
+    [$method, $uri] = explode(' ', $route, 2);
+    $uri = '/'.preg_replace('/\{[^}]+\}/', '01900000-0000-7000-8000-000000000000', $uri);
+
+    return test()->json($method, $uri, [], $headers);
+}
+
+/** Токены, которые никого не должны пускать: каждый — отдельный способ обойти вход. */
+function rejectedTokens(): array
+{
+    $user = User::factory()->create();
+    $secret = config('skillup.jwt.secret');
+    $gone = User::factory()->create();
+    $goneToken = app(JwtTokens::class)->issue($gone);
+    $gone->delete();
+
+    return [
+        'мусор' => ['Authorization' => 'Bearer not-a-jwt'],
+        'промежуточный токен 2FA' => ['Authorization' => 'Bearer '.app(JwtTokens::class)->issuePending($user)],
+        'просроченный' => ['Authorization' => 'Bearer '.JWT::encode(['id' => $user->id, 'role' => 'ADMIN', 'iat' => time() - 7200, 'exp' => time() - 3600], $secret, 'HS256')],
+        'чужая подпись' => ['Authorization' => 'Bearer '.JWT::encode(['id' => $user->id, 'role' => 'ADMIN', 'iat' => time(), 'exp' => time() + 60], str_repeat('x', 40), 'HS256')],
+        'удалённый пользователь' => ['Authorization' => "Bearer {$goneToken}"],
+    ];
+}
+
+it('маршруты для вошедших: без токена 401, любой негодный токен 403', function (string $route) {
+    callRoute($route)->assertStatus(401);
+    foreach (rejectedTokens() as $kind => $headers) {
+        expect(callRoute($route, $headers)->status())->toBe(403, "{$route}: {$kind}");
+    }
+    expect(callRoute($route, bearer(User::factory()->create()))->status())->not->toBeIn([401, 403]);
+})->with(SIGNED_IN_ROUTES);
+
+it('маршруты администратора: без токена 401, негодный токен, студент и преподаватель — 403', function (string $route) {
+    callRoute($route)->assertStatus(401);
+    foreach (rejectedTokens() as $kind => $headers) {
+        expect(callRoute($route, $headers)->status())->toBe(403, "{$route}: {$kind}");
+    }
+    // Роль проверяется раньше разбора тела: студент с пустым телом получает 403, а не 400.
+    callRoute($route, bearer(User::factory()->create()))->assertStatus(403);
+    callRoute($route, bearer(User::factory()->teacher()->create()))->assertStatus(403);
+    expect(callRoute($route, bearer(User::factory()->admin()->create()))->status())->not->toBeIn([401, 403]);
+})->with(ADMIN_ROUTES);
+
+it('публичные маршруты не требуют токена', function (string $route) {
+    // verify-login без промежуточного токена отвечает 403 «Сессия 2FA истекла» (как Node), поэтому
+    // проверяем не код, а то, что ответ дал сам маршрут, а не проверка заголовка Authorization.
+    expect(callRoute($route)->json('error'))->not->toBeIn(['Доступ запрещен: токен отсутствует', 'Недействительный токен']);
+})->with(PUBLIC_ROUTES);
+
+it('каждый маршрут /v1 внесён в матрицу прав', function () {
+    $registered = collect(Route::getRoutes()->getRoutes())
+        ->filter(fn ($r) => str_starts_with($r->uri(), 'v1/'))
+        ->flatMap(fn ($r) => collect($r->methods())->reject(fn ($m) => $m === 'HEAD')->map(fn ($m) => "{$m} {$r->uri()}"))
+        ->sort()->values()->all();
+    $listed = collect([...PUBLIC_ROUTES, ...SIGNED_IN_ROUTES, ...ADMIN_ROUTES])->sort()->values()->all();
+
+    expect($registered)->toBe($listed);
+});
