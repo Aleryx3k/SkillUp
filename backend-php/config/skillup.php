@@ -21,6 +21,7 @@ return [
         'login_per_ip' => (int) env('RATE_LIMIT_LOGIN_PER_IP', 30),
         'two_factor' => (int) env('RATE_LIMIT_TWO_FACTOR', 5),
         'register_per_ip' => (int) env('RATE_LIMIT_REGISTER_PER_IP', 10),
+        'quiz_submit' => (int) env('RATE_LIMIT_QUIZ_SUBMIT', 20),
     ],
 
     // Новый секрет 2FA ждёт подтверждения кодом столько секунд; действующая 2FA до этого не меняется (R2).

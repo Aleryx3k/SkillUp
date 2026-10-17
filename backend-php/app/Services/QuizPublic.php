@@ -41,6 +41,41 @@ final class QuizPublic
         ], $pairs, array_keys($pairs));
     }
 
+    /** Метка для неопознанного id: не совпадает ни с одним id из данных. */
+    public const INVALID_ID = '__invalid__';
+
+    /**
+     * Превращает непрозрачные id в ответах студента обратно в исходные, чтобы движок проверки их понял.
+     * Неизвестный id НЕ принимается «как есть»: исходные id предсказуемы (l1/r1…), и иначе ответ можно
+     * было бы подобрать, не видя вопроса. Такой выбор считается неверным.
+     *
+     * @param  list<array{id: string, type: string, payload: array<string, mixed>}>  $questions
+     * @param  array<string, mixed>  $answers
+     * @return array<string, mixed>
+     */
+    public static function resolveMatchingAnswers(array $questions, array $answers): array
+    {
+        $out = $answers;
+        foreach ($questions as $q) {
+            $given = $answers[$q['id']] ?? null;
+            if ($q['type'] !== 'MATCHING' || ! is_array($given) || ! isset($given['matchingAnswers']) || ! is_array($given['matchingAnswers'])) {
+                continue;
+            }
+            $left = [];
+            $right = [];
+            foreach ((array) ($q['payload']['matchingPairs'] ?? []) as $p) {
+                $left[self::opaqueId($q['id'], 'l', (string) ($p['leftId'] ?? ''))] = (string) ($p['leftId'] ?? '');
+                $right[self::opaqueId($q['id'], 'r', (string) ($p['rightId'] ?? ''))] = (string) ($p['rightId'] ?? '');
+            }
+            $out[$q['id']] = ['matchingAnswers' => array_map(fn ($m) => [
+                'leftId' => is_array($m) && is_string($m['leftId'] ?? null) ? ($left[$m['leftId']] ?? self::INVALID_ID) : self::INVALID_ID,
+                'rightId' => is_array($m) && is_string($m['rightId'] ?? null) ? ($right[$m['rightId']] ?? self::INVALID_ID) : self::INVALID_ID,
+            ], array_values($given['matchingAnswers']))] + $given;
+        }
+
+        return $out;
+    }
+
     /**
      * Payload вопроса без правильных ответов: у вариантов только {id, text}, без correctAnswers и caseSensitive.
      *

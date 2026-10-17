@@ -20,8 +20,9 @@ import { randomBytes } from "node:crypto";
 import { scenarios as authScenarios } from "./scenarios/auth.mjs";
 import { scenarios as adminScenarios } from "./scenarios/admin.mjs";
 import { scenarios as courseScenarios } from "./scenarios/courses.mjs";
+import { scenarios as quizScenarios } from "./scenarios/quizzes.mjs";
 
-const GROUPS = { auth: authScenarios, admin: adminScenarios, courses: courseScenarios };
+const GROUPS = { auth: authScenarios, admin: adminScenarios, courses: courseScenarios, quizzes: quizScenarios };
 const TIMEOUT_MS = 4000;
 
 const backends = {
@@ -49,6 +50,8 @@ function normalize(value, run) {
     if (JWT_RE.test(value)) return "<jwt>";
     if (ISO.test(value)) return "<date>";
     if (value.startsWith("data:image/")) return "<data-url>";
+    // Непрозрачные id пар сопоставления зависят от секрета бэкенда.
+    if (/^[lr][0-9a-f]{16}$/.test(value)) return "<opaque>";
     return value.replaceAll(run, "<run>").replace(UUID, "<uuid>");
   }
   return value;

@@ -5,6 +5,8 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CourseController;
 use App\Http\Controllers\Api\ForumController;
 use App\Http\Controllers\Api\LessonController;
+use App\Http\Controllers\Api\QuizCatalogController;
+use App\Http\Controllers\Api\QuizController;
 use App\Http\Controllers\Api\ScheduleController;
 use App\Http\Controllers\HealthController;
 use Illuminate\Support\Facades\Route;
@@ -56,13 +58,23 @@ Route::prefix('v1')->group(function (): void {
         Route::post('forum/thread/{threadId}/posts', [ForumController::class, 'reply']);
         Route::get('schedule', [ScheduleController::class, 'index']);
 
+        Route::post('quizzes/{id}/submit', [QuizController::class, 'submit'])->middleware('throttle:quiz-submit');
+
         Route::middleware('role:TEACHER,ADMIN')->group(function (): void {
             Route::post('courses', [CourseController::class, 'store']);
             Route::post('courses/{id}/modules', [CourseController::class, 'storeModule']);
             Route::post('modules/{id}/lessons', [LessonController::class, 'store']);
             Route::post('forum/thread/{threadId}/resolve', [ForumController::class, 'resolve']);
+            Route::post('lessons/{id}/quizzes', [QuizController::class, 'store']);
         });
     });
 
-    // Блоки 2.4–2.9.
+    // Блок 2.4: «Тесты» (dashboard.ts). Без json-only: ?limit читается из строки запроса, как в Node.
+    Route::middleware('jwt')->group(function (): void {
+        Route::get('me/quizzes', [QuizCatalogController::class, 'index']);
+        Route::get('me/quiz-attempts', [QuizCatalogController::class, 'attempts']);
+        Route::get('me/quizzes/{id}', [QuizCatalogController::class, 'show']);
+    });
+
+    // Блоки 2.5–2.9.
 });
