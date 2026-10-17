@@ -21,8 +21,9 @@ import { scenarios as authScenarios } from "./scenarios/auth.mjs";
 import { scenarios as adminScenarios } from "./scenarios/admin.mjs";
 import { scenarios as courseScenarios } from "./scenarios/courses.mjs";
 import { scenarios as quizScenarios } from "./scenarios/quizzes.mjs";
+import { scenarios as assignmentScenarios } from "./scenarios/assignments.mjs";
 
-const GROUPS = { auth: authScenarios, admin: adminScenarios, courses: courseScenarios, quizzes: quizScenarios };
+const GROUPS = { auth: authScenarios, admin: adminScenarios, courses: courseScenarios, quizzes: quizScenarios, assignments: assignmentScenarios };
 const TIMEOUT_MS = 4000;
 
 const backends = {
@@ -52,6 +53,9 @@ function normalize(value, run) {
     if (value.startsWith("data:image/")) return "<data-url>";
     // Непрозрачные id пар сопоставления зависят от секрета бэкенда.
     if (/^[lr][0-9a-f]{16}$/.test(value)) return "<opaque>";
+    // Ссылки на файлы: Node отдаёт /storage/<папка>/<время>-<имя>, PHP — с короткой случайной частью и подписью.
+    const file = value.match(/^\/storage\/(materials|submissions)\/\d+-(?:[a-z0-9]{8}-)?([^?]+)(\?.*)?$/);
+    if (file) return `/storage/${file[1]}/<time>-${file[2]}`;
     return value.replaceAll(run, "<run>").replace(UUID, "<uuid>");
   }
   return value;
@@ -83,9 +87,14 @@ function client(name, backend, run) {
     totpNow,
     email: (label) => `${label}-${run}@contract.test`,
     /** Запрос; в протокол попадает нормализованный ответ (или его проекция, если задана). */
-    async call(step, method, path, { body, token, project } = {}) {
+    /** form: {fields, file: {name, content, type}} — multipart вместо JSON (загрузки файлов). */
+    async call(step, method, path, { body, token, project, form } = {}) {
       const headers = { Accept: "application/json" };
-      if (body !== undefined) headers["Content-Type"] = "application/json";
+      if (form) {
+        body = new FormData();
+        for (const [k, v] of Object.entries(form.fields ?? {})) body.append(k, v);
+        if (form.file) body.append("file", new Blob([form.file.content], { type: form.file.type ?? "text/plain" }), form.file.name);
+      } else if (body !== undefined) headers["Content-Type"] = "application/json";
       if (token) headers.Authorization = `Bearer ${token}`;
       let status;
       let data = null;
@@ -93,7 +102,7 @@ function client(name, backend, run) {
         const res = await fetch(backend.url + path, {
           method,
           headers,
-          body: body === undefined ? undefined : JSON.stringify(body),
+          body: body === undefined ? undefined : form ? body : JSON.stringify(body),
           signal: AbortSignal.timeout(TIMEOUT_MS),
         });
         status = res.status;

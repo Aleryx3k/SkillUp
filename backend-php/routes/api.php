@@ -1,14 +1,17 @@
 <?php
 
 use App\Http\Controllers\Api\AdminController;
+use App\Http\Controllers\Api\AssignmentController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CourseController;
 use App\Http\Controllers\Api\ForumController;
 use App\Http\Controllers\Api\LessonController;
+use App\Http\Controllers\Api\MaterialController;
 use App\Http\Controllers\Api\QuizCatalogController;
 use App\Http\Controllers\Api\QuizController;
 use App\Http\Controllers\Api\ScheduleController;
 use App\Http\Controllers\HealthController;
+use App\Http\Controllers\StorageController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -18,6 +21,9 @@ use Illuminate\Support\Facades\Route;
  */
 
 Route::get('/health', HealthController::class);
+
+// Блок 2.5: раздача файлов с проверкой прав или подписи (R4); сертификаты по коду открыты.
+Route::get('/storage/{path}', [StorageController::class, 'show'])->where('path', '.+')->name('storage.file');
 
 Route::prefix('v1')->group(function (): void {
 
@@ -60,13 +66,30 @@ Route::prefix('v1')->group(function (): void {
 
         Route::post('quizzes/{id}/submit', [QuizController::class, 'submit'])->middleware('throttle:quiz-submit');
 
+        // Блок 2.5: задания и материалы (assignments.ts, materials.ts).
+        Route::get('lessons/{id}/assignments', [AssignmentController::class, 'forLesson']);
+        Route::get('assignments/{id}/my-submission', [AssignmentController::class, 'mySubmission']);
+        Route::get('me/assignments', [AssignmentController::class, 'mine']);
+        Route::get('lessons/{id}/materials', [MaterialController::class, 'index']);
+
         Route::middleware('role:TEACHER,ADMIN')->group(function (): void {
             Route::post('courses', [CourseController::class, 'store']);
             Route::post('courses/{id}/modules', [CourseController::class, 'storeModule']);
             Route::post('modules/{id}/lessons', [LessonController::class, 'store']);
             Route::post('forum/thread/{threadId}/resolve', [ForumController::class, 'resolve']);
             Route::post('lessons/{id}/quizzes', [QuizController::class, 'store']);
+            Route::post('lessons/{id}/assignments', [AssignmentController::class, 'store']);
+            Route::get('courses/{id}/assignments', [AssignmentController::class, 'forCourse']);
+            Route::post('submissions/{id}/grade', [AssignmentController::class, 'grade']);
+            Route::delete('assignments/{id}', [AssignmentController::class, 'destroy']);
+            Route::delete('materials/{id}', [MaterialController::class, 'destroy']);
         });
+    });
+
+    // Загрузки файлов (multipart): без json-only, поля формы читаются из тела запроса.
+    Route::middleware('jwt')->group(function (): void {
+        Route::post('assignments/{id}/submit', [AssignmentController::class, 'submit']);
+        Route::post('lessons/{id}/materials', [MaterialController::class, 'store'])->middleware('role:TEACHER,ADMIN');
     });
 
     // Блок 2.4: «Тесты» (dashboard.ts). Без json-only: ?limit читается из строки запроса, как в Node.
@@ -76,5 +99,5 @@ Route::prefix('v1')->group(function (): void {
         Route::get('me/quizzes/{id}', [QuizCatalogController::class, 'show']);
     });
 
-    // Блоки 2.5–2.9.
+    // Блоки 2.6–2.9.
 });

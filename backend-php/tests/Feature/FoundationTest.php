@@ -272,9 +272,10 @@ it('ревью: роль, email, пароль и 2FA нельзя присвои
         ->and($user->email)->toBeNull();
 });
 
-it('ревью: встроенная раздача /storage Laravel выключена (её заменит свой контроллер с правами)', function () {
-    $uris = collect(Route::getRoutes()->getRoutes())->map->uri()->filter(fn ($u) => str_starts_with($u, 'storage'));
-    expect($uris->all())->toBe([]);
+it('ревью: /storage раздаёт только свой контроллер с правами, встроенная раздача Laravel выключена', function () {
+    $routes = collect(Route::getRoutes()->getRoutes())->filter(fn ($r) => str_starts_with($r->uri(), 'storage'));
+    expect($routes)->toHaveCount(1)
+        ->and($routes->first()->getActionName())->toBe(App\Http\Controllers\StorageController::class.'@show');
 });
 
 it('ревью: production не запускается с APP_DEBUG, без APP_KEY или со слабым секретом', function (array $config, string $message) {

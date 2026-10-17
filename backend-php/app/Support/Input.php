@@ -24,6 +24,52 @@ final class Input
         return is_int($value) && abs($value) <= 2147483647 ? $value : null;
     }
 
+    /** Number(value) из JS: null → 0, булево → 0/1, пустая строка → 0, число или число в строке → оно же, остальное → NAN. */
+    public static function jsNumber(mixed $value): float
+    {
+        if ($value === null) {
+            return 0.0;
+        }
+        if (is_bool($value)) {
+            return $value ? 1.0 : 0.0;
+        }
+        if (is_int($value) || is_float($value)) {
+            return (float) $value;
+        }
+        if (is_string($value)) {
+            $trimmed = Text::trim($value);
+
+            return $trimmed === '' ? 0.0 : (is_numeric($trimmed) ? (float) $trimmed : NAN);
+        }
+
+        return NAN;
+    }
+
+    /** Истинность по правилам JS: ложны только null, false, 0, пустая строка (строка "0" — истинна). */
+    public static function jsTruthy(mixed $value): bool
+    {
+        return ! ($value === null || $value === false || $value === 0 || $value === 0.0 || $value === '');
+    }
+
+    /**
+     * Срок сдачи: только ISO-8601 (дата, дата со временем, смещение или Z), реальная дата, год 1970–9999.
+     * Время без смещения считается UTC. Возвращает null для чего угодно другого (вызывающий отвечает 400).
+     */
+    public static function isoDate(mixed $value): ?\Illuminate\Support\Carbon
+    {
+        if (! is_string($value) || preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/', $value, $m) !== 1) {
+            return null;
+        }
+        if ((int) $m[1] < 1970 || ! checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+            return null;
+        }
+        try {
+            return \Illuminate\Support\Carbon::parse($value, 'UTC');
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
     /** `Number(track) === 1 ? 1 : 0`. */
     public static function track(mixed $value): int
     {

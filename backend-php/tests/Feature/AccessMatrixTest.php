@@ -38,6 +38,11 @@ const SIGNED_IN_ROUTES = [
     'GET v1/me/quizzes',
     'GET v1/me/quiz-attempts',
     'GET v1/me/quizzes/{id}',
+    'GET v1/lessons/{id}/assignments',
+    'GET v1/assignments/{id}/my-submission',
+    'POST v1/assignments/{id}/submit',
+    'GET v1/me/assignments',
+    'GET v1/lessons/{id}/materials',
 ];
 
 /** Только TEACHER и ADMIN: студент получает 403. */
@@ -47,6 +52,12 @@ const STAFF_ROUTES = [
     'POST v1/modules/{id}/lessons',
     'POST v1/forum/thread/{threadId}/resolve',
     'POST v1/lessons/{id}/quizzes',
+    'POST v1/lessons/{id}/assignments',
+    'GET v1/courses/{id}/assignments',
+    'POST v1/submissions/{id}/grade',
+    'DELETE v1/assignments/{id}',
+    'POST v1/lessons/{id}/materials',
+    'DELETE v1/materials/{id}',
 ];
 
 const ADMIN_ROUTES = [

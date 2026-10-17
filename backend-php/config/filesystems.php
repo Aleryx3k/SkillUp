@@ -40,6 +40,29 @@ return [
             'report' => false,
         ],
 
+        // Загрузки SkillUp (материалы, сдачи заданий, позже видео и записи): та же раскладка ключей, что у Node
+        // (materials/…, submissions/…). Раздача — только через StorageController, прямого доступа из веба нет.
+        // STORAGE_DRIVER=s3 переключает на S3-совместимое хранилище (MinIO, AWS S3) с теми же S3_* переменными, что у Node.
+        // Бакет должен быть приватным: файлы отдаёт StorageController после проверки прав, редиректом на ссылку на 5 минут.
+        'skillup' => env('STORAGE_DRIVER', 'local') === 's3' ? [
+            'driver' => 's3',
+            'key' => env('S3_ACCESS_KEY'),
+            'secret' => env('S3_SECRET_KEY'),
+            'region' => env('S3_REGION', 'us-east-1'),
+            'bucket' => env('S3_BUCKET', 'skillup'),
+            'endpoint' => env('S3_ENDPOINT'),
+            'use_path_style_endpoint' => filter_var(env('S3_FORCE_PATH_STYLE', true), FILTER_VALIDATE_BOOLEAN),
+            'visibility' => 'private',
+            'throw' => false,
+            'report' => false,
+        ] : [
+            'driver' => 'local',
+            'root' => env('STORAGE_ROOT', storage_path('app/files')),
+            'serve' => false,
+            'throw' => false,
+            'report' => false,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

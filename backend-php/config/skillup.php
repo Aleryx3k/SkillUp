@@ -34,6 +34,10 @@ return [
     // Ключ непрозрачных id пар сопоставления; без него используется JWT_SECRET.
     'quiz_id_secret' => env('QUIZ_ID_SECRET', ''),
 
+    // Срок действия подписанной ссылки на файл, секунд (FileLinks): страницы с материалами не обновляют ссылки сами,
+    // поэтому срок — 3 часа.
+    'file_link_ttl' => (int) env('FILE_LINK_TTL', 10800),
+
     // Единственный разрешённый origin для CORS (как CORS_ORIGIN в Node).
     'cors_origin' => env('CORS_ORIGIN', 'http://localhost:5173'),
 
