@@ -3,3 +3,6 @@
 
 .env
 !.env.example
+
+# Остатки прежнего Node-бэкенда (node_modules, .env с паролем Postgres, storage): в репозиторий не попадают
+/backend/

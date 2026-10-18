@@ -7,10 +7,10 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      "/v1": process.env.API_PROXY || "http://localhost:5000",
-      "/storage": process.env.API_PROXY || "http://localhost:5000",
-      // WS_PROXY нужен PHP-бэкенду: чат там отдельный процесс (php artisan skillup:ws, порт 5002), а не часть API.
-      "/ws": { target: (process.env.WS_PROXY || process.env.API_PROXY || "http://localhost:5000").replace("http", "ws"), ws: true },
+      // API — Laravel (php artisan serve, порт 8000); чат вебинаров — отдельный процесс (php artisan skillup:ws, порт 5002).
+      "/v1": process.env.API_PROXY || "http://localhost:8000",
+      "/storage": process.env.API_PROXY || "http://localhost:8000",
+      "/ws": { target: (process.env.WS_PROXY || "http://localhost:5002").replace("http", "ws"), ws: true },
     },
   },
   test: {

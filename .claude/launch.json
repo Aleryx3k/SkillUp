@@ -3,9 +3,15 @@
   "configurations": [
     {
       "name": "backend",
-      "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "backend", "run", "dev"],
-      "port": 5000
+      "runtimeExecutable": "php",
+      "runtimeArgs": ["backend-php/artisan", "serve", "--port=8000"],
+      "port": 8000
+    },
+    {
+      "name": "chat",
+      "runtimeExecutable": "php",
+      "runtimeArgs": ["backend-php/artisan", "skillup:ws", "--port=5002"],
+      "port": 5002
     },
     {
       "name": "frontend",

@@ -1,6 +1,6 @@
 # SkillUp API на Laravel 13 + MySQL
 
-Перенос Node-бэкенда (`../backend`) на PHP. Проект переноса и принятые решения: [../docs/PHP_DESIGN.md](../docs/PHP_DESIGN.md). Спецификация маршрутов Node: [../docs/inventory/](../docs/inventory/). Пока идёт перенос, сайт работает на Node; переключение — только после согласования.
+Бэкенд SkillUp на Laravel 13 + MySQL 8.4 (перенос с Node завершён 18.10.2026; код Node — в истории git). Проект переноса и принятые решения: [../docs/PHP_DESIGN.md](../docs/PHP_DESIGN.md). Спецификация маршрутов прежнего бэкенда: [../docs/inventory/](../docs/inventory/).
 
 ## Требования
 
@@ -56,7 +56,8 @@ php artisan skillup:ws        # ws://127.0.0.1:5002/ws (WS_HOST, WS_PORT)
 ## Перенос данных из PostgreSQL
 
 ```bash
-# 1. Выгрузка (в папке backend, только чтение Postgres; каталог должен быть новым)
+# 1. Выгрузка из Postgres (только чтение; каталог должен быть новым). Скрипт Node остался в истории git:
+#    git show 12533e3:backend/scripts/export-data.ts > export-data.ts (запускается в папке старого бэкенда с его .env)
 npx tsx scripts/export-data.ts C:\path\to\skillup-export\YYYY-MM-DD
 
 # 2. Схема и загрузка (в папке backend-php)
@@ -99,7 +100,7 @@ vendor/bin/pest
 
 ## Файлы (блок 2.5)
 
-- Корень файлов: `STORAGE_ROOT` (по умолчанию `storage/app/files`), ключи те же, что у Node: `materials/…`, `submissions/…`, `certificates/…`. Перенос: скопировать содержимое `backend/storage` в корень, ссылки в базе (`/storage/<ключ>`) остаются прежними.
+- Корень файлов: `STORAGE_ROOT` (по умолчанию `storage/app/files`), ключи те же, что у Node: `materials/…`, `submissions/…`, `certificates/…`. Перенос из каталога storage прежнего бэкенда: `php artisan skillup:import-files <каталог>` (переносит только файлы, на которые ссылается база, без ключей HLS и файлов с запрещёнными расширениями; адрес ключа в плейлистах HLS становится относительным); ссылки в базе (`/storage/<ключ>`) остаются прежними.
 - `STORAGE_DRIVER=s3` и `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_FORCE_PATH_STYLE`: файлы в S3-совместимом хранилище (приватный бакет), раздача — редиректом на ссылку на 5 минут после проверки прав. Не проверялось на живом S3/MinIO.
 - Ссылки на файлы в ответах API подписаны (`FILE_LINK_TTL`, по умолчанию 3 часа).
 - PHP для загрузок: `upload_max_filesize` и `post_max_size` не меньше 520M, достаточный `memory_limit`, `display_errors=Off`; у nginx `client_max_body_size` не меньше 520m.

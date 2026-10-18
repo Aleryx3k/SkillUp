@@ -63,6 +63,9 @@ class ImportData extends Command
     /** Колонки, которых не было в Postgres и которые вычисляются при переносе. */
     private const DERIVED = ['questions' => ['order_num']];
 
+    /** Колонки, которых нет в выгрузке из Node и которые остаются пустыми (NULL): снимок ФИО и названия курса в сертификате. */
+    private const OPTIONAL = ['certificates' => ['student_name', 'course_title']];
+
     private const CHUNK = 200;
 
     /** @var array<string, array<string, string>> таблица → колонка → тип MySQL */
@@ -199,7 +202,7 @@ class ImportData extends Command
             $targetCols = array_keys($this->types[$table]);
 
             $missing = array_diff($sourceCols, $targetCols);
-            $unfilled = array_diff($targetCols, $sourceCols, self::DERIVED[$table] ?? []);
+            $unfilled = array_diff($targetCols, $sourceCols, self::DERIVED[$table] ?? [], self::OPTIONAL[$table] ?? []);
             if ($missing !== []) {
                 throw new RuntimeException("{$table}: в MySQL нет колонок ".implode(', ', $missing));
             }
