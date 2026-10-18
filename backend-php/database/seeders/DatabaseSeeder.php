@@ -2,24 +2,23 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
+/**
+ * Демо-данные для разработки: тестовые пользователи (пароль password123 известен всем), первый курс и демо-контент.
+ * В production не запускается: общеизвестные пароли у администратора и преподавателя — это открытая дверь.
+ *
+ *   php artisan db:seed                      — всё
+ *   php artisan db:seed --class=BaseSeeder   — только пользователи и первый курс
+ */
 class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
+    use RefusesProduction;
 
-    /**
-     * Seed the application's database.
-     */
     public function run(): void
     {
-        // User::factory(10)->create();
+        $this->refuseInProduction();
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
+        $this->call([BaseSeeder::class, DemoContentSeeder::class]);
     }
 }

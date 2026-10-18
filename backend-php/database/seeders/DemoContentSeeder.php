@@ -1,0 +1,332 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\ActivityDay;
+use App\Models\Assignment;
+use App\Models\AssignmentSubmission;
+use App\Models\AuditLog;
+use App\Models\Course;
+use App\Models\Enrollment;
+use App\Models\Event;
+use App\Models\EventRsvp;
+use App\Models\ForumPost;
+use App\Models\ForumThread;
+use App\Models\LabCompletion;
+use App\Models\LabTask;
+use App\Models\Lesson;
+use App\Models\LessonProgress;
+use App\Models\Material;
+use App\Models\Module;
+use App\Models\Notification;
+use App\Models\Question;
+use App\Models\Quiz;
+use App\Models\QuizSubmission;
+use App\Models\User;
+use App\Models\Webinar;
+use App\Services\FileStorage;
+use App\Support\Passwords;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Seeder;
+
+/**
+ * Демо-контент по макету SkillUp: курсы, уроки, тесты, задания, вебинары, форум, материалы, студенты с прогрессом
+ * и рейтингом (порт backend/src/seedContent.ts; данные — в data/demo-content.json, выгруженном из него).
+ * Идемпотентен: что уже есть (по email, названию, комнате), повторно не создаётся.
+ */
+class DemoContentSeeder extends Seeder
+{
+    use RefusesProduction;
+
+    private array $report = [];
+
+    /** @var array<string, User> */
+    private array $users = [];
+
+    /** @var array<string, array{id: string, title: string, lessons: list<array{id: string, title: string}>}> */
+    private array $courses = [];
+
+    public function run(): void
+    {
+        $this->refuseInProduction();
+        $d = json_decode(file_get_contents(__DIR__.'/data/demo-content.json'), true, 512, JSON_THROW_ON_ERROR);
+        $hash = Passwords::hash(BaseSeeder::PASSWORD);
+        $tz = config('skillup.display_timezone');
+
+        foreach ($d['TEACHERS'] as $t) {
+            $this->users[$t['email']] = $this->user($t['email'], $t['name'], 'TEACHER', $hash);
+        }
+        foreach ($d['STUDENTS'] as $s) {
+            $new = ! User::query()->where('email', $s['email'])->exists();
+            $this->users[$s['email']] = $this->user($s['email'], $s['name'], 'STUDENT', $hash);
+            $new && $this->bump('студентов');
+        }
+        $admin = User::query()->where('email', 'admin@skillup.ru')->first();
+
+        foreach ($d['COURSES'] as $c) {
+            $course = Course::query()->where('title', $c['title'])->first();
+            if ($course === null) {
+                $course = (new Course)->forceFill(['title' => $c['title'], 'description' => $c['description'], 'track' => $c['track'], 'teacher_id' => $this->users[$c['teacher']]->id]);
+                $course->save();
+                foreach ($c['modules'] as $mi => $m) {
+                    $module = (new Module)->forceFill(['course_id' => $course->id, 'title' => $m['title'], 'order_num' => $mi + 1]);
+                    $module->save();
+                    foreach ($m['lessons'] as $li => $l) {
+                        $points = implode("\n", array_map(fn ($p) => '• '.$p, explode('|', $l['points'])));
+                        (new Lesson)->forceFill(['module_id' => $module->id, 'title' => $l['title'], 'order_num' => $li + 1, 'duration_label' => $l['dur'],
+                            'content' => "{$l['text']}\n\n{$points}\n\nПрактика: {$l['task']}"])->save();
+                    }
+                }
+                $this->bump('курсов');
+            }
+            $this->courses[$c['key']] = $this->courseInfo($course);
+        }
+        $base = Course::query()->where('title', $d['BASE_COURSE'])->first();
+        if ($base !== null) {
+            $this->courses[$d['BASE_COURSE']] = $this->courseInfo($base);
+        }
+
+        // Задания по урокам (по одному на урок из конспекта).
+        foreach ($d['COURSES'] as $c) {
+            $flat = array_merge(...array_map(fn ($m) => $m['lessons'], $c['modules']));
+            foreach ($flat as $i => $l) {
+                $lessonId = $this->courses[$c['key']]['lessons'][$i]['id'] ?? null;
+                $title = 'Задание: '.$l['title'];
+                if ($lessonId === null || Assignment::query()->where('lesson_id', $lessonId)->where('title', $title)->exists()) {
+                    continue;
+                }
+                (new Assignment)->forceFill(['lesson_id' => $lessonId, 'title' => $title, 'description' => $l['task'], 'max_score' => 100, 'due_date' => now('UTC')->addDays(7 + $i * 3)])->save();
+                $this->bump('заданий');
+            }
+        }
+
+        // Тесты.
+        foreach ($d['TESTS'] as $t) {
+            $lessonId = $this->courses[$t['course']]['lessons'][$t['lesson']]['id'] ?? null;
+            if ($lessonId === null || Quiz::query()->where('lesson_id', $lessonId)->where('title', $t['title'])->exists()) {
+                continue;
+            }
+            $quiz = (new Quiz)->forceFill(['lesson_id' => $lessonId, 'title' => $t['title'], 'passing_score' => 70]);
+            $quiz->save();
+            foreach ($t['q'] as $i => $q) {
+                (new Question)->forceFill(['quiz_id' => $quiz->id, 'order_num' => $i + 1] + $this->question($q))->save();
+            }
+            $this->bump('тестов');
+        }
+
+        // Материалы (текстовые файлы в хранилище).
+        foreach ($d['LIB'] as $m) {
+            $lessonId = $this->courses[$m['course']]['lessons'][$m['lesson']]['id'] ?? null;
+            if ($lessonId === null || Material::query()->where('lesson_id', $lessonId)->where('title', $m['title'])->exists()) {
+                continue;
+            }
+            $body = "{$m['title']}\n\n{$m['text']}\n";
+            FileStorage::disk()->put("materials/lib-{$m['id']}.txt", $body);
+            (new Material)->forceFill(['lesson_id' => $lessonId, 'title' => $m['title'], 'file_url' => "/storage/materials/lib-{$m['id']}.txt", 'mime_type' => 'text/plain', 'size_bytes' => strlen($body)])->save();
+            $this->bump('материалов');
+        }
+
+        // Вебинары.
+        foreach ($d['WEBINARS'] as $w) {
+            $course = $this->courses[$w['course']] ?? null;
+            $room = 'skillup-'.$w['id'];
+            if ($course === null || Webinar::query()->where('room_name', $room)->exists()) {
+                continue;
+            }
+            [$h, $min] = array_map('intval', explode(':', $w['t']));
+            $start = CarbonImmutable::now($tz)->addDays($w['o'])->setTime($h, $min)->utc();
+            (new Webinar)->forceFill(['course_id' => $course['id'], 'teacher_id' => $this->users[$w['teacher']]->id, 'title' => $w['n'], 'room_name' => $room, 'start_time' => $start, 'end_time' => $start->addMinutes($w['min']), 'is_live' => false])->save();
+            $this->bump('вебинаров');
+        }
+
+        // Форум.
+        foreach ($d['FORUM'] as $f) {
+            $course = $this->courses[$f['course']] ?? null;
+            if ($course === null || ForumThread::query()->where('course_id', $course['id'])->where('title', $f['title'])->exists()) {
+                continue;
+            }
+            $thread = (new ForumThread)->forceFill(['course_id' => $course['id'], 'author_id' => $this->users[$f['author']]->id, 'title' => $f['title'], 'is_resolved' => $f['ok']]);
+            $thread->save();
+            $n = count($f['replies']);
+            foreach ($f['replies'] as $i => [$who, $content]) {
+                (new ForumPost)->forceFill(['thread_id' => $thread->id, 'author_id' => $this->users[$who]->id, 'content' => $content, 'created_at' => now('UTC')->subHours($n - $i)])->save();
+            }
+            $this->bump('тем форума');
+        }
+
+        // Записи на курсы и прогресс по урокам.
+        foreach ($d['STUDENTS'] as $s) {
+            $uid = $this->users[$s['email']]->id;
+            foreach ($d['PROGRESS'][$s['email']] ?? [] as $key => $done) {
+                $course = $this->courses[$key] ?? null;
+                if ($course === null) {
+                    continue;
+                }
+                $total = count($course['lessons']);
+                $n = min($done, $total);
+                $progress = $total ? (int) round($n / $total * 100) : 0;
+                if (! Enrollment::query()->where('user_id', $uid)->where('course_id', $course['id'])->exists()) {
+                    (new Enrollment)->forceFill(['user_id' => $uid, 'course_id' => $course['id'], 'progress' => $progress, 'completed' => $progress >= 100])->save();
+                    $this->bump('записей на курсы');
+                }
+                foreach (array_slice($course['lessons'], 0, $n) as $l) {
+                    if (! LessonProgress::query()->where('user_id', $uid)->where('lesson_id', $l['id'])->exists()) {
+                        (new LessonProgress)->forceFill(['user_id' => $uid, 'lesson_id' => $l['id'], 'completed' => true])->save();
+                    }
+                }
+            }
+        }
+        // Остальные студенты тоже записаны на «Основы веб-разработки» — для форума и рейтинга.
+        if ($base !== null) {
+            foreach (array_slice($d['STUDENTS'], 1, 4) as $s) {
+                $uid = $this->users[$s['email']]->id;
+                if (! Enrollment::query()->where('user_id', $uid)->where('course_id', $base->id)->exists()) {
+                    (new Enrollment)->forceFill(['user_id' => $uid, 'course_id' => $base->id, 'progress' => 0])->save();
+                }
+            }
+        }
+
+        // Результаты тестов (для аналитики и рейтинга).
+        foreach ($d['STUDENTS'] as $s) {
+            $uid = $this->users[$s['email']]->id;
+            $k = 0;
+            foreach ($d['PROGRESS'][$s['email']] ?? [] as $key => $done) {
+                if ($done < 2 || ! isset($this->courses[$key])) {
+                    continue;
+                }
+                // Порядок по урокам курса: баллы зависят от номера результата, и от случайных UUID они зависеть не должны.
+                $lessonOrder = array_flip(array_column($this->courses[$key]['lessons'], 'id'));
+                $quizzes = Quiz::query()->whereIn('lesson_id', array_keys($lessonOrder))->orderBy('title')->get()->sortBy(fn ($q) => $lessonOrder[$q->lesson_id])->values();
+                foreach ($quizzes as $q) {
+                    if (QuizSubmission::query()->where('quiz_id', $q->id)->where('student_id', $uid)->exists()) {
+                        continue;
+                    }
+                    $score = max(20, min(100, $s['base'] + (($k * 7) % 21) - 10));
+                    $k++;
+                    (new QuizSubmission)->forceFill(['quiz_id' => $q->id, 'student_id' => $uid, 'score' => $score, 'passed' => $score >= $q->passing_score, 'answers_payload' => new \stdClass, 'submitted_at' => now('UTC')->subDays($k)])->save();
+                    $this->bump('результатов тестов');
+                }
+            }
+        }
+
+        // Сдачи заданий.
+        foreach ($d['SUBMISSIONS'] as [$email, $key, $idx, $content, $score, $feedback]) {
+            $lessonId = $this->courses[$key]['lessons'][$idx]['id'] ?? null;
+            if ($lessonId === null) {
+                continue;
+            }
+            $assignment = Assignment::query()->where('lesson_id', $lessonId)->orderBy('title')->first();
+            $studentId = $this->users[$email]->id;
+            if ($assignment === null || AssignmentSubmission::query()->where('assignment_id', $assignment->id)->where('student_id', $studentId)->exists()) {
+                continue;
+            }
+            (new AssignmentSubmission)->forceFill(['assignment_id' => $assignment->id, 'student_id' => $studentId, 'content' => $content, 'status' => $score === null ? 'SUBMITTED' : 'GRADED',
+                'score' => $score, 'feedback' => $feedback ?: null, 'graded_at' => $score === null ? null : now('UTC')->subDay()])->save();
+            $this->bump('сдач заданий');
+        }
+
+        // Серия активности, практика, события.
+        $labTasks = LabTask::query()->get();
+        $events = Event::query()->orderBy('start_at')->get();
+        $today = CarbonImmutable::now($tz);
+        foreach ($d['STUDENTS'] as $i => $s) {
+            $uid = $this->users[$s['email']]->id;
+            for ($day = 1; $day <= $s['streak']; $day++) {
+                $date = CarbonImmutable::create($today->year, $today->month, $today->day, 0, 0, 0, 'UTC')->subDays($day)->toDateString();
+                if (! ActivityDay::query()->where('user_id', $uid)->whereDate('day', $date)->exists()) {
+                    (new ActivityDay)->forceFill(['user_id' => $uid, 'day' => $date])->save();
+                }
+            }
+            foreach ($s['lab'] as $code) {
+                $task = $labTasks->firstWhere('code', $code);
+                if ($task !== null && ! LabCompletion::query()->where('task_id', $task->id)->where('user_id', $uid)->exists()) {
+                    (new LabCompletion)->forceFill(['task_id' => $task->id, 'user_id' => $uid])->save();
+                }
+            }
+            foreach ($events->take(($i % 3) + 1) as $e) {
+                if (! EventRsvp::query()->where('event_id', $e->id)->where('user_id', $uid)->exists()) {
+                    (new EventRsvp)->forceFill(['event_id' => $e->id, 'user_id' => $uid])->save();
+                }
+            }
+        }
+
+        // Уведомления Марии.
+        $maria = $this->users['student@skillup.ru']->id;
+        if (Notification::query()->where('user_id', $maria)->count() < 3) {
+            $web = Webinar::query()->where('room_name', 'skillup-u1')->first();
+            $rows = [
+                ['WEBINAR_NEW', 'Новый вебинар: Разбор домашних заданий по Python', 'Сегодня в 19:00', $web ? "/webinars/{$web->id}" : null, false],
+                ['ASSIGNMENT_GRADED', 'Задание проверено: Условия и циклы', 'Оценка: 78/100. Отзыв: Работает. В следующий раз выведите и множитель.', '/courses', true],
+                ['ASSIGNMENT_NEW', 'Новое задание: Функции', 'Напишите функцию area(w, h)', '/courses', false],
+            ];
+            foreach ($rows as [$type, $title, $body, $link, $read]) {
+                (new Notification)->forceFill(['user_id' => $maria, 'type' => $type, 'title' => $title, 'body' => $body, 'link' => $link, 'is_read' => $read])->save();
+            }
+            $this->bump('уведомлений', 3);
+        }
+
+        // Журнал безопасности.
+        if ($admin !== null && AuditLog::query()->count() < 5) {
+            $rows = ['Вход: Администратор, 2FA пройдена', 'Курс «HTML и CSS с нуля» опубликован', 'Курс «SQL и базы данных» опубликован', 'Выдан сертификат: «HTML и CSS с нуля»', 'Роль изменена: Александр Громов → Преподаватель'];
+            foreach ($rows as $i => $action) {
+                (new AuditLog)->forceFill(['user_id' => $admin->id, 'actor' => $admin->full_name, 'action' => $action, 'created_at' => now('UTC')->subMinutes($i * 90)])->save();
+            }
+            $this->bump('записей журнала', count($rows));
+        }
+
+        $this->command?->info('Контент добавлен: '.json_encode($this->report, JSON_UNESCAPED_UNICODE));
+    }
+
+    private function user(string $email, string $name, string $role, string $hash): User
+    {
+        $user = User::query()->where('email', $email)->first();
+        if ($user === null) {
+            $user = (new User)->forceFill(['email' => $email, 'password_hash' => $hash, 'full_name' => $name, 'role' => $role]);
+            $user->save();
+            $user->refresh();
+        }
+
+        return $user;
+    }
+
+    private function courseInfo(Course $course): array
+    {
+        $lessons = [];
+        foreach (Module::query()->where('course_id', $course->id)->orderBy('order_num')->get() as $module) {
+            foreach (Lesson::query()->where('module_id', $module->id)->orderBy('order_num')->get() as $l) {
+                $lessons[] = ['id' => $l->id, 'title' => $l->title];
+            }
+        }
+
+        return ['id' => $course->id, 'title' => $course->title, 'lessons' => $lessons];
+    }
+
+    /** Вопрос из краткой записи данных: c — один ответ, x — несколько, m — соответствие, o — открытый. */
+    private function question(array $q): array
+    {
+        if ($q['t'] === 'c' || $q['t'] === 'x') {
+            $correct = is_array($q['a']) ? $q['a'] : [$q['a']];
+            $options = [];
+            foreach ($q['o'] ?? [] as $i => $text) {
+                $options[] = ['id' => 'abcdefgh'[$i], 'text' => $text, 'isCorrect' => in_array($text, $correct, true)];
+            }
+
+            return ['type' => $q['t'] === 'c' ? 'SINGLE_CHOICE' : 'MULTIPLE_CHOICE', 'prompt' => $q['q'], 'points' => 1, 'payload' => ['options' => $options]];
+        }
+        if ($q['t'] === 'm') {
+            $pairs = [];
+            foreach ($q['m'] ?? [] as $i => [$l, $r]) {
+                $pairs[] = ['leftId' => 'l'.($i + 1), 'leftText' => $l, 'rightId' => 'r'.($i + 1), 'rightText' => $r];
+            }
+
+            return ['type' => 'MATCHING', 'prompt' => $q['q'], 'points' => 1, 'payload' => ['matchingPairs' => $pairs]];
+        }
+
+        return ['type' => 'OPEN_ANSWER', 'prompt' => $q['q'], 'points' => 1, 'payload' => ['correctAnswers' => $q['a'], 'caseSensitive' => false]];
+    }
+
+    private function bump(string $key, int $n = 1): void
+    {
+        $this->report[$key] = ($this->report[$key] ?? 0) + $n;
+    }
+}
