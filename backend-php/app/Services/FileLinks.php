@@ -23,6 +23,12 @@ final class FileLinks
         return URL::temporarySignedRoute('storage.file', now()->addSeconds((int) config('skillup.file_link_ttl')), ['path' => $key], absolute: false);
     }
 
+    /** Подписанная ссылка на файл хранилища с заданным сроком (сегменты HLS). */
+    public static function signKey(string $key, int $ttlSeconds): string
+    {
+        return URL::temporarySignedRoute('storage.file', now()->addSeconds($ttlSeconds), ['path' => $key], absolute: false);
+    }
+
     public static function hasValidSignature(Request $request): bool
     {
         return $request->hasValidRelativeSignature();

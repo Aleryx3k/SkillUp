@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Jobs\GenerateSubtitles;
 use App\Jobs\ProcessVideo;
 use App\Models\Lesson;
+use App\Models\User;
 use App\Models\VideoKey;
 use App\Services\FileLinks;
 use App\Services\FileStorage;
@@ -17,6 +18,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\URL;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -188,6 +190,62 @@ class VideoController extends Controller
         ]);
     }
 
+    /**
+     * Плейлист HLS для плеера (защита видео): тот же файл, но сегменты — подписанные ссылки на config('skillup.video_segment_ttl')
+     * секунд, а адрес ключа — подписанная ссылка на config('skillup.video_key_ttl') секунд, привязанная к пользователю.
+     * Владелец ссылки на сегмент не может скачать видео с одним токеном: прямой доступ студентов к /storage/videos/…/hls закрыт.
+     */
+    public function playlist(Request $request, string $lessonId): Response|JsonResponse
+    {
+        $lesson = Lesson::query()->with('module.course')->find($lessonId);
+        if ($lesson === null || $lesson->hls_playlist_url === null) {
+            return response()->json(['error' => 'Видео не найдено'], 404);
+        }
+        $course = $lesson->module->course;
+        if (! CourseAccess::canManage($request->user(), $course) && ! CourseAccess::isEnrolled($request->user(), $course->id)) {
+            return response()->json(['error' => 'Запишитесь на курс, чтобы смотреть видео'], 403);
+        }
+        $playlistKey = FileStorage::keyFromUrl($lesson->hls_playlist_url);
+        if ($playlistKey === null || ! FileStorage::disk()->exists($playlistKey)) {
+            return response()->json(['error' => 'Видео не найдено'], 404);
+        }
+
+        $dir = dirname($playlistKey);
+        $keyUrl = URL::temporarySignedRoute('video.key.signed', now()->addSeconds((int) config('skillup.video_key_ttl')), ['lessonId' => $lesson->id, 'u' => $request->user()->id], absolute: false);
+        $lines = [];
+        foreach (preg_split('/\r?\n/', (string) FileStorage::disk()->get($playlistKey)) as $line) {
+            if (str_starts_with($line, '#EXT-X-KEY')) {
+                $line = preg_replace('/URI="[^"]*"/', 'URI="'.$keyUrl.'"', $line) ?? $line;
+            } elseif ($line !== '' && ! str_starts_with($line, '#')) {
+                $segment = FileStorage::safeKey($dir.'/'.$line);
+                $line = $segment === null ? '' : FileLinks::signKey($segment, (int) config('skillup.video_segment_ttl'));
+            }
+            $lines[] = $line;
+        }
+
+        return response(implode("\n", $lines), 200, ['Content-Type' => 'application/vnd.apple.mpegurl', 'Cache-Control' => 'no-store, private', 'X-Content-Type-Options' => 'nosniff']);
+    }
+
+    /** Подписанная ссылка на ключ из плейлиста: без токена в заголовке, подпись привязана к пользователю и недолговечна. */
+    public function signedKey(Request $request, string $lessonId): Response|JsonResponse
+    {
+        if (! $request->hasValidRelativeSignature()) {
+            return response()->json(['error' => 'Ссылка на ключ устарела: обновите страницу'], 403);
+        }
+        $user = User::query()->find((string) $request->query('u'));
+        $lesson = Lesson::query()->with('module.course')->find($lessonId);
+        if ($user === null || $lesson === null) {
+            return response()->json(['error' => 'Видео не найдено'], 404);
+        }
+        $course = $lesson->module->course;
+        // Право проверяется заново: отчисленный студент ключ по старой ссылке не получит.
+        if (! CourseAccess::canManage($user, $course) && ! CourseAccess::isEnrolled($user, $course->id)) {
+            return response()->json(['error' => 'Ключ для этого видео выдан не вам'], 403);
+        }
+
+        return $this->keyResponse($lesson);
+    }
+
     /** Ключ AES-128 для плеера: 16 байт, только записанным, владельцу курса и администратору. */
     public function key(Request $request, string $lessonId): Response|JsonResponse
     {
@@ -199,6 +257,12 @@ class VideoController extends Controller
         if (! CourseAccess::canManage($request->user(), $course) && ! CourseAccess::isEnrolled($request->user(), $course->id)) {
             return response()->json(['error' => 'Ключ для этого видео выдан не вам'], 403);
         }
+
+        return $this->keyResponse($lesson);
+    }
+
+    private function keyResponse(Lesson $lesson): Response|JsonResponse
+    {
         $key = VideoKey::query()->where('lesson_id', $lesson->id)->orderByDesc('created_at')->orderByDesc('id')->first();
         $hex = $key?->key_hex;
         if ($hex === null || preg_match('/^[0-9a-f]{32}$/i', $hex) !== 1) {

@@ -16,6 +16,7 @@ const PUBLIC_ROUTES = [
     'POST v1/auth/login',
     'POST v1/auth/2fa/verify-login',
     'GET v1/certificates/verify/{code}',
+    'GET v1/videos/key-signed/{lessonId}',
 ];
 
 /** Любой вошедший пользователь. */
@@ -32,6 +33,7 @@ const SIGNED_IN_ROUTES = [
     'GET v1/lessons/{id}',
     'GET v1/lessons/{id}/video',
     'GET v1/videos/key/{lessonId}',
+    'GET v1/videos/{lessonId}/playlist.m3u8',
     'GET v1/media/capabilities',
     'POST v1/lessons/{id}/complete',
     'GET v1/forum/{courseId}',

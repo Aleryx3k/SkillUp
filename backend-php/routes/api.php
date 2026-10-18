@@ -71,6 +71,7 @@ Route::prefix('v1')->group(function (): void {
         // Блок 2.9: видео, ключ HLS, субтитры (videos.ts, api.ts).
         Route::get('lessons/{id}/video', [VideoController::class, 'status']);
         Route::get('videos/key/{lessonId}', [VideoController::class, 'key']);
+        Route::get('videos/{lessonId}/playlist.m3u8', [VideoController::class, 'playlist'])->whereUuid('lessonId');
         Route::get('media/capabilities', [VideoController::class, 'capabilities']);
 
         Route::post('lessons/{id}/complete', [LessonController::class, 'complete']);
@@ -156,6 +157,9 @@ Route::prefix('v1')->group(function (): void {
 
     // Публичная проверка сертификата по коду: без токена, с ограничением частоты (R11).
     Route::get('certificates/verify/{code}', [CertificateController::class, 'verify'])->middleware('throttle:verify');
+
+    // Блок 3: ключ HLS по короткоживущей подписанной ссылке из плейлиста (без токена в заголовке; права проверяются по подписи).
+    Route::get('videos/key-signed/{lessonId}', [VideoController::class, 'signedKey'])->whereUuid('lessonId')->name('video.key.signed');
 
     // Блок 2.4: «Тесты» (dashboard.ts). Без json-only: ?limit читается из строки запроса, как в Node.
     Route::middleware('jwt')->group(function (): void {

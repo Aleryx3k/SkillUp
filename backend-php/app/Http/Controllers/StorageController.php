@@ -117,6 +117,11 @@ class StorageController extends Controller
             if (CourseAccess::canManage($user, $course)) {
                 return true;
             }
+            // Сегменты HLS студент получает только по подписанным ссылкам из плейлиста (/v1/videos/<урок>/playlist.m3u8):
+            // с одним лишь токеном их не скачать напрямую.
+            if (preg_match('#^videos/[^/]+/hls[^/]*/#', $key) === 1) {
+                return false;
+            }
             $isSource = $lesson->video_s3_key === $key;
             if ($isSource && $lesson->hls_playlist_url !== null) {
                 return false;

@@ -6,7 +6,8 @@ use App\Services\FileLinks;
 
 /**
  * Видео-поля урока в ответах API. Ссылки на исходное видео и субтитры подписываются (`<video src>` и `<track>` не
- * умеют передавать Authorization); плейлист HLS отдаётся как есть: hls.js сам добавляет токен к плейлисту, сегментам и ключу.
+ * умеют передавать Authorization); плейлист HLS — адрес /v1/videos/<урок>/playlist.m3u8 (токен добавляет hls.js; сегменты и ключ
+ * в самом плейлисте уже с подписями).
  * Тем, кто не управляет курсом, не показываются: внутренний ключ хранилища, заметка конвейера (в ней бывает текст ошибки
  * ffmpeg) и ссылка на исходник, если есть защищённый HLS (иначе шифрование обходилось бы скачиванием исходника).
  */
@@ -16,6 +17,10 @@ final class VideoLinks
     public static function present(array $lesson, bool $manage): array
     {
         $hls = ($lesson['hlsPlaylistUrl'] ?? null) !== null;
+        // Плейлист HLS собирает приложение (VideoController::playlist): в нём сегменты и ключ с короткоживущими подписями.
+        if ($hls && isset($lesson['id']) && is_string($lesson['id'])) {
+            $lesson['hlsPlaylistUrl'] = '/v1/videos/'.$lesson['id'].'/playlist.m3u8';
+        }
         foreach (['videoUrl', 'subtitlesVttUrl'] as $field) {
             if (isset($lesson[$field])) {
                 $lesson[$field] = FileLinks::sign($lesson[$field]);

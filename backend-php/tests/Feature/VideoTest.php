@@ -151,28 +151,67 @@ it('ключ HLS: 16 байт записанному, владельцу и ад
     $this->getJson($url)->assertStatus(401);
 });
 
-it('раздача /storage/videos: HLS записанному и владельцу, исходник студенту закрыт при HLS, посторонний 403', function () {
+it('защита видео: плейлист собирает приложение — сегменты и ключ с подписями; студент без подписи сегмент не скачает, владелец — может', function () {
     if (! ffmpegPresent()) {
         $this->markTestSkipped('нужны ffmpeg и ffprobe');
     }
     [$teacher, , $lesson, $student, $outsider] = videoSetup();
     postVideo($teacher, $lesson->id, videoFile())->assertStatus(202);
     $row = Lesson::query()->find($lesson->id);
-    $playlist = '/storage/'.FileStorage::keyFromUrl($row->hls_playlist_url);
-    $segment = dirname($playlist).'/segment_000.ts';
+    $url = "/v1/videos/{$lesson->id}/playlist.m3u8";
+    $rawSegment = '/storage/'.dirname(FileStorage::keyFromUrl($row->hls_playlist_url)).'/segment_000.ts';
 
     foreach ([$student, $teacher] as $viewer) {
-        $p = $this->get($playlist, bearer($viewer))->assertOk();
-        expect($p->headers->get('Content-Type'))->toBe('application/vnd.apple.mpegurl');
-        $this->get($segment, bearer($viewer))->assertOk();
+        $p = $this->get($url, bearer($viewer))->assertOk();
+        expect($p->headers->get('Content-Type'))->toBe('application/vnd.apple.mpegurl')->and($p->headers->get('Cache-Control'))->toContain('no-store');
+        $body = $p->getContent();
+        expect($body)->toContain("URI=\"/v1/videos/key-signed/{$lesson->id}?")->toContain("u={$viewer->id}")->toMatch('#\n/storage/videos/'.$lesson->id.'/hls-[a-z0-9]{8}/segment_000\.ts\?expires=\d+&signature=[0-9a-f]+#')
+            ->and($body)->not->toContain('index.m3u8');
     }
-    $this->get($playlist, bearer($outsider))->assertStatus(403);
-    $this->get($segment)->assertStatus(401);
+    $this->get($url, bearer($outsider))->assertStatus(403);
+    $this->getJson($url)->assertStatus(401);
+    $this->getJson('/v1/videos/01900000-0000-7000-8000-000000000000/playlist.m3u8', bearer($student))->assertStatus(404);
+
+    // Сегмент по подписи из плейлиста открывается и без токена; студенту с одним токеном напрямую он закрыт, владельцу — открыт.
+    preg_match('#\n(/storage/videos/[^\s]+segment_000\.ts\?[^\s]+)#', $this->get($url, bearer($student))->getContent(), $m);
+    $this->get($m[1])->assertOk();
+    $this->get($rawSegment, bearer($student))->assertStatus(403);
+    $this->get($rawSegment, bearer($teacher))->assertOk();
+    $this->get($rawSegment)->assertStatus(401);
 
     // Исходник: владельцу можно, студенту нельзя, пока есть защищённый HLS.
-    $source = $row->video_url;
-    $this->get($source, bearer($teacher))->assertOk();
-    $this->get($source, bearer($student))->assertStatus(403);
+    $this->get($row->video_url, bearer($teacher))->assertOk();
+    $this->get($row->video_url, bearer($student))->assertStatus(403);
+});
+
+it('защита видео: подписанный ключ — 16 байт без токена, привязан к пользователю, живёт недолго, не работает после отчисления и при подделке', function () {
+    if (! ffmpegPresent()) {
+        $this->markTestSkipped('нужны ffmpeg и ffprobe');
+    }
+    [$teacher, $course, $lesson, $student] = videoSetup();
+    postVideo($teacher, $lesson->id, videoFile())->assertStatus(202);
+    $expected = hex2bin(VideoKey::query()->where('lesson_id', $lesson->id)->first()->key_hex);
+    preg_match('#URI="([^"]+)"#', $this->get("/v1/videos/{$lesson->id}/playlist.m3u8", bearer($student))->getContent(), $m);
+    $keyUrl = $m[1];
+
+    $ok = $this->get($keyUrl)->assertOk();
+    expect($ok->getContent())->toBe($expected)->and($ok->headers->get('Cache-Control'))->toContain('no-store');
+
+    // Подделка: чужой пользователь в ссылке, изменённая подпись.
+    $this->get(preg_replace('/u=[^&]+/', 'u='.User::factory()->create()->id, $keyUrl))->assertStatus(403);
+    $this->get(preg_replace('/signature=[0-9a-f]+/', 'signature=deadbeef', $keyUrl))->assertStatus(403);
+    $this->get("/v1/videos/key-signed/{$lesson->id}")->assertStatus(403);
+
+    // Отчисленный студент ключ по прежней ссылке не получит.
+    $outsiderLink = $keyUrl;
+    \App\Models\Enrollment::query()->where('user_id', $student->id)->where('course_id', $course->id)->delete();
+    $this->get($outsiderLink)->assertStatus(403);
+
+    // Срок: через ключевой TTL ссылка недействительна.
+    enrollUser($student, $course);
+    $this->get($keyUrl)->assertOk();
+    $this->travel((int) config('skillup.video_key_ttl') + 5)->seconds();
+    $this->get($keyUrl)->assertStatus(403);
 });
 
 it('видео-поля в уроке и каталоге: студент не видит исходник при HLS, внутренний ключ и заметку; владелец видит всё; ссылки подписаны', function () {
@@ -184,7 +223,7 @@ it('видео-поля в уроке и каталоге: студент не �
 
     $s = $this->getJson("/v1/lessons/{$lesson->id}", bearer($student))->assertOk();
     expect($s->json('videoUrl'))->toBeNull()->and($s->json('videoS3Key'))->toBeNull()->and($s->json('videoError'))->toBeNull()
-        ->and($s->json('hlsPlaylistUrl'))->toBe("/storage/videos/{$lesson->id}/hls-abcd1234/index.m3u8")
+        ->and($s->json('hlsPlaylistUrl'))->toBe("/v1/videos/{$lesson->id}/playlist.m3u8")
         ->and($s->json('subtitlesVttUrl'))->toContain('signature=');
     $t = $this->getJson("/v1/lessons/{$lesson->id}", bearer($teacher))->assertOk();
     expect($t->json('videoUrl'))->toContain('signature=')->and($t->json('videoS3Key'))->toBe("videos/{$lesson->id}/s.mp4")->and($t->json('videoError'))->toBe('Ошибка ffmpeg: путь');
