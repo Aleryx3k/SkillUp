@@ -133,6 +133,8 @@ it('эфир: ведущий и админ включают, true только �
 
 it('посещаемость: первый вход 201, повторный 200; heartbeat накапливает не больше 120 с за шаг; выход фиксирует время; чужой 403', function () {
     [, , $student, $webinar] = webinarSetup();
+    // Время засчитывается только внутри окна вебинара (15 мин до начала — 30 мин после окончания).
+    $webinar->forceFill(['start_time' => now()->subMinutes(10), 'end_time' => now()->addMinutes(50)])->save();
     $url = "/v1/webinars/{$webinar->id}/attendance";
 
     $first = $this->postJson($url, [], bearer($student))->assertStatus(201);
@@ -157,6 +159,27 @@ it('посещаемость: первый вход 201, повторный 200;
     $this->postJson($url, [], bearer(User::factory()->create()))->assertStatus(403);
     $this->postJson('/v1/webinars/00000000-0000-4000-8000-000000000000/attendance', [], bearer($student))->assertStatus(404);
     $this->postJson("/v1/webinars/{$webinar->id}/attendance/leave", [], bearer(User::factory()->create()))->assertOk()->assertExactJson(['ok' => true]);
+});
+
+it('решение владельца: время вне окна вебинара не засчитывается — до начала, после окончания и вне 15 минут до / 30 минут после', function () {
+    [, , $student, $webinar] = webinarSetup();
+    $url = "/v1/webinars/{$webinar->id}/attendance";
+    $this->postJson($url, [], bearer($student))->assertStatus(201);
+    $row = WebinarAttendance::query()->where('webinar_id', $webinar->id)->first();
+
+    // До начала: webinarSetup() ставит вебинар на завтра.
+    $row->forceFill(['last_seen_at' => now()->subSeconds(30)])->save();
+    expect($this->postJson($url, [], bearer($student))->assertOk()->json('durationSec'))->toBe(0);
+
+    // Окно закрылось 10 минут назад (вебинар окончился 40 минут назад, хвост 30 минут).
+    $webinar->forceFill(['start_time' => now()->subHour(), 'end_time' => now()->subMinutes(40)])->save();
+    $row->refresh()->forceFill(['last_seen_at' => now()->subSeconds(30)])->save();
+    expect($this->postJson($url, [], bearer($student))->assertOk()->json('durationSec'))->toBe(0);
+
+    // Внутри 30-минутного хвоста после окончания: засчитываются ~30 секунд.
+    $webinar->forceFill(['end_time' => now()->subMinutes(10)])->save();
+    $row->refresh()->forceFill(['last_seen_at' => now()->subSeconds(30)])->save();
+    expect($this->postJson($url, [], bearer($student))->assertOk()->json('durationSec'))->toBeGreaterThanOrEqual(29)->toBeLessThanOrEqual(31);
 });
 
 it('посещаемость: лимит 500 активных зрителей не касается ведущего; параллельные первые входы не дублируют строку', function () {

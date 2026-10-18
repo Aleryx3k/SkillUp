@@ -93,5 +93,8 @@ class AppServiceProvider extends ServiceProvider
         if ((string) config('app.key') === '') {
             throw new RuntimeException('Не задан APP_KEY: без него не расшифровать секреты 2FA. Выполните php artisan key:generate.');
         }
+        if (in_array((string) config('cache.default'), ['array', 'file', 'null'], true)) {
+            throw new RuntimeException('CACHE_STORE должен быть database, redis или memcached: от кэша зависят одноразовость кодов 2FA и счётчики лимитов, на array/file/null они не работают.');
+        }
     }
 }

@@ -102,7 +102,7 @@ class AuthController extends Controller
         if ($user === null || ! $user->totp_secret) {
             return response()->json(['error' => '2FA не настроена'], 400);
         }
-        if (! $this->totp->verify($user->totp_secret, $request->input('code'))) {
+        if (! $this->totp->verify($user->totp_secret, $request->input('code'), $user->id)) {
             return response()->json(['error' => 'Неверный код 2FA'], 400);
         }
 
@@ -176,13 +176,24 @@ class AuthController extends Controller
 
         // R2: действующий второй фактор заменяется только с кодом текущего секрета. Иначе украденный
         // токен (setup + enable) подменил бы секрет и запер владельца.
+        // Обе проверки идут до траты кодов: неверный второй код не сжигает верный первый, повтор в том же окне возможен.
+        $steps = [];
         if ($pending !== null && $user->is_2fa_enabled && $user->totp_secret) {
-            if (! $this->totp->verify($user->totp_secret, $request->input('currentCode'))) {
+            $current = $this->totp->matchedStep($user->totp_secret, $request->input('currentCode'));
+            if ($current === null) {
                 return response()->json(['error' => 'Введите код текущей 2FA (currentCode)'], 400);
             }
+            $steps[] = [$user->totp_secret, $current];
         }
-        if (! $this->totp->verify($secret, $request->input('code'))) {
+        $step = $this->totp->matchedStep($secret, $request->input('code'));
+        if ($step === null) {
             return response()->json(['error' => 'Неверный код 2FA'], 400);
+        }
+        $steps[] = [$secret, $step];
+        foreach ($steps as [$stepSecret, $stepNumber]) {
+            if (! $this->totp->consume($user->id, $stepSecret, $stepNumber)) {
+                return response()->json(['error' => 'Этот код уже использован: подождите следующий (до 30 секунд)'], 400);
+            }
         }
 
         $user->forceFill(['totp_secret' => $secret, 'is_2fa_enabled' => true])->save();

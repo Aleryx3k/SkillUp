@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Lesson;
+use App\Models\Enrollment;
 use App\Models\Quiz;
 use App\Models\QuizSubmission;
 use App\Services\QuizEngine;
@@ -124,14 +125,28 @@ class QuizController extends Controller
         $passed = $result['percentage'] >= $quiz->passing_score;
 
         $stored = $resolved;
-        $submission = (new QuizSubmission)->forceFill([
-            'quiz_id' => $quiz->id,
-            'student_id' => $request->user()->id,
-            'score' => $result['percentage'],
-            'passed' => $passed,
-            'answers_payload' => $stored,
-        ]);
-        $submission->save();
+        $userId = $request->user()->id;
+        $max = (int) config('skillup.quiz_max_attempts');
+        $submission = DB::transaction(function () use ($quiz, $userId, $result, $passed, $stored, $max) {
+            // Запись на курс блокируется: параллельные сдачи одного студента не обойдут лимит попыток.
+            Enrollment::query()->where('user_id', $userId)->where('course_id', $quiz->lesson->module->course_id)->lockForUpdate()->first();
+            if ($max > 0 && QuizSubmission::query()->where('quiz_id', $quiz->id)->where('student_id', $userId)->count() >= $max) {
+                return null;
+            }
+            $row = (new QuizSubmission)->forceFill([
+                'quiz_id' => $quiz->id,
+                'student_id' => $userId,
+                'score' => $result['percentage'],
+                'passed' => $passed,
+                'answers_payload' => $stored,
+            ]);
+            $row->save();
+
+            return $row;
+        });
+        if ($submission === null) {
+            return response()->json(['error' => "Попытки закончились: на один тест даётся {$max}"], 403);
+        }
 
         return response()->json($result + ['passed' => $passed, 'submissionId' => $submission->id, 'passingScore' => $quiz->passing_score]);
     }

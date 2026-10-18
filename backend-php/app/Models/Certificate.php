@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
@@ -10,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Все поля задаёт сервер (как в Node): массово ничего не присваивается.
  */
 #[Fillable([])]
+#[Hidden(['student_name', 'course_title'])]
 class Certificate extends Model
 {
     protected $table = 'certificates';

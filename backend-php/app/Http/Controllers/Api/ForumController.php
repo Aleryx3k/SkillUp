@@ -18,7 +18,8 @@ use Illuminate\Support\Facades\DB;
  * Форум курса (api.ts: GET/POST /forum/:courseId, POST /forum/thread/:threadId/posts, .../resolve).
  * Отличия от Node (D2): несуществующий курс или тема — 404 (в Node тема/пост без курса вешали запрос);
  * пустые название и текст — 400; «решено» принимает только true/false, переключение атомарно;
- * отметку ставит владелец курса или администратор (R5).
+ * отметку ставит владелец курса или администратор (R5); читать и писать — записанные, владелец курса и администратор
+ * (решение владельца: форум закрыт записью, как уроки; в Node он был открыт любому вошедшему).
  */
 class ForumController extends Controller
 {
@@ -33,8 +34,23 @@ class ForumController extends Controller
         return mb_strlen($content) > self::MAX_CONTENT ? 'Сообщение длиннее '.self::MAX_CONTENT.' символов' : null;
     }
 
-    public function index(string $courseId): JsonResponse
+    private static function denied(Request $request, Course $course): ?JsonResponse
     {
+        return CourseAccess::canManage($request->user(), $course) || CourseAccess::isEnrolled($request->user(), $course->id)
+            ? null
+            : response()->json(['error' => 'Запишитесь на курс, чтобы открыть форум'], 403);
+    }
+
+    public function index(Request $request, string $courseId): JsonResponse
+    {
+        $course = Course::query()->find($courseId);
+        if ($course === null) {
+            return response()->json(['error' => 'Курс не найден'], 404);
+        }
+        if ($denied = self::denied($request, $course)) {
+            return $denied;
+        }
+        $courseId = $course->id;
         $threads = ForumThread::query()
             ->where('course_id', $courseId)
             ->with([
@@ -68,6 +84,9 @@ class ForumController extends Controller
         if ($course === null) {
             return response()->json(['error' => 'Курс не найден'], 404);
         }
+        if ($denied = self::denied($request, $course)) {
+            return $denied;
+        }
         $courseId = $course->id;
         $title = $request->input('title');
         $content = $request->input('content');
@@ -93,9 +112,14 @@ class ForumController extends Controller
 
     public function reply(Request $request, string $threadId): JsonResponse
     {
-        if (! ForumThread::query()->whereKey($threadId)->exists()) {
+        $thread = ForumThread::query()->with('course')->find($threadId);
+        if ($thread === null) {
             return response()->json(['error' => 'Тема не найдена'], 404);
         }
+        if ($denied = self::denied($request, $thread->course)) {
+            return $denied;
+        }
+        $threadId = $thread->id;
         $content = $request->input('content');
         if ($error = self::contentError($content)) {
             return response()->json(['error' => $error], 400);

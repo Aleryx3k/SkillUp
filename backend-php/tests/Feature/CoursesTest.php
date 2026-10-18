@@ -306,6 +306,7 @@ it('форум: ответ в тему, порядок (новые темы пе
     $teacher = User::factory()->teacher()->create();
     $course = makeCourse($teacher);
     $student = User::factory()->create();
+    enrollUser($student, $course);
 
     $old = $this->postJson("/v1/forum/{$course->id}", ['title' => 'Старая', 'content' => 'Первое'], bearer($student))->json('id');
     ForumThread::query()->whereKey($old)->update(['created_at' => now()->subHour()]);
@@ -328,10 +329,11 @@ it('форум: несуществующий курс или тема, пуст�
     $teacher = User::factory()->teacher()->create();
     $course = makeCourse($teacher);
     $student = User::factory()->create();
+    enrollUser($student, $course);
     $thread = $this->postJson("/v1/forum/{$course->id}", ['title' => 'Т', 'content' => 'С'], bearer($student))->json('id');
     $missing = '00000000-0000-4000-8000-000000000000';
 
-    $this->getJson("/v1/forum/{$missing}", bearer($student))->assertOk()->assertExactJson([]);
+    $this->getJson("/v1/forum/{$missing}", bearer($student))->assertStatus(404);
     $this->postJson("/v1/forum/{$missing}", ['title' => 'Т', 'content' => 'С'], bearer($student))->assertStatus(404);
     $this->postJson("/v1/forum/thread/{$missing}/posts", ['content' => 'С'], bearer($student))->assertStatus(404)->assertExactJson(['error' => 'Тема не найдена']);
     $this->postJson("/v1/forum/thread/{$missing}/resolve", [], bearer($teacher))->assertStatus(404)->assertExactJson(['error' => 'Тема не найдена']);
@@ -342,6 +344,28 @@ it('форум: несуществующий курс или тема, пуст�
         $this->postJson("/v1/forum/thread/{$thread}/posts", $body, bearer($student))->assertStatus(400);
     }
     expect(ForumThread::query()->count())->toBe(1);
+});
+
+it('решение владельца: форум закрыт записью — посторонний 403 на чтение, тему и ответ; записанный, владелец и админ проходят', function () {
+    $teacher = User::factory()->teacher()->create();
+    $course = makeCourse($teacher);
+    $student = User::factory()->create();
+    enrollUser($student, $course);
+    $outsider = User::factory()->create();
+    $admin = User::factory()->admin()->create();
+
+    $thread = $this->postJson("/v1/forum/{$course->id}", ['title' => 'Вопрос', 'content' => 'Первое'], bearer($student))->assertOk()->json('id');
+
+    $this->getJson("/v1/forum/{$course->id}", bearer($outsider))->assertStatus(403)->assertExactJson(['error' => 'Запишитесь на курс, чтобы открыть форум']);
+    $this->postJson("/v1/forum/{$course->id}", ['title' => 'Чужая', 'content' => 'Текст'], bearer($outsider))->assertStatus(403);
+    $this->postJson("/v1/forum/thread/{$thread}/posts", ['content' => 'Чужой ответ'], bearer($outsider))->assertStatus(403);
+
+    $this->postJson("/v1/forum/{$course->id}", ['title' => 'Вторая', 'content' => 'Ещё'], bearer($student))->assertOk();
+
+    $this->getJson("/v1/forum/{$course->id}", bearer($teacher))->assertOk();
+    $this->postJson("/v1/forum/thread/{$thread}/posts", ['content' => 'Ответ владельца'], bearer($teacher))->assertOk();
+    $this->getJson("/v1/forum/{$course->id}", bearer($admin))->assertOk();
+    $this->postJson("/v1/forum/thread/{$thread}/posts", ['content' => 'Ответ админа'], bearer($admin))->assertOk();
 });
 
 // ---------------------------------------------------------------- расписание

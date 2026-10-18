@@ -9,6 +9,7 @@ use App\Models\AssignmentSubmission;
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Services\FileStorage;
+use App\Jobs\SendCourseNotification;
 use App\Services\Notifications;
 use App\Support\Camel;
 use App\Support\CourseAccess;
@@ -104,7 +105,7 @@ class AssignmentController extends Controller
             'title' => $title, 'description' => $description, 'max_score' => (int) $maxScore, 'due_date' => $dueDate,
         ]);
 
-        $this->notifications->sendCourse($lesson->module->course_id, 'ASSIGNMENT_NEW', "Новое задание: {$assignment->title}", $lesson->title, "/lessons/{$lesson->id}");
+        SendCourseNotification::dispatch($lesson->module->course_id, 'ASSIGNMENT_NEW', "Новое задание: {$assignment->title}", $lesson->title, "/lessons/{$lesson->id}");
 
         return response()->json(Camel::keys($assignment->refresh()->toArray()));
     }

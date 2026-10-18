@@ -12,6 +12,7 @@ use App\Models\WebinarAttendance;
 use App\Services\FileLinks;
 use App\Services\FileStorage;
 use App\Services\JitsiTokens;
+use App\Jobs\SendCourseNotification;
 use App\Services\Notifications;
 use App\Support\Camel;
 use App\Support\CourseAccess;
@@ -35,6 +36,10 @@ class WebinarController extends Controller
     private const MAX_ATTENDEES = 500;
     public const POLL_OPTIONS = ['Да, понятно', 'Частично', 'Нужен разбор'];
     private const HEARTBEAT_CAP_SEC = 120;
+
+    private const WINDOW_BEFORE_SEC = 900;
+
+    private const WINDOW_AFTER_SEC = 1800;
     private const ACTIVE_WINDOW_SEC = 180;
     private const MAX_RECORDING = 4 * 1024 * 1024 * 1024;
     private const RECORDING_EXT = ['mp4', 'webm', 'mkv', 'mov', 'm4v', 'ogv', 'ogg', 'mp3', 'm4a', 'wav', 'aac', 'flac', 'mpeg', 'mpg', 'avi', '3gp', 'wmv', 'ts', 'mts', 'opus', 'oga', 'weba'];
@@ -86,7 +91,7 @@ class WebinarController extends Controller
         $webinar->save();
 
         $when = $start->copy()->setTimezone((string) config('skillup.display_timezone'))->format('d.m.Y, H:i:s');
-        $this->notifications->sendCourse($course->id, 'WEBINAR_NEW', "Новый вебинар: {$webinar->title}", "Начало: {$when}", "/webinars/{$webinar->id}", $request->user()->id);
+        SendCourseNotification::dispatch($course->id, 'WEBINAR_NEW', "Новый вебинар: {$webinar->title}", "Начало: {$when}", "/webinars/{$webinar->id}", $request->user()->id);
 
         return response()->json(Camel::keys($webinar->refresh()->toArray()));
     }
@@ -168,7 +173,7 @@ class WebinarController extends Controller
             if ($existing !== null) {
                 $existing->forceFill([
                     // После выхода (left_at) отсутствие не засчитывается: прирост только если участник был на связи.
-                    'duration_sec' => $existing->duration_sec + ($existing->left_at === null ? self::elapsed($existing, $now) : 0),
+                    'duration_sec' => $existing->duration_sec + ($existing->left_at === null ? self::elapsed($existing, $now, $webinar) : 0),
                     'last_seen_at' => $now,
                     'left_at' => null,
                 ])->save();
@@ -185,12 +190,13 @@ class WebinarController extends Controller
 
     public function leave(Request $request, string $id): JsonResponse
     {
+        $webinar = Webinar::query()->find($id);
         $existing = WebinarAttendance::query()->where('webinar_id', $id)->where('user_id', $request->user()->id)->orderBy('joined_at')->first();
-        if ($existing === null) {
+        if ($existing === null || $webinar === null) {
             return response()->json(['ok' => true]);
         }
         $now = Carbon::now('UTC');
-        $existing->forceFill(['duration_sec' => $existing->duration_sec + self::elapsed($existing, $now), 'last_seen_at' => $now, 'left_at' => $now])->save();
+        $existing->forceFill(['duration_sec' => $existing->duration_sec + self::elapsed($existing, $now, $webinar), 'last_seen_at' => $now, 'left_at' => $now])->save();
 
         return response()->json(['ok' => true, 'durationSec' => $existing->duration_sec]);
     }
@@ -383,9 +389,18 @@ class WebinarController extends Controller
         return [$webinar, null];
     }
 
-    private static function elapsed(WebinarAttendance $a, Carbon $now): int
+    /**
+     * Время на связи с прошлого сигнала: не больше 120 с за шаг и только внутри окна вебинара
+     * (за 15 минут до начала и 30 минут после окончания). Сигналы вне окна ничего не прибавляют.
+     */
+    private static function elapsed(WebinarAttendance $a, Carbon $now, Webinar $webinar): int
     {
-        return min(max(0, (int) $a->last_seen_at->diffInSeconds($now, false)), self::HEARTBEAT_CAP_SEC);
+        $from = Carbon::instance($webinar->start_time)->subSeconds(self::WINDOW_BEFORE_SEC);
+        $to = Carbon::instance($webinar->end_time)->addSeconds(self::WINDOW_AFTER_SEC);
+        $start = $a->last_seen_at->greaterThan($from) ? $a->last_seen_at : $from;
+        $end = $now->lessThan($to) ? $now : $to;
+
+        return min(max(0, (int) $start->diffInSeconds($end, false)), self::HEARTBEAT_CAP_SEC);
     }
 
     private static function recordingUrl(Webinar $w): ?string

@@ -464,6 +464,7 @@ it('сдача: объект {"0": …} вместо списка не засч�
 });
 
 it('сдача: не больше 20 в минуту (ограничение перебора ответов)', function () {
+    config(['skillup.quiz_max_attempts' => 0]); // лимит попыток выключен — меряем только лимит в минуту
     $fx = makeQuiz();
     $student = User::factory()->create();
     enrollUser($student, $fx['course']);
@@ -473,6 +474,24 @@ it('сдача: не больше 20 в минуту (ограничение п�
         $codes[] = $this->postJson("/v1/quizzes/{$fx['quizId']}/submit", ['answers' => new stdClass], bearer($student))->status();
     }
     expect(array_count_values($codes))->toBe([200 => 20, 429 => 2]);
+});
+
+it('решение владельца: три попытки на тест — четвёртая сдача 403, у другого студента свой счёт, 0 отключает лимит', function () {
+    $fx = makeQuiz();
+    $first = User::factory()->create();
+    enrollUser($first, $fx['course']);
+    $second = User::factory()->create();
+    enrollUser($second, $fx['course']);
+
+    for ($i = 1; $i <= 3; $i++) {
+        submitQuiz($first, $fx, 'half')->assertOk();
+    }
+    submitQuiz($first, $fx, 'half')->assertStatus(403)->assertJsonPath('error', 'Попытки закончились: на один тест даётся 3');
+
+    submitQuiz($second, $fx, 'half')->assertOk();
+
+    config(['skillup.quiz_max_attempts' => 0]);
+    submitQuiz($first, $fx, 'half')->assertOk();
 });
 
 it('история попыток: тяжёлый ответ в базе не ломает её; limit — массив, список, объект и пробелы как в JS', function () {

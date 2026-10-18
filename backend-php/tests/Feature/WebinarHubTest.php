@@ -93,7 +93,7 @@ it('роль в подписи токена не важна: админом не
         ->and($s->last('error')['text'])->toBe('Нет прав модератора.');
 });
 
-it('промежуточный токен 2FA, чужая подпись и мусор — это гость', function () {
+it('недействительный токен (промежуточный 2FA, чужая подпись, мусор) — ошибка входа, а не молчаливый гость', function () {
     [, , $student, $webinar] = webinarSetup();
     $hub = newHub();
     $pending = app(JwtTokens::class)->issuePending($student);
@@ -101,23 +101,54 @@ it('промежуточный токен 2FA, чужая подпись и му
     foreach ([$pending, signed(['id' => $student->id], 'other-secret-0123456789abcdef0123456789abcdef'), 'мусор', ['x'], 123] as $i => $token) {
         $c = chatClient($hub);
         say($hub, $c, ['type' => 'join', 'room' => $webinar->room_name, 'token' => $token, 'name' => "Г$i"]);
-        expect($c->last('roster'))->not->toBeNull()
-            ->and(collect($c->last('presence')['users'])->firstWhere('name', "Г$i"))->toMatchArray(['id' => null, 'role' => 'STUDENT']);
+        expect($c->last('error')['text'])->toBe('Сессия истекла или токен недействителен: войдите в аккаунт заново.')->and($c->of('roster'))->toBe([]);
     }
+    // Без токена вообще — по-прежнему гость с именем.
+    $g = chatClient($hub);
+    say($hub, $g, ['type' => 'join', 'room' => $webinar->room_name, 'name' => 'Гость Иван']);
+    expect($g->last('roster'))->not->toBeNull();
 });
 
-it('гость пишет под своим именем: обрезка до 80, пустое имя — «Гость», роль STUDENT', function () {
+it('гостей в комнате не больше 100: сто первый получает отказ, вошедший студент место находит', function () {
+    [, , $student, $webinar] = webinarSetup();
+    $hub = newHub();
+    $room = $webinar->room_name;
+    for ($i = 0; $i < 100; $i++) {
+        $c = $hub->connect(fn () => null);
+        $hub->onMessage($c, json_encode(['type' => 'join', 'room' => $room, 'name' => "Г$i"]));
+    }
+
+    $guest = joined($hub, $room, null, 'лишний');
+    expect($guest->last('error')['text'])->toBe('Гостевые места заняты: войдите в аккаунт.')->and($guest->of('roster'))->toBe([]);
+    expect(joined($hub, $room, $student)->last('roster')['online'])->toBe(101);
+});
+
+it('гости только читают: имя обрезается до 80, пустое имя — «Гость», писать и просить слово нельзя', function () {
     [$teacher, , , $webinar] = webinarSetup();
     $hub = newHub();
-    $t = joined($hub, $webinar->room_name, $teacher);
+    $room = $webinar->room_name;
+    $t = joined($hub, $room, $teacher);
 
-    $g = joined($hub, $webinar->room_name, null, '  '.str_repeat('я', 100));
-    say($hub, $g, ['type' => 'message', 'room' => $webinar->room_name, 'text' => 'я гость']);
-    $chat = $t->last('chat');
-    expect($chat['from'])->toBe(str_repeat('я', 80))->and($chat['role'])->toBe('STUDENT')->and($chat['text'])->toBe('я гость');
+    $g = joined($hub, $room, null, '  '.str_repeat('я', 100));
+    joined($hub, $room, null, " \u{00A0} ");
+    $users = $t->last('presence')['users'];
+    expect(collect($users)->firstWhere('name', str_repeat('я', 80)))->toMatchArray(['id' => null, 'role' => 'STUDENT'])
+        ->and(collect($users)->firstWhere('name', 'Гость'))->toMatchArray(['id' => null, 'role' => 'STUDENT']);
 
-    $anon = joined($hub, $webinar->room_name, null, " \u{00A0} ");
-    expect(collect($t->last('presence')['users'])->pluck('name')->all())->toContain('Гость');
+    say($hub, $g, ['type' => 'message', 'room' => $room, 'text' => 'я гость']);
+    expect($g->last('error')['text'])->toBe('Гости только читают чат: войдите в аккаунт, чтобы писать.')
+        ->and($t->of('chat'))->toBe([]);
+
+    say($hub, $g, ['type' => 'hand', 'room' => $room]);
+    expect($g->last('error')['text'])->toBe('Гости только читают чат: войдите в аккаунт, чтобы просить слово.')
+        ->and($t->of('hand'))->toBe([]);
+
+    say($hub, $g, ['type' => 'typing', 'room' => $room]);
+    expect($t->of('typing'))->toBe([]);
+
+    // Гость по-прежнему получает всё, что пишут остальные.
+    say($hub, $t, ['type' => 'message', 'room' => $room, 'text' => 'привет']);
+    expect($g->last('chat')['text'])->toBe('привет');
 });
 
 it('сообщение доходит до остальных, сохраняется и видно в истории; обрезка 2000 и пустой текст', function () {
@@ -344,12 +375,15 @@ it('отличие от Node: комната должна принадлежат
 
 it('лимит 500 мест действует для участников, ведущий проходит всегда', function () {
     [$teacher, , $student, $webinar] = webinarSetup();
+    $filler = User::factory()->create();
+    $token = substr(bearer($filler)['Authorization'], 7);
     $hub = newHub();
     $room = $webinar->room_name;
     for ($i = 0; $i < WebinarHub::MAX_ROOM; $i++) {
         // Присутствие каждому шлётся целиком: полные клиенты на 500 человек съели бы память теста.
+        // Места заполняют вошедшие (подключения одного пользователя считаются отдельно): гостей в комнате не больше 100.
         $c = $hub->connect(fn () => null);
-        $hub->onMessage($c, json_encode(['type' => 'join', 'room' => $room, 'name' => "Г$i"]));
+        $hub->onMessage($c, json_encode(['type' => 'join', 'room' => $room, 'token' => $token]));
     }
 
     $late = joined($hub, $room, $student);
@@ -390,22 +424,26 @@ it('ревью: гость не может назваться идентифик
     $room = $webinar->room_name;
     $t = joined($hub, $room, $teacher);
 
-    $g = joined($hub, $room, null, strtoupper($student->id));
-    say($hub, $g, ['type' => 'hand', 'room' => $room]);
+    joined($hub, $room, null, strtoupper($student->id));
 
-    expect($t->last('hand')['from'])->toBe('Гость')->and(collect($t->last('presence')['users'])->pluck('name')->all())->toContain('Гость');
+    $names = collect($t->last('presence')['users'])->pluck('name')->all();
+    expect($names)->toContain('Гость')->and($names)->not->toContain(strtoupper($student->id));
 });
 
-it('ревью: смена имени гостя не обходит лимит сообщений — он считается и на подключение', function () {
-    [$teacher, , , $webinar] = webinarSetup();
+it('ревью: повторные входы не сбрасывают лимит сообщений — он считается и на участника, и на подключение', function () {
+    [$teacher, , $student, $webinar] = webinarSetup();
     $hub = newHub(fn () => 1000.0);
     $room = $webinar->room_name;
     $t = joined($hub, $room, $teacher);
-    $g = joined($hub, $room, null, 'Первый');
+    $s = joined($hub, $room, $student);
+    $token = substr(bearer($student)['Authorization'], 7);
 
+    // Студент шлёт 12 сообщений, каждые три — повторный вход (всего 3 переподключения: лимит входов 5 за 10 с не превышен).
     for ($i = 0; $i < 12; $i++) {
-        say($hub, $g, ['type' => 'join', 'room' => $room, 'name' => "Имя$i"]);
-        say($hub, $g, ['type' => 'message', 'room' => $room, 'text' => "спам-$i"]);
+        if ($i > 0 && $i % 3 === 0) {
+            say($hub, $s, ['type' => 'join', 'room' => $room, 'token' => $token]);
+        }
+        say($hub, $s, ['type' => 'message', 'room' => $room, 'text' => "спам-$i"]);
     }
 
     expect($t->of('chat', fn ($m) => str_starts_with($m['text'], 'спам-')))->toHaveCount(6);

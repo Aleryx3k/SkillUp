@@ -92,7 +92,12 @@ class AdminController extends Controller
         }
 
         $enabled = $request->input('enabled') === true;
-        $target->forceFill(['is_2fa_enabled' => $enabled])->save();
+        if ($enabled && ! $target->totp_secret) {
+            // Без секрета пользователь не смог бы войти (в Node так и было): сначала он настраивает 2FA сам.
+            return response()->json(['error' => 'У пользователя нет секрета 2FA: он должен сам настроить её в профиле'], 400);
+        }
+        // При отключении секрет стирается: повторное «включить» подставило бы старый секрет с потерянного устройства.
+        $target->forceFill($enabled ? ['is_2fa_enabled' => true] : ['is_2fa_enabled' => false, 'totp_secret' => null])->save();
         $this->audit->log($request->user()->id, self::ACTOR, ($enabled ? '2FA включена: ' : '2FA отключена: ').$target->full_name);
 
         return response()->json(UserPayload::profile($target));

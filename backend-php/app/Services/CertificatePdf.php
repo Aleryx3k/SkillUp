@@ -37,9 +37,8 @@ final class CertificatePdf
         $options->set('tempDir', $dir);
         $options->set('chroot', [$dir]);
 
-        // QR ведёт на публичный адрес проверки (JSON): страница /verify во фронтенде параметр кода не читает.
-        // /v1 доступен с того же адреса, что и фронтенд (прокси Vite в разработке, nginx в продакшене).
-        $verifyUrl = rtrim((string) config('skillup.cors_origin'), '/').'/v1/certificates/verify/'.$code;
+        // QR ведёт на страницу проверки фронтенда, она читает ?code= и сама спрашивает публичный API (/v1/certificates/verify/<код>).
+        $verifyUrl = rtrim((string) config('skillup.cors_origin'), '/').'/verify?code='.rawurlencode($code);
         $qr = (new Builder(data: $verifyUrl, size: 150, margin: 4))->build()->getDataUri();
         $date = $issuedAt->copy()->setTimezone((string) config('skillup.display_timezone'))->format('d.m.Y');
         $e = fn (string $v) => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');

@@ -164,6 +164,17 @@ final class Xp
      *
      * @return list<array<string, mixed>>
      */
+    /** Студент без ника в общей таблице: имя и инициал фамилии («Мария С.»), полное ФИО другим не показывается. */
+    public static function publicName(string $fullName): string
+    {
+        $parts = preg_split('/\s+/u', Text::trim($fullName), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        if (count($parts) < 2) {
+            return $parts[0] ?? 'Студент';
+        }
+
+        return $parts[0].' '.mb_strtoupper(mb_substr($parts[1], 0, 1)).'.';
+    }
+
     private function rankedRows(): array
     {
         $ttl = (int) config('skillup.rating_cache_ttl');
@@ -174,7 +185,7 @@ final class Xp
             $rows = $students->map(function ($s) use ($xp) {
                 $nick = $s->nick === null ? '' : Text::trim($s->nick);
 
-                return ['userId' => $s->id, 'name' => $nick !== '' ? $nick : $s->full_name, 'xp' => $xp[$s->id]['total'], 'levelName' => $xp[$s->id]['levelName'], 'rank' => 0];
+                return ['userId' => $s->id, 'name' => $nick !== '' ? $nick : self::publicName($s->full_name), 'xp' => $xp[$s->id]['total'], 'levelName' => $xp[$s->id]['levelName'], 'rank' => 0];
             })->all();
 
             $collator = class_exists(Collator::class) ? new Collator('ru') : null;

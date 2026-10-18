@@ -76,12 +76,16 @@ it('создание: занятый email (без учёта регистра) 
 
 it('переключение 2FA: строго true включает, всё остальное выключает; журнал пишется', function () {
     $admin = User::factory()->admin()->create();
-    $target = User::factory()->create(['full_name' => 'Цель']);
+    $target = User::factory()->create(['full_name' => 'Цель', 'totp_secret' => 'JBSWY3DPEHPK3PXP']);
 
     $this->patchJson("/v1/admin/users/{$target->id}/2fa", ['enabled' => true], bearer($admin))->assertOk()->assertJsonPath('is2faEnabled', true);
     $this->patchJson("/v1/admin/users/{$target->id}/2fa", ['enabled' => 'true'], bearer($admin))->assertOk()->assertJsonPath('is2faEnabled', false);
     $this->patchJson("/v1/admin/users/{$target->id}/2fa", [], bearer($admin))->assertOk()->assertJsonPath('is2faEnabled', false);
     $this->patchJson('/v1/admin/users/00000000-0000-4000-8000-000000000000/2fa', ['enabled' => true], bearer($admin))->assertStatus(404);
+    // Включить 2FA можно только тем, у кого уже есть секрет.
+    $noSecret = User::factory()->create(['full_name' => 'Без секрета']);
+    $this->patchJson("/v1/admin/users/{$noSecret->id}/2fa", ['enabled' => true], bearer($admin))->assertStatus(400);
+    expect($noSecret->fresh()->is_2fa_enabled)->toBeFalse();
 
     expect(AuditLog::query()->pluck('action')->all())->toContain('2FA включена: Цель')->toContain('2FA отключена: Цель');
 });

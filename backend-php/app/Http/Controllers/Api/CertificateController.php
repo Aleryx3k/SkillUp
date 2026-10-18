@@ -52,6 +52,7 @@ class CertificateController extends Controller
             try {
                 $cert = (new Certificate)->forceFill([
                     'user_id' => $user->id, 'course_id' => $enrollment->course_id, 'certificate_code' => $code, 'pdf_s3_url' => FileStorage::url($key),
+                    'student_name' => $user->full_name, 'course_title' => $enrollment->course->title,
                 ]);
                 $cert->save();
             } catch (Throwable $e) {
@@ -93,8 +94,9 @@ class CertificateController extends Controller
 
         return response()->json([
             'valid' => true,
-            'student' => $cert->user->full_name,
-            'course' => $cert->course->title,
+            // Как напечатано в PDF при выдаче; у старых сертификатов (до снимка) — текущие значения.
+            'student' => $cert->student_name ?? $cert->user->full_name,
+            'course' => $cert->course_title ?? $cert->course->title,
             'issuedAt' => ApiDate::format($cert->issued_at),
         ]);
     }

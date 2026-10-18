@@ -6,6 +6,7 @@ use App\Services\Totp;
 use App\Support\JwtTokens;
 use App\Support\Passwords;
 use Firebase\JWT\JWT;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /*
@@ -134,6 +135,7 @@ it('2FA: полный цикл setup → enable → вход с кодом', fun
     $login = $this->postJson('/v1/auth/login', ['email' => $u['email'], 'password' => 'secret123'])->assertOk();
     expect($login->json('requires2fa'))->toBeTrue()->and($login->json('token'))->toBeNull();
 
+    Cache::flush();
     $this->postJson('/v1/auth/2fa/verify-login', ['pendingToken' => $login->json('pendingToken'), 'code' => app(Totp::class)->now($secret)])
         ->assertOk()->assertJsonPath('user.id', $u['id'])->assertJsonStructure(['token']);
     expect(AuditLog::query()->where('user_id', $u['id'])->where('action', 'Вход: STUDENT, 2FA пройдена')->exists())->toBeTrue();
@@ -185,15 +187,17 @@ it('R2: повторная настройка 2FA не отключает её �
     expect(User::find($u['id'])->is_2fa_enabled)->toBeTrue();
     $pending = $this->postJson('/v1/auth/login', ['email' => $u['email'], 'password' => 'secret123'])->json('pendingToken');
     expect($pending)->not->toBeNull();
-    $this->postJson('/v1/auth/2fa/verify-login', ['pendingToken' => $pending, 'code' => app(Totp::class)->now($oldSecret)])->assertOk();
+    // Код текущего шага старого секрета уже потрачен при включении 2FA (коды одноразовые), поэтому берутся коды соседних шагов
+    // (допуск ±1 шаг). Кэш не сбрасывается: в нём лежит ожидающий новый секрет.
+    $this->postJson('/v1/auth/2fa/verify-login', ['pendingToken' => $pending, 'code' => \OTPHP\TOTP::createFromSecret($oldSecret)->at(time() + 30)])->assertOk();
 
     // Один токен подмену не делает: нужен и код текущего секрета (иначе утёкший токен запирает владельца).
     $this->postJson('/v1/auth/2fa/enable', ['code' => app(Totp::class)->now($newSecret)], tokenHeader($u['token']))->assertStatus(400);
     expect(User::find($u['id'])->totp_secret)->toBe($oldSecret);
     $this->postJson('/v1/auth/2fa/enable', ['code' => app(Totp::class)->now($newSecret), 'currentCode' => '000000'], tokenHeader($u['token']))->assertStatus(400);
 
-    // С кодом текущего секрета и кодом нового действует новый секрет.
-    $this->postJson('/v1/auth/2fa/enable', ['code' => app(Totp::class)->now($newSecret), 'currentCode' => app(Totp::class)->now($oldSecret)], tokenHeader($u['token']))->assertOk();
+    // С кодом текущего секрета и кодом нового действует новый секрет (код предыдущего шага: текущий и следующий уже потрачены).
+    $this->postJson('/v1/auth/2fa/enable', ['code' => app(Totp::class)->now($newSecret), 'currentCode' => \OTPHP\TOTP::createFromSecret($oldSecret)->at(time() - 30)], tokenHeader($u['token']))->assertOk();
     expect(User::find($u['id'])->totp_secret)->toBe($newSecret);
 });
 
@@ -252,4 +256,20 @@ it('R11: подбор кода 2FA ограничен', function () {
         $this->postJson('/v1/auth/2fa/verify-login', ['pendingToken' => $pending, 'code' => '000000']);
     }
     $this->postJson('/v1/auth/2fa/verify-login', ['pendingToken' => $pending, 'code' => '000000'])->assertStatus(429);
+});
+
+it('ревью: код TOTP одноразовый — повтор того же кода при входе отклоняется 400, следующий шаг проходит', function () {
+    $u = registerUser();
+    $secret = enableTwoFactor($u['token']);
+    Cache::flush();
+    $first = $this->postJson('/v1/auth/login', ['email' => $u['email'], 'password' => 'secret123'])->assertOk()->json('pendingToken');
+    $second = $this->postJson('/v1/auth/login', ['email' => $u['email'], 'password' => 'secret123'])->assertOk()->json('pendingToken');
+
+    $this->postJson('/v1/auth/2fa/verify-login', ['pendingToken' => $first, 'code' => app(Totp::class)->now($secret)])->assertOk();
+    $this->postJson('/v1/auth/2fa/verify-login', ['pendingToken' => $second, 'code' => app(Totp::class)->now($secret)])->assertStatus(400);
+
+    // Totp берёт время из time(), а travel() двигает только Carbon, поэтому код следующего шага (+30 с) считаем явно.
+    $this->travel(31)->seconds();
+    $next = \OTPHP\TOTP::createFromSecret($secret)->at(time() + 30);
+    $this->postJson('/v1/auth/2fa/verify-login', ['pendingToken' => $second, 'code' => $next])->assertOk();
 });

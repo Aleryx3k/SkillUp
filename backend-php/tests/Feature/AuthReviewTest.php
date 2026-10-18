@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use App\Services\Totp;
+use Illuminate\Support\Facades\Cache;
 
 /*
  * Блок 2.2: исправления по независимому ревью (безопасность и паритет с Node).
@@ -11,6 +12,7 @@ use App\Services\Totp;
 it('повторный enable при включённой 2FA и верном коде — 200, как в Node', function () {
     $u = registerUser();
     $secret = enableTwoFactor($u['token']);
+    Cache::flush();
     $this->postJson('/v1/auth/2fa/enable', ['code' => app(Totp::class)->now($secret)], tokenHeader($u['token']))->assertOk();
 });
 

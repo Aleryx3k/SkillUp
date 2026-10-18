@@ -20,6 +20,8 @@ use Throwable;
  *  - комната должна быть комнатой существующего вебинара (в Node подходило любое имя, и память росла от случайных комнат);
  *  - ведущим считается администратор, ведущий вебинара и владелец курса (в Node — любой преподаватель в любой комнате);
  *  - промежуточный токен 2FA не годится для входа;
+ *  - гости без токена только читают: писать, поднимать руку и сигналить о наборе текста могут вошедшие (решение владельца:
+ *    иначе мьют и бан гостя обходились сменой имени);
  *  - лимит сообщений считается на участника, а не на сокет: переподключение его не сбрасывает.
  * Состояние (комнаты, мьюты, баны, руки) хранится в памяти одного процесса; для нескольких процессов нужен Redis (этап 4).
  */
@@ -41,6 +43,9 @@ final class WebinarHub
     private const MAX_FRAMES = 60;
 
     private const MAX_JOINS = 5;
+
+    /** Гостей в комнате не больше: иначе скрипт из сотен гостевых сокетов занял бы места вошедшим студентам. */
+    private const MAX_GUESTS = 100;
 
     private const MAX_FLAGGED_PER_ROOM = 1000;
 
@@ -153,7 +158,7 @@ final class WebinarHub
             'hand' => $this->hand($conn, $room),
             'floor' => $this->floor($conn, $msg, $room),
             'mod' => $this->mod($conn, $msg, $room),
-            'typing' => $conn->room === $room ? $this->deliver($room, ['type' => 'typing', 'room' => $room, 'from' => $conn->name], $conn->id) : null,
+            'typing' => $conn->room === $room && $conn->userId !== null ? $this->deliver($room, ['type' => 'typing', 'room' => $room, 'from' => $conn->name], $conn->id) : null,
             default => null,
         };
     }
@@ -178,6 +183,12 @@ final class WebinarHub
             return;
         }
         $who = $this->identify($msg);
+        if ($who === null) {
+            // Токен передан, но не принят (истёк, подделан, промежуточный токен 2FA): вошедший не должен молча стать гостем.
+            $conn->send(['type' => 'error', 'room' => $room, 'text' => 'Сессия истекла или токен недействителен: войдите в аккаунт заново.']);
+
+            return;
+        }
         $key = $who['userId'] ?? $who['name'];
 
         if (isset($this->banned[$room][$key])) {
@@ -194,6 +205,13 @@ final class WebinarHub
         $conn->moderator = $who['userId'] !== null && ($who['role'] === 'ADMIN' || $webinar['teacher_id'] === $who['userId'] || $webinar['owner_id'] === $who['userId']);
 
         // Лимит мест действует только для участников: ведущий проходит всегда.
+        if ($conn->userId === null && count(array_filter($this->rooms[$room] ?? [], fn (ChatConnection $c) => $c->userId === null)) >= self::MAX_GUESTS) {
+            $conn->room = null;
+            $conn->moderator = false;
+            $conn->send(['type' => 'error', 'room' => $room, 'text' => 'Гостевые места заняты: войдите в аккаунт.']);
+
+            return;
+        }
         if (! $conn->moderator && count($this->rooms[$room] ?? []) >= self::MAX_ROOM) {
             $conn->room = null;
             $conn->moderator = false;
@@ -224,17 +242,21 @@ final class WebinarHub
     }
 
     /** Имя и роль берутся из БД по токену (роль нельзя подделать), иначе участник — гость с именем из сообщения. */
-    private function identify(array $msg): array
+    /** @return ?array{userId: ?string, name: string, role: string} null — токен передан, но недействителен */
+    private function identify(array $msg): ?array
     {
         $token = $msg['token'] ?? null;
-        if (is_string($token) && $token !== '') {
-            $claims = $this->tokens->decode($token);
+        if ($token !== null && $token !== '') {
+            // Любое непустое значение, кроме действительной строки-токена (число, список), — недействительный токен.
+            $claims = is_string($token) ? $this->tokens->decode($token) : null;
             if ($claims !== null && is_string($claims->id ?? null) && empty($claims->pending2fa)) {
                 $user = $this->db(fn () => User::query()->select(['id', 'full_name', 'role'])->find($claims->id));
                 if ($user !== null) {
                     return ['userId' => $user->id, 'name' => $user->full_name, 'role' => $user->role];
                 }
             }
+
+            return null;
         }
         $name = isset($msg['name']) && is_scalar($msg['name']) ? Text::trim((string) $msg['name']) : '';
         $name = Text::trim(Text::sliceUtf16($name, self::MAX_NAME));
@@ -280,6 +302,11 @@ final class WebinarHub
     private function chat(ChatConnection $conn, array $msg, string $room): void
     {
         if ($conn->room === null || $conn->room !== $room) {
+            return;
+        }
+        if ($conn->userId === null) {
+            $conn->send(['type' => 'error', 'room' => $room, 'text' => 'Гости только читают чат: войдите в аккаунт, чтобы писать.']);
+
             return;
         }
         $id = $this->identity($conn);
@@ -374,6 +401,11 @@ final class WebinarHub
     private function hand(ChatConnection $conn, string $room): void
     {
         if ($conn->room === null || $conn->room !== $room) {
+            return;
+        }
+        if ($conn->userId === null) {
+            $conn->send(['type' => 'error', 'room' => $room, 'text' => 'Гости только читают чат: войдите в аккаунт, чтобы просить слово.']);
+
             return;
         }
         $who = $this->identity($conn);
