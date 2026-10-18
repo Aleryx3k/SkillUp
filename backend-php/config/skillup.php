@@ -22,6 +22,7 @@ return [
         'two_factor' => (int) env('RATE_LIMIT_TWO_FACTOR', 5),
         'register_per_ip' => (int) env('RATE_LIMIT_REGISTER_PER_IP', 10),
         'quiz_submit' => (int) env('RATE_LIMIT_QUIZ_SUBMIT', 20),
+        'video_upload' => (int) env('RATE_LIMIT_VIDEO_UPLOAD', 10),
         'verify_per_ip' => (int) env('RATE_LIMIT_VERIFY_PER_IP', 30),
     ],
 
@@ -47,6 +48,17 @@ return [
     'ws' => [
         'host' => env('WS_HOST') ?: '127.0.0.1',
         'port' => (int) (env('WS_PORT') ?: 5002),
+    ],
+
+    // Видео и субтитры: команды ffmpeg/ffprobe/whisper (строка или массив «команда + аргументы»), модель Whisper,
+    // публичный адрес API для ключа HLS (пусто — относительный путь /v1/videos/key/<урок>: плеер добавит токен только
+    // к запросам на тот же сервер, что и плейлист).
+    'media' => [
+        'ffmpeg' => env('FFMPEG_BIN') ?: 'ffmpeg',
+        'ffprobe' => env('FFPROBE_BIN') ?: 'ffprobe',
+        'whisper' => env('WHISPER_BIN') ?: 'whisper',
+        'whisper_model' => env('WHISPER_MODEL') ?: 'medium',
+        'api_public_url' => env('API_PUBLIC_URL') ?: null,
     ],
 
     // Кэш таблицы лидеров, секунд (0 — без кэша): расчёт охватывает всех студентов.

@@ -11,6 +11,7 @@ use App\Support\Camel;
 use App\Support\CourseAccess;
 use App\Support\Input;
 use App\Support\Text;
+use App\Support\VideoLinks;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -46,7 +47,7 @@ class CourseController extends Controller
         return response()->json($courses->map(function (Course $c) use ($user, $enrolledIds) {
             $data = self::withCount($c);
 
-            return self::canSeeContent($user, $c, $enrolledIds) ? $data : self::hideContent($data);
+            return self::canSeeContent($user, $c, $enrolledIds) ? VideoLinks::presentCourse($data, CourseAccess::canManage($user, $c)) : self::hideContent($data);
         })->all());
     }
 
@@ -97,7 +98,7 @@ class CourseController extends Controller
         $enrolled = [$course->id => true];
         $mine = $course->enrollments->isNotEmpty() ? $enrolled : [];
 
-        return response()->json(self::canSeeContent($request->user(), $course, $mine) ? $data : self::hideContent($data));
+        return response()->json(self::canSeeContent($request->user(), $course, $mine) ? VideoLinks::presentCourse($data, CourseAccess::canManage($request->user(), $course)) : self::hideContent($data));
     }
 
     public function store(Request $request): JsonResponse
@@ -190,6 +191,7 @@ class CourseController extends Controller
             $data = Camel::keys($e->toArray());
             // Как select: { fullName: true } в Node: id преподавателя здесь не отдаётся.
             $data['course']['teacher'] = ['fullName' => $e->course->teacher->full_name];
+            $data['course'] = VideoLinks::presentCourse($data['course'], CourseAccess::canManage(request()->user(), $e->course));
 
             return $data;
         })->all());

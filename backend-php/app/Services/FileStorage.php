@@ -68,6 +68,70 @@ final class FileStorage
         }
     }
 
+    /** Кладёт локальный файл в хранилище потоком (видео бывают гигабайтными: в память целиком не читаются). */
+    public static function putPath(string $localPath, string $key): void
+    {
+        $stream = fopen($localPath, 'rb');
+        try {
+            self::disk()->put($key, $stream);
+        } finally {
+            fclose($stream);
+        }
+    }
+
+    /** Кладёт все файлы каталога (без вложенных) под префикс `<prefix>/<имя>`. */
+    public static function putDirectory(string $localDir, string $prefix): void
+    {
+        foreach (new \DirectoryIterator($localDir) as $item) {
+            if ($item->isFile()) {
+                self::putPath($item->getPathname(), $prefix.'/'.$item->getFilename());
+            }
+        }
+    }
+
+    /**
+     * Удаляет всё под префиксом, кроме перечисленных ключей. Префикс — только вида `videos/<uuid>`:
+     * произвольный путь отсюда не стирается (в Node «..» в идентификаторе выводил удаление за пределы каталога).
+     *
+     * @param  list<string>  $keep
+     */
+    public static function purge(string $prefix, array $keep = []): void
+    {
+        if (preg_match('#^videos/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$#i', $prefix) !== 1) {
+            throw new \InvalidArgumentException('Недопустимый префикс для удаления');
+        }
+        $disk = self::disk();
+        foreach ($disk->allFiles($prefix) as $file) {
+            if (! in_array($file, $keep, true)) {
+                $disk->delete($file);
+            }
+        }
+        foreach ($disk->directories($prefix) as $dir) {
+            if ($disk->allFiles($dir) === []) {
+                $disk->deleteDirectory($dir);
+            }
+        }
+        if ($keep === []) {
+            $disk->deleteDirectory($prefix);
+        }
+    }
+
+    /** Путь к файлу на локальном диске: для локального хранилища — сам файл, для S3 — копия в рабочем каталоге. */
+    public static function localPath(string $key, string $workDir): string
+    {
+        if (self::isLocal()) {
+            return self::disk()->path($key);
+        }
+        $target = rtrim($workDir, '/\\').DIRECTORY_SEPARATOR.'source'.(($ext = pathinfo($key, PATHINFO_EXTENSION)) !== '' ? '.'.$ext : '');
+        $in = self::disk()->readStream($key);
+        $out = fopen($target, 'wb');
+        stream_copy_to_stream($in, $out);
+        fclose($out);
+        fclose($in);
+
+        return $target;
+    }
+
     /** Публичный путь файла: `/storage/<ключ>`. */
     public static function url(string $key): string
     {

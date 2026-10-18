@@ -19,14 +19,17 @@ use Symfony\Component\HttpFoundation\Response;
  *  - сертификаты (`certificates/…`, `certs/…`) открыты для публичной проверки по коду, как в Node;
  *  - остальное — по подписанной ссылке (её выдаёт API тем, у кого есть право) или по токену в заголовке
  *    Authorization с проверкой прав: материал — записанный, владелец курса, администратор; сдача — её автор,
- *    владелец курса, администратор; прочее (видео, записи — блоки 2.8–2.9) — только администратор.
+ *    владелец курса, администратор; видео урока — записанный, владелец курса, администратор; прочее — только администратор.
  * Отдача потоковая, с поддержкой Range (нужна видеоплееру).
  */
 class StorageController extends Controller
 {
     private const PUBLIC_PREFIXES = ['certificates/', 'certs/'];
     /** Типы, которые безопасно показывать в браузере; всё остальное (html, svg, js…) уходит как вложение. */
-    private const INLINE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf', 'text/plain'];
+    private const INLINE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf', 'text/plain', 'text/vtt', 'application/vnd.apple.mpegurl'];
+
+    /** Типы, которые плееру нужны точно (по содержимому они определяются как text/plain или octet-stream). */
+    private const MIME_OVERRIDES = ['m3u8' => 'application/vnd.apple.mpegurl', 'ts' => 'video/mp2t', 'vtt' => 'text/vtt'];
 
     public function show(Request $request, string $path): Response|JsonResponse
     {
@@ -55,7 +58,7 @@ class StorageController extends Controller
         if (! is_file($file)) { // каталог или отсутствующий файл
             return response()->json(['error' => 'Файл не найден'], 404);
         }
-        $mime = FileStorage::disk()->mimeType($key) ?: 'application/octet-stream';
+        $mime = self::MIME_OVERRIDES[strtolower(pathinfo($key, PATHINFO_EXTENSION))] ?? (FileStorage::disk()->mimeType($key) ?: 'application/octet-stream');
         $inline = in_array($mime, self::INLINE_TYPES, true) || str_starts_with($mime, 'video/') || str_starts_with($mime, 'audio/');
 
         $response = new BinaryFileResponse($file, 200, [
@@ -102,6 +105,24 @@ class StorageController extends Controller
             $course = Material::query()->where('file_url', $url)->first()?->lesson?->module?->course;
 
             return $course !== null && (CourseAccess::canManage($user, $course) || CourseAccess::isEnrolled($user, $course->id));
+        }
+        if (str_starts_with($key, 'videos/')) {
+            // videos/<урок>/<файл>: HLS и субтитры — записанным, владельцу и администратору; исходник — им же, но только пока
+            // у урока нет защищённого HLS (иначе шифрование обходилось бы скачиванием исходника).
+            $lesson = \App\Models\Lesson::query()->with('module.course')->find(explode('/', $key)[1] ?? '');
+            if ($lesson === null) {
+                return false;
+            }
+            $course = $lesson->module->course;
+            if (CourseAccess::canManage($user, $course)) {
+                return true;
+            }
+            $isSource = $lesson->video_s3_key === $key;
+            if ($isSource && $lesson->hls_playlist_url !== null) {
+                return false;
+            }
+
+            return CourseAccess::isEnrolled($user, $course->id);
         }
         if (str_starts_with($key, 'recordings/')) {
             $webinar = \App\Models\Webinar::query()->where('recording_s3_key', $key)->first();

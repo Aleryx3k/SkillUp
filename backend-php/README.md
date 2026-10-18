@@ -29,6 +29,14 @@ php artisan migrate
 php artisan serve --port=8000
 ```
 
+Обработку видео ведёт воркер очереди (без него загрузка остаётся в PROCESSING):
+
+```bash
+php artisan queue:work --timeout=0
+```
+
+Нужны `ffmpeg` и `ffprobe` в PATH (или `FFMPEG_BIN`, `FFPROBE_BIN`); для автосубтитров — `whisper`. Для видео до 2 ГБ `upload_max_filesize` и `post_max_size` в php.ini — от 2G, `client_max_body_size` у nginx — `2g`.
+
 Проверка: `GET http://localhost:8000/health` отвечает `{"status":"ok","latencyMs":…}`.
 
 Чат вебинаров — отдельный процесс (Workerman), его запускают рядом с API:
@@ -79,7 +87,8 @@ vendor/bin/pest
 | 2.7 Кабинет, заметки, настройки, события, практика, уведомления, рейтинг (19 маршрутов) | готов |
 | 2.8 Вебинары, HTTP-часть: создание, эфир, токен Jitsi, посещаемость, отчёт, опрос, история чата, запись (14 маршрутов) | готов |
 | 2.8 WebSocket-чат вебинаров (`php artisan skillup:ws`, Workerman) | готов |
-| 2.9–2.11 | в работе, см. `../docs/TODO.md` |
+| 2.9 Видео: загрузка, HLS-шифрование, ключ, субтитры (7 маршрутов), очередь | готов |
+| 2.10–2.11 | в работе, см. `../docs/TODO.md` |
 
 ## Файлы (блок 2.5)
 

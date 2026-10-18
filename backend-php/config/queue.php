@@ -40,7 +40,8 @@ return [
             'connection' => env('DB_QUEUE_CONNECTION'),
             'table' => env('DB_QUEUE_TABLE', 'jobs'),
             'queue' => env('DB_QUEUE', 'default'),
-            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 90),
+            // Больше самого долгого задания (субтитры: до 4 ч 20 мин): иначе второй воркер подберёт «зависшее» задание и запустит второй ffmpeg.
+            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 21000),
             'after_commit' => false,
         ],
 

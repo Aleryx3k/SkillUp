@@ -42,7 +42,8 @@ it('R7: записанный студент, владелец и админис�
     foreach ([$student, $teacher, User::factory()->admin()->create()] as $viewer) {
         $show = $this->getJson("/v1/courses/{$course->id}", bearer($viewer))->assertOk();
         expect($show->json('modules.0.lessons.0.content'))->toBe('Текст 1')
-            ->and($show->json('modules.0.lessons.0.videoS3Key'))->toBe('videos/secret.mp4')
+            // Внутренний ключ хранилища видят только те, кто управляет курсом (блок 2.9).
+            ->and($show->json('modules.0.lessons.0.videoS3Key'))->toBe($viewer->id === $student->id ? null : 'videos/secret.mp4')
             ->and($show->json('webinars.0.roomName'))->toBe('room-secret');
         $list = collect($this->getJson('/v1/courses', bearer($viewer))->json())->firstWhere('id', $course->id);
         expect($list['modules'][0]['lessons'][0]['content'])->toBe('Текст 1');

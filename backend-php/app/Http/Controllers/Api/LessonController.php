@@ -13,6 +13,7 @@ use App\Support\Camel;
 use App\Support\CourseAccess;
 use App\Support\Input;
 use App\Support\Text;
+use App\Support\VideoLinks;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -73,7 +74,7 @@ class LessonController extends Controller
             return response()->json(['error' => 'Запишитесь на курс, чтобы открыть урок'], 403);
         }
 
-        $data = Camel::keys($lesson->toArray());
+        $data = VideoLinks::present(Camel::keys($lesson->toArray()), CourseAccess::canManage($request->user(), $course));
         // Вопросы — без правильных ответов и без служебного порядкового номера (его нет в API Node).
         $data['quizzes'] = $lesson->quizzes->map(function ($quiz) {
             $q = Camel::keys($quiz->toArray());

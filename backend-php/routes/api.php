@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\QuizCatalogController;
 use App\Http\Controllers\Api\QuizController;
 use App\Http\Controllers\Api\RatingController;
 use App\Http\Controllers\Api\ScheduleController;
+use App\Http\Controllers\Api\VideoController;
 use App\Http\Controllers\Api\WebinarController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\StorageController;
@@ -66,6 +67,12 @@ Route::prefix('v1')->group(function (): void {
         Route::post('courses/{id}/enroll', [CourseController::class, 'enroll']);
         Route::get('me/enrollments', [CourseController::class, 'myEnrollments']);
         Route::get('lessons/{id}', [LessonController::class, 'show']);
+
+        // Блок 2.9: видео, ключ HLS, субтитры (videos.ts, api.ts).
+        Route::get('lessons/{id}/video', [VideoController::class, 'status']);
+        Route::get('videos/key/{lessonId}', [VideoController::class, 'key']);
+        Route::get('media/capabilities', [VideoController::class, 'capabilities']);
+
         Route::post('lessons/{id}/complete', [LessonController::class, 'complete']);
         Route::get('forum/{courseId}', [ForumController::class, 'index']);
         Route::post('forum/{courseId}', [ForumController::class, 'store']);
@@ -118,6 +125,8 @@ Route::prefix('v1')->group(function (): void {
             Route::post('courses', [CourseController::class, 'store']);
             Route::post('courses/{id}/modules', [CourseController::class, 'storeModule']);
             Route::post('modules/{id}/lessons', [LessonController::class, 'store']);
+            Route::delete('lessons/{id}/video', [VideoController::class, 'destroy']);
+            Route::post('lessons/{id}/video/subtitles/generate', [VideoController::class, 'generateSubtitles'])->middleware('throttle:video-upload');
             Route::post('forum/thread/{threadId}/resolve', [ForumController::class, 'resolve']);
             Route::post('lessons/{id}/quizzes', [QuizController::class, 'store']);
             Route::post('lessons/{id}/assignments', [AssignmentController::class, 'store']);
@@ -140,6 +149,8 @@ Route::prefix('v1')->group(function (): void {
     Route::middleware('jwt')->group(function (): void {
         Route::post('assignments/{id}/submit', [AssignmentController::class, 'submit']);
         Route::post('lessons/{id}/materials', [MaterialController::class, 'store'])->middleware('role:TEACHER,ADMIN');
+        Route::post('lessons/{id}/video', [VideoController::class, 'upload'])->middleware(['role:TEACHER,ADMIN', 'throttle:video-upload']);
+        Route::post('lessons/{id}/video/subtitles', [VideoController::class, 'uploadSubtitles'])->middleware('role:TEACHER,ADMIN');
         Route::post('webinars/{id}/recording', [WebinarController::class, 'uploadRecording'])->middleware('role:TEACHER,ADMIN');
     });
 
