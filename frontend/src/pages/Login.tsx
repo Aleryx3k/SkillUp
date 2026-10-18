@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { api, setSession } from "../api";
 import Logo from "../components/Logo";
 
@@ -12,7 +12,9 @@ const DEMO: [string, string, string][] = [
 
 export default function Login() {
   const navigate = useNavigate();
-  const [mode, setMode] = useState<"login" | "register">("login");
+  // С лендинга «Начать учиться» ведёт на /login?mode=register — сразу открываем регистрацию.
+  const [params] = useSearchParams();
+  const [mode, setMode] = useState<"login" | "register">(params.get("mode") === "register" ? "register" : "login");
   const [email, setEmail] = useState("student@skillup.ru");
   const [password, setPassword] = useState("password123");
   const [fullName, setFullName] = useState("");

@@ -1,7 +1,8 @@
 import type { ReactElement } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { getToken } from "./api";
 import Layout from "./components/Layout";
+import Landing from "./pages/Landing";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import Courses from "./pages/Courses";
@@ -21,7 +22,10 @@ import Rating from "./pages/Rating";
 import Events from "./pages/Events";
 
 function Private({ children }: { children: ReactElement }) {
-  return getToken() ? children : <Navigate to="/login" replace />;
+  const { pathname } = useLocation();
+  if (getToken()) return children;
+  // Гость на главной видит лендинг; остальные адреса без входа — на страницу входа.
+  return pathname === "/" ? <Landing /> : <Navigate to="/login" replace />;
 }
 
 export default function App() {
