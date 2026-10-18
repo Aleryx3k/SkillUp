@@ -40,15 +40,19 @@ export default function VideoManager({ lessonId, onUpdated }: { lessonId: string
     };
   }, [loadInfo]);
 
-  // Опроос статуса во время обработки
+  // Опрос статуса, пока видео обрабатывается: интервал живёт, пока статус PROCESSING
+  // (обработка идёт в очереди и может занять минуты, одного повторного запроса мало).
+  const onUpdatedRef = useRef(onUpdated);
+  onUpdatedRef.current = onUpdated;
+  const videoStatus = info?.videoStatus;
   useEffect(() => {
-    if (info?.videoStatus === "PROCESSING") {
-      timer.current = window.setTimeout(() => {
-        loadInfo();
-        onUpdated();
-      }, 2500);
-    }
-  }, [info?.videoStatus, loadInfo, onUpdated]);
+    if (videoStatus !== "PROCESSING") return;
+    const t = window.setInterval(() => {
+      loadInfo();
+      onUpdatedRef.current();
+    }, 2500);
+    return () => window.clearInterval(t);
+  }, [videoStatus, loadInfo]);
 
   const uploadVideo = async (file: File) => {
     setBusy(true);

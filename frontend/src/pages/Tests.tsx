@@ -548,7 +548,9 @@ function QuizTake({ quizId, onBack, onSubmitted }: { quizId: string; onBack: () 
           {submitError && (
             <p role="alert" className="mx-auto max-w-3xl break-words rounded-lg border border-pk bg-pk-soft px-4 py-3 text-sm font-semibold text-slate-900">
               Не удалось отправить ответы: {submitError}
-              <span className="mt-0.5 block font-normal text-slate-700">Ваши ответы сохранены на странице — попробуйте ещё раз.</span>
+              {!submitError.startsWith("Попытки закончились") && (
+                <span className="mt-0.5 block font-normal text-slate-700">Ваши ответы сохранены на странице — попробуйте ещё раз.</span>
+              )}
             </p>
           )}
         </>

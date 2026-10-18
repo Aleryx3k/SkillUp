@@ -26,8 +26,13 @@ export default function Security() {
           className="flex gap-2"
           onSubmit={async (e) => {
             e.preventDefault();
-            await api("/auth/2fa/enable", { method: "POST", body: JSON.stringify({ code }) });
-            setMsg("2FA включена");
+            try {
+              await api("/auth/2fa/enable", { method: "POST", body: JSON.stringify({ code }) });
+              setMsg("2FA включена");
+            } catch (err) {
+              // неверный или уже использованный код: коды 2FA одноразовые, нужно дождаться следующего
+              setMsg((err as Error).message);
+            }
           }}
         >
           <input className="input flex-1" placeholder="Код" value={code} onChange={(e) => setCode(e.target.value)} />

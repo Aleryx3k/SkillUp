@@ -23,19 +23,34 @@ export default function CoursePage() {
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [msg, setMsg] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [forumNote, setForumNote] = useState("");
   const user = getUser<{ id: string; role: string }>();
 
   const load = async () => {
-    const c = await api<Course>(`/courses/${id}`);
-    setCourse(c);
-    const f = await api<any[]>(`/forum/${id}`);
-    setThreads(f);
+    try {
+      const c = await api<Course>(`/courses/${id}`);
+      setCourse(c);
+      setLoadError("");
+    } catch (e) {
+      setLoadError((e as Error).message);
+      return;
+    }
+    // Форум открыт записанным, владельцу курса и администратору: остальным сервер отвечает 403 с понятным текстом.
+    try {
+      setThreads(await api<any[]>(`/forum/${id}`));
+      setForumNote("");
+    } catch (e) {
+      setThreads([]);
+      setForumNote((e as Error).message);
+    }
   };
 
   useEffect(() => {
     load();
   }, [id]);
 
+  if (loadError) return <div className="card p-6 text-slate-700">{loadError}</div>;
   if (!course) return <div>Загрузка...</div>;
   const enrolled = course.enrollments?.length > 0;
   const isTeacher = user?.role === "TEACHER" || user?.role === "ADMIN";
@@ -115,15 +130,21 @@ export default function CoursePage() {
           className="grid gap-2"
           onSubmit={async (e) => {
             e.preventDefault();
-            await api(`/forum/${id}`, { method: "POST", body: JSON.stringify({ title, content }) });
-            setTitle("");
-            setContent("");
-            load();
+            try {
+              await api(`/forum/${id}`, { method: "POST", body: JSON.stringify({ title, content }) });
+              setTitle("");
+              setContent("");
+              setForumNote("");
+              load();
+            } catch (err) {
+              setForumNote((err as Error).message);
+            }
           }}
         >
-          <input className="input" placeholder="Тема" value={title} onChange={(e) => setTitle(e.target.value)} />
-          <textarea className="input" placeholder="Сообщение" value={content} onChange={(e) => setContent(e.target.value)} />
+          <input className="input" placeholder="Тема" required value={title} onChange={(e) => setTitle(e.target.value)} />
+          <textarea className="input" placeholder="Сообщение" required value={content} onChange={(e) => setContent(e.target.value)} />
           <button className="btn btn-dark justify-self-start">Создать обсуждение</button>
+          {forumNote && <p role="alert" className="text-sm text-slate-600">{forumNote}</p>}
         </form>
         {threads.map((t) => (
           <div key={t.id} className="border rounded-xl p-4">
@@ -180,7 +201,7 @@ function TeacherTools({ courseId, onDone }: { courseId: string; onDone: () => vo
           onDone();
         }}
       >
-        <input className="input flex-1" placeholder="Новый модуль" value={moduleTitle} onChange={(e) => setModuleTitle(e.target.value)} />
+        <input className="input flex-1" placeholder="Новый модуль" required value={moduleTitle} onChange={(e) => setModuleTitle(e.target.value)} />
         <button className="btn btn-primary btn-sm">Добавить</button>
       </form>
       <form
@@ -189,15 +210,16 @@ function TeacherTools({ courseId, onDone }: { courseId: string; onDone: () => vo
           e.preventDefault();
           await api("/webinars", {
             method: "POST",
-            body: JSON.stringify({ courseId, title: webinarTitle, startTime: start, endTime: end }),
+            // datetime-local даёт время без часового пояса: переводим в ISO с поясом браузера, иначе сервер сам выберет пояс.
+            body: JSON.stringify({ courseId, title: webinarTitle, startTime: new Date(start).toISOString(), endTime: new Date(end).toISOString() }),
           });
           setWebinarTitle("");
           onDone();
         }}
       >
-        <input className="input" placeholder="Вебинар" value={webinarTitle} onChange={(e) => setWebinarTitle(e.target.value)} />
-        <input className="input" type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} />
-        <input className="input" type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} />
+        <input className="input" placeholder="Вебинар" required value={webinarTitle} onChange={(e) => setWebinarTitle(e.target.value)} />
+        <input className="input" type="datetime-local" required value={start} onChange={(e) => setStart(e.target.value)} />
+        <input className="input" type="datetime-local" required value={end} onChange={(e) => setEnd(e.target.value)} />
         <button className="btn btn-dark">Создать вебинар</button>
       </form>
       <Analytics courseId={courseId} />

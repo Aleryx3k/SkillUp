@@ -27,9 +27,16 @@ export default function LessonPage() {
   const [materials, setMaterials] = useState<Material[]>([]);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [result, setResult] = useState<any>(null);
+  const [error, setError] = useState("");
+  const [quizError, setQuizError] = useState("");
 
   const load = () => {
-    api<Lesson>(`/lessons/${id}`).then(setLesson);
+    api<Lesson>(`/lessons/${id}`)
+      .then((l) => {
+        setLesson(l);
+        setError("");
+      })
+      .catch((e) => setError((e as Error).message));
     api<Material[]>(`/lessons/${id}/materials`).then(setMaterials).catch(() => setMaterials([]));
     api<Assignment[]>(`/lessons/${id}/assignments`).then(setAssignments).catch(() => setAssignments([]));
   };
@@ -38,6 +45,7 @@ export default function LessonPage() {
     load();
   }, [id]);
 
+  if (error) return <div className="card p-6 text-slate-700">{error}</div>;
   if (!lesson) return <div>Загрузка...</div>;
   const quiz = lesson.quizzes[0];
 
@@ -101,13 +109,24 @@ export default function LessonPage() {
         <QuizRunner
           questions={quiz.questions}
           onSubmit={async (answers) => {
-            const data = await api(`/quizzes/${quiz.id}/submit`, {
-              method: "POST",
-              body: JSON.stringify({ answers }),
-            });
-            setResult(data);
+            setQuizError("");
+            try {
+              const data = await api(`/quizzes/${quiz.id}/submit`, {
+                method: "POST",
+                body: JSON.stringify({ answers }),
+              });
+              setResult(data);
+            } catch (e) {
+              // например, «Попытки закончились: на один тест даётся 3»
+              setQuizError((e as Error).message);
+            }
           }}
         />
+      )}
+      {quizError && (
+        <p role="alert" className="card p-4 text-sm text-slate-700">
+          {quizError}
+        </p>
       )}
       {result && (
         <div className="card p-6">
@@ -186,7 +205,7 @@ function AssignmentCreate({ lessonId, onDone }: { lessonId: string; onDone: () =
         e.preventDefault();
         await api(`/lessons/${lessonId}/assignments`, {
           method: "POST",
-          body: JSON.stringify({ title, description, maxScore: Number(maxScore), dueDate: dueDate || null }),
+          body: JSON.stringify({ title, description, maxScore: Number(maxScore), dueDate: dueDate ? new Date(dueDate).toISOString() : null }),
         });
         setTitle("");
         setDescription("");
@@ -195,7 +214,7 @@ function AssignmentCreate({ lessonId, onDone }: { lessonId: string; onDone: () =
         onDone();
       }}
     >
-      <input className="input" placeholder="Название задания" value={title} onChange={(e) => setTitle(e.target.value)} />
+      <input className="input" placeholder="Название задания" required value={title} onChange={(e) => setTitle(e.target.value)} />
       <input className="input" placeholder="Описание" value={description} onChange={(e) => setDescription(e.target.value)} />
       <input className="input" type="number" min={1} placeholder="Макс. балл" value={maxScore} onChange={(e) => setMaxScore(e.target.value)} />
       <div className="flex gap-2">

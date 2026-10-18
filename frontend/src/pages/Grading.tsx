@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api } from "../api";
+import { api, getUser } from "../api";
 
 type Submission = {
   id: string;
@@ -18,7 +18,7 @@ type Assignment = {
   lesson: { id: string; title: string };
   submissions: Submission[];
 };
-type Course = { id: string; title: string };
+type Course = { id: string; title: string; teacherId?: string };
 
 export default function Grading() {
   const [courses, setCourses] = useState<Course[]>([]);
@@ -28,7 +28,11 @@ export default function Grading() {
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
-    api<Course[]>("/courses").then((c) => {
+    // Сдачи видит только владелец курса и администратор: преподавателю показываем его курсы, иначе первый же чужой курс
+    // из каталога дал бы пустой список «заданий нет».
+    const me = getUser<{ id: string; role: string }>();
+    api<Course[]>("/courses").then((all) => {
+      const c = me?.role === "ADMIN" ? all : all.filter((x) => x.teacherId === me?.id);
       setCourses(c);
       if (c[0]) setCourseId(c[0].id);
     });

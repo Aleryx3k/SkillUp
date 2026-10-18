@@ -1,25 +1,36 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
 
 export default function Verify() {
-  const [code, setCode] = useState("");
+  // QR в PDF сертификата ведёт сюда с ?code=…: код подставляется и проверяется сразу.
+  const [params] = useSearchParams();
+  const [code, setCode] = useState(params.get("code") || "");
   const [result, setResult] = useState<any>(null);
   const [error, setError] = useState("");
+
+  const check = async (value: string) => {
+    setError("");
+    try {
+      setResult(await api(`/certificates/verify/${encodeURIComponent(value.trim())}`));
+    } catch (err) {
+      setResult(null);
+      setError((err as Error).message);
+    }
+  };
+
+  useEffect(() => {
+    const initial = params.get("code");
+    if (initial) void check(initial);
+  }, []);
 
   return (
     <div className="min-h-screen grid place-items-center p-6">
       <form
         className="card p-8 w-full max-w-md space-y-4"
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault();
-          setError("");
-          try {
-            const data = await api(`/certificates/verify/${code}`);
-            setResult(data);
-          } catch (err) {
-            setResult(null);
-            setError((err as Error).message);
-          }
+          void check(code);
         }}
       >
         <h1 className="text-2xl font-extrabold">Проверка сертификата</h1>
