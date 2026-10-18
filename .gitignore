@@ -1,2 +1,5 @@
 ﻿*.log
 *.tsbuildinfo
+
+.env
+!.env.example

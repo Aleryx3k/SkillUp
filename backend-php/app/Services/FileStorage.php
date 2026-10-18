@@ -37,15 +37,20 @@ final class FileStorage
         if ($file->getSize() > $maxBytes) {
             return 'Файл слишком большой';
         }
-        // Проверяются все расширения в имени («report.php.txt» тоже): имя сохраняется в ключе файла.
-        $parts = explode('.', strtolower($file->getClientOriginalName()));
+        return self::forbiddenName($file->getClientOriginalName()) ? 'Этот тип файла загружать нельзя' : null;
+    }
+
+    /** Имя с запрещённым расширением. Проверяются все расширения в имени («report.php.txt» тоже): имя сохраняется в ключе файла. */
+    public static function forbiddenName(string $name): bool
+    {
+        $parts = explode('.', strtolower($name));
         foreach (array_slice($parts, 1) as $part) {
             if (in_array(trim($part), self::FORBIDDEN_EXTENSIONS, true)) {
-                return 'Этот тип файла загружать нельзя';
+                return true;
             }
         }
 
-        return null;
+        return false;
     }
 
     /** Сохраняет файл под `<prefix>/<сгенерированное имя>`; возвращает ключ. */

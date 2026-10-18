@@ -1,18 +1,23 @@
-# --- Production образ backend (многоступенчатая сборка) ---
-FROM node:20-alpine AS build
+# --- Production образ PHP-бэкенда (Laravel 13, PHP 8.4): php-fpm; воркеры (очередь, чат, планировщик) идут из этого же образа ---
+FROM composer:2 AS vendor
 WORKDIR /app
-COPY backend/package.json backend/package-lock.json* ./
-RUN npm install
-COPY backend .
-RUN npx prisma generate && npm run build
+COPY backend-php/composer.json backend-php/composer.lock ./
+RUN composer install --no-dev --no-interaction --no-scripts --no-autoloader --prefer-dist --ignore-platform-reqs
+COPY backend-php/ ./
+RUN composer dump-autoload --no-dev --classmap-authoritative --no-interaction
 
-FROM node:20-alpine
-WORKDIR /app
-ENV NODE_ENV=production
-COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/dist ./dist
-COPY --from=build /app/prisma ./prisma
-COPY --from=build /app/package.json ./package.json
-EXPOSE 5000
-# Синхронизация схемы, загрузка демо-данных (идемпотентно) и запуск API
-CMD ["sh", "-c", "npx prisma db push --skip-generate && (node dist/seed.js || true) && node dist/index.js"]
+FROM php:8.4-fpm-alpine
+COPY --from=mlocati/php-extension-installer /usr/bin/install-php-extensions /usr/local/bin/
+# pdo_mysql — база; intl — сортировка рейтинга по-русски; gd — PDF сертификатов и QR; pcntl и posix — WebSocket-сервер (Workerman);
+# ffmpeg (с ffprobe) — обработка видео. Whisper в образ не входит: автосубтитры включаются отдельным образом или загрузкой VTT вручную.
+RUN install-php-extensions pdo_mysql intl gd zip bcmath pcntl posix sockets opcache \
+    && apk add --no-cache ffmpeg
+COPY docker/php.ini /usr/local/etc/php/conf.d/skillup.ini
+WORKDIR /var/www/html
+COPY --from=vendor /app ./
+# Файлы загрузок — в /data/files (том): STORAGE_ROOT. Каталоги Laravel принадлежат www-data.
+RUN mkdir -p storage/app/tmp storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache /data/files \
+    && chown -R www-data:www-data storage bootstrap/cache /data/files
+ENV STORAGE_ROOT=/data/files
+EXPOSE 9000
+CMD ["php-fpm"]

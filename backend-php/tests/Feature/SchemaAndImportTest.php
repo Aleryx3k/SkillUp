@@ -19,6 +19,9 @@ use Illuminate\Database\Eloquent\MassAssignmentException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use App\Services\FileStorage;
 
 /*
  * Блок 2.1: схема MySQL совпадает с Postgres, импорт переносит данные без потерь и откатывается при ошибке,
@@ -304,3 +307,52 @@ function makeExportRows(string $table): string
 {
     return file_get_contents(makeExport()."/{$table}.json");
 }
+
+// ---------------------------------------------------------------- перенос файлов
+
+it('перенос файлов: только файлы из базы, без ключей HLS и запрещённых расширений, плейлист с относительным ключом, повтор ничего не меняет', function () {
+    Storage::fake('skillup');
+    $teacher = User::factory()->teacher()->create();
+    [$course, , $lessons] = makeCourseWithLessons($teacher, 1);
+    $lesson = $lessons[0];
+    $student = User::factory()->create();
+
+    $old = sys_get_temp_dir().DIRECTORY_SEPARATOR.'old-storage-'.uniqid();
+    foreach (["materials", "submissions", "certs", "videos/{$lesson->id}/hls"] as $dir) {
+        mkdir($old.DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, $dir), 0777, true);
+    }
+    file_put_contents("$old/materials/1-doc.txt", 'материал');
+    file_put_contents("$old/materials/2-unreferenced.txt", 'мусор тестового прогона');
+    file_put_contents("$old/materials/3-evil.php", '<?php');
+    file_put_contents("$old/submissions/s.txt", 'сдача');
+    file_put_contents("$old/certs/c.pdf", '%PDF');
+    file_put_contents("$old/videos/{$lesson->id}/source.mp4", 'видео');
+    file_put_contents("$old/videos/{$lesson->id}/hls/segment_000.ts", 'ts');
+    file_put_contents("$old/videos/{$lesson->id}/hls/enc.key", 'СЕКРЕТНЫЙ КЛЮЧ');
+    file_put_contents("$old/videos/{$lesson->id}/hls/enc.keyinfo", 'http://localhost:5000/v1/videos/key/x');
+    file_put_contents("$old/videos/{$lesson->id}/hls/index.m3u8", "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"http://localhost:5000/v1/videos/key/{$lesson->id}\",IV=0xAB\n#EXTINF:4,\nsegment_000.ts\n");
+
+    DB::table('materials')->insert([
+        ['id' => (string) Str::uuid7(), 'lesson_id' => $lesson->id, 'title' => 'ok', 'file_url' => '/storage/materials/1-doc.txt', 'mime_type' => 'text/plain', 'size_bytes' => 1, 'created_at' => now()],
+        ['id' => (string) Str::uuid7(), 'lesson_id' => $lesson->id, 'title' => 'evil', 'file_url' => '/storage/materials/3-evil.php', 'mime_type' => 'text/plain', 'size_bytes' => 1, 'created_at' => now()],
+        ['id' => (string) Str::uuid7(), 'lesson_id' => $lesson->id, 'title' => 'gone', 'file_url' => '/storage/materials/absent.txt', 'mime_type' => 'text/plain', 'size_bytes' => 1, 'created_at' => now()],
+        ['id' => (string) Str::uuid7(), 'lesson_id' => $lesson->id, 'title' => 'traversal', 'file_url' => '/storage/materials/../../secret.txt', 'mime_type' => 'text/plain', 'size_bytes' => 1, 'created_at' => now()],
+    ]);
+    $lesson->forceFill(['video_s3_key' => "videos/{$lesson->id}/source.mp4", 'video_url' => "/storage/videos/{$lesson->id}/source.mp4", 'hls_playlist_url' => "/storage/videos/{$lesson->id}/hls/index.m3u8"])->save();
+
+    $this->artisan('skillup:import-files', ['dir' => $old, '--dry-run' => true])->expectsOutputToContain('Проверка: перенесено 4')->assertExitCode(0);
+    expect(Storage::disk('skillup')->allFiles())->toBe([]);
+
+    $this->artisan('skillup:import-files', ['dir' => $old])->expectsOutputToContain('Готово: перенесено 4')->expectsOutputToContain('нет файла: materials/absent.txt')->assertExitCode(0);
+
+    $disk = Storage::disk('skillup');
+    expect($disk->get('materials/1-doc.txt'))->toBe('материал')->and($disk->exists('materials/2-unreferenced.txt'))->toBeFalse()
+        ->and($disk->exists('materials/3-evil.php'))->toBeFalse()->and($disk->exists("videos/{$lesson->id}/hls/enc.key"))->toBeFalse()
+        ->and($disk->exists("videos/{$lesson->id}/hls/enc.keyinfo"))->toBeFalse()->and($disk->exists("videos/{$lesson->id}/hls/segment_000.ts"))->toBeTrue()
+        ->and($disk->get("videos/{$lesson->id}/hls/index.m3u8"))->toContain("URI=\"/v1/videos/key/{$lesson->id}\"")->not->toContain('localhost:5000')
+        ->and($disk->get("videos/{$lesson->id}/source.mp4"))->toBe('видео');
+
+    // Повтор: уже перенесённое не трогается.
+    $this->artisan('skillup:import-files', ['dir' => $old])->expectsOutputToContain('перенесено 0, уже в хранилище 4')->assertExitCode(0);
+    $this->artisan('skillup:import-files', ['dir' => $old.'-нет'])->expectsOutputToContain('Каталог не найден')->assertExitCode(1);
+});
