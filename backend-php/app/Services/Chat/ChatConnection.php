@@ -1,0 +1,54 @@
+<?php
+
+namespace App\Services\Chat;
+
+use Closure;
+
+/**
+ * Одно WebSocket-подключение к чату вебинара. Транспорт (Workerman или тестовая заглушка) передаёт функцию отправки,
+ * поэтому логика хаба проверяется без сокетов.
+ */
+final class ChatConnection
+{
+    public ?string $room = null;
+
+    public ?string $name = null;
+
+    public ?string $role = null;
+
+    public ?string $userId = null;
+
+    /** Ведущий этой комнаты: администратор, ведущий вебинара или владелец курса. */
+    public bool $moderator = false;
+
+    public bool $closed = false;
+
+    /** Моменты последних кадров и входов этого подключения (лимит частоты не зависит от выбранной идентичности). */
+    public array $frames = [];
+
+    public array $joins = [];
+
+    public array $messages = [];
+
+    public float $openedAt = 0.0;
+
+    /**
+     * @param  Closure(string): void  $sink
+     * @param  ?Closure(): void  $closer  закрывает сокет (транспорт); в тестах не нужен
+     */
+    public function __construct(public readonly string $id, private readonly Closure $sink, private readonly ?Closure $closer = null) {}
+
+    public function disconnect(): void
+    {
+        if ($this->closer !== null) {
+            ($this->closer)();
+        }
+    }
+
+    public function send(array $payload): void
+    {
+        if (! $this->closed) {
+            ($this->sink)(json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
+        }
+    }
+}

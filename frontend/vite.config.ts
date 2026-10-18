@@ -9,7 +9,8 @@ export default defineConfig({
     proxy: {
       "/v1": process.env.API_PROXY || "http://localhost:5000",
       "/storage": process.env.API_PROXY || "http://localhost:5000",
-      "/ws": { target: (process.env.API_PROXY || "http://localhost:5000").replace("http", "ws"), ws: true },
+      // WS_PROXY нужен PHP-бэкенду: чат там отдельный процесс (php artisan skillup:ws, порт 5002), а не часть API.
+      "/ws": { target: (process.env.WS_PROXY || process.env.API_PROXY || "http://localhost:5000").replace("http", "ws"), ws: true },
     },
   },
   test: {

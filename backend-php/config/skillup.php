@@ -42,6 +42,13 @@ return [
         'domain' => env('JITSI_DOMAIN') ?: 'meet.jit.si',
     ],
 
+    // WebSocket-чат вебинаров (php artisan skillup:ws): по умолчанию слушает только локальный адрес, наружу его
+    // выставляет обратный прокси (путь /ws).
+    'ws' => [
+        'host' => env('WS_HOST') ?: '127.0.0.1',
+        'port' => (int) (env('WS_PORT') ?: 5002),
+    ],
+
     // Кэш таблицы лидеров, секунд (0 — без кэша): расчёт охватывает всех студентов.
     'rating_cache_ttl' => (int) env('RATING_CACHE_TTL', 30),
 

@@ -1,0 +1,543 @@
+<?php
+
+namespace App\Services\Chat;
+
+use App\Models\ApiDate;
+use App\Models\User;
+use App\Models\WebinarMessage;
+use App\Support\JwtTokens;
+use App\Support\Text;
+use Carbon\Carbon;
+use Closure;
+use Illuminate\Support\Facades\DB;
+use Throwable;
+
+/**
+ * Хаб чата вебинаров (перенос backend/src/services/webinarHub.ts). Протокол /ws тот же:
+ * входящие join / message / typing / hand / floor / mod, исходящие presence / roster / chat / typing / hand / floor / mod / error.
+ *
+ * Отличия от Node (в docs/PHP_DESIGN.md):
+ *  - комната должна быть комнатой существующего вебинара (в Node подходило любое имя, и память росла от случайных комнат);
+ *  - ведущим считается администратор, ведущий вебинара и владелец курса (в Node — любой преподаватель в любой комнате);
+ *  - промежуточный токен 2FA не годится для входа;
+ *  - лимит сообщений считается на участника, а не на сокет: переподключение его не сбрасывает.
+ * Состояние (комнаты, мьюты, баны, руки) хранится в памяти одного процесса; для нескольких процессов нужен Redis (этап 4).
+ */
+final class WebinarHub
+{
+    public const MAX_ROOM = 500;
+
+    public const MAX_TEXT = 2000;
+
+    public const RATE_LIMIT = 6;
+
+    public const RATE_WINDOW_SEC = 10;
+
+    public const MAX_NAME = 80;
+
+    private const MAX_FRAME = 16384;
+
+    /** Кадров любого типа с одного подключения за окно; больше — подключение закрывается (флуд join/hand/typing). */
+    private const MAX_FRAMES = 60;
+
+    private const MAX_JOINS = 5;
+
+    private const MAX_FLAGGED_PER_ROOM = 1000;
+
+    private const WEBINAR_CACHE_TTL = 300;
+
+    private const MISSING_CACHE_MAX = 1000;
+
+    /** @var array<string, array<string, ChatConnection>> */
+    private array $rooms = [];
+
+    /** @var array<string, array<string, true>> */
+    private array $muted = [];
+
+    /** @var array<string, array<string, true>> */
+    private array $banned = [];
+
+    /** @var array<string, array<string, true>> */
+    private array $hands = [];
+
+    /** @var array<string, array<string, list<float>>> */
+    private array $stamps = [];
+
+    /** @var array<string, array{id: string, teacher_id: ?string, owner_id: ?string, at: int}> */
+    private array $webinars = [];
+
+    /** @var array<string, int> */
+    private array $missing = [];
+
+    /** @var array<string, ChatConnection> */
+    private array $connections = [];
+
+    private int $seq = 0;
+
+    /** @param ?Closure(): float $clock секунды с долями; подменяется в тестах */
+    public function __construct(private readonly JwtTokens $tokens, private readonly ?Closure $clock = null) {}
+
+    /** @param Closure(string): void $sink */
+    public function connect(Closure $sink, ?Closure $closer = null): ChatConnection
+    {
+        $conn = new ChatConnection('s'.(++$this->seq), $sink, $closer);
+        $conn->openedAt = $this->now();
+        $this->connections[$conn->id] = $conn;
+
+        return $conn;
+    }
+
+    /** Закрывает подключения, которые дольше $seconds не вошли ни в одну комнату. */
+    public function dropIdle(float $seconds): void
+    {
+        $now = $this->now();
+        foreach ($this->connections as $conn) {
+            if ($conn->room === null && $now - $conn->openedAt > $seconds) {
+                $conn->disconnect();
+                $this->close($conn);
+            }
+        }
+    }
+
+    public function close(ChatConnection $conn): void
+    {
+        unset($this->connections[$conn->id]);
+        $conn->closed = true;
+        $this->leaveRoom($conn);
+    }
+
+    public function onMessage(ChatConnection $conn, string $raw): void
+    {
+        if ($conn->closed || strlen($raw) > self::MAX_FRAME) {
+            return;
+        }
+        if ($this->tooManyFrames($conn)) {
+            $conn->disconnect();
+            $this->close($conn);
+
+            return;
+        }
+        $msg = json_decode($raw, true, 8);
+        if (! is_array($msg) || array_is_list($msg)) {
+            return;
+        }
+        $room = isset($msg['room']) && is_string($msg['room']) ? Text::sliceUtf16($msg['room'], 255) : '';
+        if ($room === '') {
+            return;
+        }
+
+        try {
+            $this->dispatch($conn, $msg, $room);
+        } catch (Throwable $e) {
+            // Ошибка БД или кода не должна ронять процесс: клиент получит общий отказ, подробности только в лог.
+            report($e);
+            $conn->send(['type' => 'error', 'room' => $room, 'text' => 'Временная ошибка сервера.']);
+        }
+    }
+
+    /** Скользящее окно кадров на подключение: каждый кадр, даже мусорный, стоит процессу работы. */
+    private function tooManyFrames(ChatConnection $conn): bool
+    {
+        $now = $this->now();
+        $conn->frames = array_values(array_filter($conn->frames, fn (float $t) => $now - $t < self::RATE_WINDOW_SEC));
+        $conn->frames[] = $now;
+
+        return count($conn->frames) > self::MAX_FRAMES;
+    }
+
+    private function dispatch(ChatConnection $conn, array $msg, string $room): void
+    {
+        match ($msg['type'] ?? null) {
+            'join' => $this->join($conn, $msg, $room),
+            'message' => $this->chat($conn, $msg, $room),
+            'hand' => $this->hand($conn, $room),
+            'floor' => $this->floor($conn, $msg, $room),
+            'mod' => $this->mod($conn, $msg, $room),
+            'typing' => $conn->room === $room ? $this->deliver($room, ['type' => 'typing', 'room' => $room, 'from' => $conn->name], $conn->id) : null,
+            default => null,
+        };
+    }
+
+    // ------------------------------------------------------------------ вход и выход
+
+    private function join(ChatConnection $conn, array $msg, string $room): void
+    {
+        $now = $this->now();
+        $conn->joins = array_values(array_filter($conn->joins, fn (float $t) => $now - $t < self::RATE_WINDOW_SEC));
+        if (count($conn->joins) >= self::MAX_JOINS) {
+            $conn->send(['type' => 'error', 'room' => $room, 'text' => 'Слишком часто. Подождите немного.']);
+
+            return;
+        }
+        $conn->joins[] = $now;
+
+        $webinar = $this->webinar($room);
+        if ($webinar === null) {
+            $conn->send(['type' => 'error', 'room' => $room, 'text' => 'Комната не найдена.']);
+
+            return;
+        }
+        $who = $this->identify($msg);
+        $key = $who['userId'] ?? $who['name'];
+
+        if (isset($this->banned[$room][$key])) {
+            $conn->send(['type' => 'error', 'room' => $room, 'text' => 'Вы отключены от чата этим вебинаром.']);
+
+            return;
+        }
+
+        $this->leaveRoom($conn);
+        $conn->room = $room;
+        $conn->name = $who['name'];
+        $conn->role = $who['role'];
+        $conn->userId = $who['userId'];
+        $conn->moderator = $who['userId'] !== null && ($who['role'] === 'ADMIN' || $webinar['teacher_id'] === $who['userId'] || $webinar['owner_id'] === $who['userId']);
+
+        // Лимит мест действует только для участников: ведущий проходит всегда.
+        if (! $conn->moderator && count($this->rooms[$room] ?? []) >= self::MAX_ROOM) {
+            $conn->room = null;
+            $conn->moderator = false;
+            $conn->send(['type' => 'error', 'room' => $room, 'text' => 'Комната заполнена (лимит '.self::MAX_ROOM.' участников).']);
+
+            return;
+        }
+
+        $this->rooms[$room][$conn->id] = $conn;
+        $this->presence($room);
+        $conn->send(['type' => 'roster', 'room' => $room] + $this->roster($room));
+    }
+
+    private function leaveRoom(ChatConnection $conn): void
+    {
+        $room = $conn->room;
+        if ($room === null) {
+            return;
+        }
+        unset($this->rooms[$room][$conn->id]);
+        if (empty($this->rooms[$room])) {
+            unset($this->rooms[$room]);
+        }
+        unset($this->hands[$room][$this->identity($conn)]);
+        $conn->room = null;
+        $conn->moderator = false;
+        $this->presence($room);
+    }
+
+    /** Имя и роль берутся из БД по токену (роль нельзя подделать), иначе участник — гость с именем из сообщения. */
+    private function identify(array $msg): array
+    {
+        $token = $msg['token'] ?? null;
+        if (is_string($token) && $token !== '') {
+            $claims = $this->tokens->decode($token);
+            if ($claims !== null && is_string($claims->id ?? null) && empty($claims->pending2fa)) {
+                $user = $this->db(fn () => User::query()->select(['id', 'full_name', 'role'])->find($claims->id));
+                if ($user !== null) {
+                    return ['userId' => $user->id, 'name' => $user->full_name, 'role' => $user->role];
+                }
+            }
+        }
+        $name = isset($msg['name']) && is_scalar($msg['name']) ? Text::trim((string) $msg['name']) : '';
+        $name = Text::trim(Text::sliceUtf16($name, self::MAX_NAME));
+
+        // Ключ пользователя в модерации — его id: гость с именем-идентификатором делил бы с ним лимит, руку, мьют и бан.
+        if ($name === '' || preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $name)) {
+            $name = 'Гость';
+        }
+
+        return ['userId' => null, 'name' => $name, 'role' => 'STUDENT'];
+    }
+
+    /** Вебинар комнаты: id, ведущий и владелец курса. Для чужих названий комнат ответ null (с коротким кэшем отказов). */
+    private function webinar(string $room): ?array
+    {
+        $now = time();
+        $hit = $this->webinars[$room] ?? null;
+        if ($hit !== null && $now - $hit['at'] < self::WEBINAR_CACHE_TTL) {
+            return $hit;
+        }
+        if (isset($this->missing[$room]) && $now - $this->missing[$room] < 30) {
+            return null;
+        }
+        $row = $this->db(fn () => DB::table('webinars')
+            ->leftJoin('courses', 'courses.id', '=', 'webinars.course_id')
+            ->where('webinars.room_name', $room)
+            ->first(['webinars.id', 'webinars.teacher_id', 'courses.teacher_id as owner_id']));
+        if ($row === null) {
+            unset($this->webinars[$room]);
+            if (count($this->missing) >= self::MISSING_CACHE_MAX) {
+                $this->missing = array_slice($this->missing, -(self::MISSING_CACHE_MAX / 2), null, true);
+            }
+            $this->missing[$room] = $now;
+
+            return null;
+        }
+
+        return $this->webinars[$room] = ['id' => $row->id, 'teacher_id' => $row->teacher_id, 'owner_id' => $row->owner_id, 'at' => $now];
+    }
+
+    // ------------------------------------------------------------------ чат
+
+    private function chat(ChatConnection $conn, array $msg, string $room): void
+    {
+        if ($conn->room === null || $conn->room !== $room) {
+            return;
+        }
+        $id = $this->identity($conn);
+        if (isset($this->banned[$room][$id])) {
+            $conn->send(['type' => 'error', 'room' => $room, 'text' => 'Вы отключены от чата.']);
+
+            return;
+        }
+        if (isset($this->muted[$room][$id])) {
+            $conn->send(['type' => 'error', 'room' => $room, 'text' => 'Вы приглушены ведущим.']);
+
+            return;
+        }
+        if ($this->rateLimited($room, $id) || $this->connectionRateLimited($conn)) {
+            $conn->send(['type' => 'error', 'room' => $room, 'text' => 'Слишком часто. Подождите немного.']);
+
+            return;
+        }
+
+        $text = isset($msg['text']) && is_scalar($msg['text']) && $msg['text'] !== false ? (string) $msg['text'] : '';
+        $text = Text::trim(Text::sliceUtf16(Text::trim($text), self::MAX_TEXT));
+        if ($text === '' || ! mb_check_encoding($text, 'UTF-8')) {
+            return;
+        }
+
+        // Сообщения сохраняются: это история чата и основа для модерации. Ошибка записи чат не роняет.
+        $savedId = null;
+        $webinar = $this->webinar($room);
+        if ($webinar !== null) {
+            try {
+                $row = new WebinarMessage;
+                $row->forceFill([
+                    'webinar_id' => $webinar['id'],
+                    'user_id' => $conn->userId,
+                    'author_name' => $conn->name ?? 'Гость',
+                    'role' => $conn->role ?? 'STUDENT',
+                    'text' => $text,
+                ]);
+                $this->db(fn () => $row->save());
+                $savedId = $row->id;
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
+
+        $this->deliver($room, [
+            'type' => 'chat',
+            'room' => $room,
+            'id' => $savedId,
+            'from' => $conn->name ?? 'Гость',
+            'role' => $conn->role ?? 'STUDENT',
+            'text' => $text,
+            'at' => ApiDate::format(Carbon::now('UTC')),
+        ]);
+    }
+
+    /** Сообщения подключения за окно: смена гостем имени между сообщениями лимит не сбрасывает. */
+    private function connectionRateLimited(ChatConnection $conn): bool
+    {
+        $now = $this->now();
+        $conn->messages = array_values(array_filter($conn->messages, fn (float $t) => $now - $t < self::RATE_WINDOW_SEC));
+        if (count($conn->messages) >= self::RATE_LIMIT) {
+            return true;
+        }
+        $conn->messages[] = $now;
+
+        return false;
+    }
+
+    private function rateLimited(string $room, string $identity): bool
+    {
+        $now = $this->now();
+        if (count($this->stamps[$room] ?? []) > 2000) {
+            // Записи участников, давно не писавших, не копятся: лимит живёт и после ухода из комнаты, а память ограничена.
+            $this->stamps[$room] = array_filter($this->stamps[$room], fn (array $t) => $t !== [] && $now - end($t) < self::RATE_WINDOW_SEC);
+        }
+        $recent = array_values(array_filter($this->stamps[$room][$identity] ?? [], fn (float $t) => $now - $t < self::RATE_WINDOW_SEC));
+        if (count($recent) >= self::RATE_LIMIT) {
+            $this->stamps[$room][$identity] = $recent;
+
+            return true;
+        }
+        $recent[] = $now;
+        $this->stamps[$room][$identity] = $recent;
+
+        return false;
+    }
+
+    // ------------------------------------------------------------------ руки и слово
+
+    /** Поднятая рука: студент просит слово, повторный сигнал её опускает. */
+    private function hand(ChatConnection $conn, string $room): void
+    {
+        if ($conn->room === null || $conn->room !== $room) {
+            return;
+        }
+        $who = $this->identity($conn);
+        if (isset($this->hands[$room][$who])) {
+            unset($this->hands[$room][$who]);
+        } else {
+            $this->hands[$room][$who] = true;
+        }
+        $this->deliver($room, ['type' => 'hand', 'room' => $room, 'from' => $who, 'raised' => isset($this->hands[$room][$who])]);
+        $this->presence($room);
+    }
+
+    /** Ведущий передаёт слово: рука участника опускается, всем приходит уведомление. */
+    private function floor(ChatConnection $conn, array $msg, string $room): void
+    {
+        if ($conn->room !== $room) {
+            return;
+        }
+        if (! $conn->moderator) {
+            $conn->send(['type' => 'error', 'room' => $room, 'text' => 'Передавать слово может только ведущий.']);
+
+            return;
+        }
+        $target = $this->target($msg);
+        if ($target === '') {
+            return;
+        }
+        unset($this->hands[$room][$target]);
+        $this->deliver($room, ['type' => 'floor', 'room' => $room, 'to' => $target, 'by' => $conn->name]);
+        $this->presence($room);
+    }
+
+    // ------------------------------------------------------------------ модерация
+
+    private function mod(ChatConnection $conn, array $msg, string $room): void
+    {
+        if ($conn->room !== $room) {
+            return;
+        }
+        if (! $conn->moderator) {
+            $conn->send(['type' => 'error', 'room' => $room, 'text' => 'Нет прав модератора.']);
+
+            return;
+        }
+        $action = isset($msg['action']) && is_scalar($msg['action']) ? (string) $msg['action'] : '';
+
+        if ($action === 'delete') {
+            $messageId = isset($msg['messageId']) && is_scalar($msg['messageId']) ? Text::sliceUtf16((string) $msg['messageId'], 64) : '';
+            $webinar = $this->webinar($room);
+            if ($webinar === null || $messageId === '') {
+                return;
+            }
+            $this->db(fn () => DB::table('webinar_messages')
+                ->where('id', $messageId)->where('webinar_id', $webinar['id'])
+                ->update(['deleted_at' => Carbon::now('UTC')->format('Y-m-d H:i:s.v')]));
+            $this->deliver($room, ['type' => 'mod', 'room' => $room, 'action' => 'delete', 'messageId' => $messageId, 'by' => $conn->name]);
+
+            return;
+        }
+
+        $target = $this->target($msg);
+        if ($target === '') {
+            return;
+        }
+        switch ($action) {
+            case 'mute':
+                $this->flag($this->muted, $room, $target);
+                break;
+            case 'ban':
+                // Ведущего и администратора забанить нельзя (иначе ведущий мог бы выгнать ведущего по id из presence).
+                foreach ($this->rooms[$room] ?? [] as $c) {
+                    if ($c->moderator && $this->identity($c) === $target) {
+                        return;
+                    }
+                }
+                $this->flag($this->banned, $room, $target);
+                $kicked = array_filter($this->rooms[$room] ?? [], fn (ChatConnection $c) => $this->identity($c) === $target);
+                $this->deliver($room, ['type' => 'mod', 'room' => $room, 'action' => $action, 'target' => $target, 'by' => $conn->name]);
+                foreach ($kicked as $c) {
+                    $this->leaveRoom($c);
+                }
+
+                return;
+            case 'unmute':
+                unset($this->muted[$room][$target]);
+                break;
+            case 'unban':
+                unset($this->banned[$room][$target]);
+                break;
+            default:
+                return;
+        }
+        $this->deliver($room, ['type' => 'mod', 'room' => $room, 'action' => $action, 'target' => $target, 'by' => $conn->name]);
+    }
+
+    /** @param array<string, array<string, true>> $bucket */
+    private function flag(array &$bucket, string $room, string $target): void
+    {
+        if (count($bucket[$room] ?? []) < self::MAX_FLAGGED_PER_ROOM) {
+            $bucket[$room][$target] = true;
+        }
+    }
+
+    private function target(array $msg): string
+    {
+        return isset($msg['target']) && is_scalar($msg['target']) ? Text::sliceUtf16((string) $msg['target'], self::MAX_NAME) : '';
+    }
+
+    // ------------------------------------------------------------------ рассылка
+
+    private function presence(string $room): void
+    {
+        $users = array_values(array_map(
+            fn (ChatConnection $c) => ['id' => $c->userId, 'name' => $c->name, 'role' => $c->role],
+            $this->rooms[$room] ?? [],
+        ));
+        // Руки добавляются к presence: клиент рисует список желающих выйти на связь.
+        $this->deliver($room, ['type' => 'presence', 'room' => $room, 'count' => count($users), 'users' => $users, 'hands' => array_map('strval', array_keys($this->hands[$room] ?? []))]);
+    }
+
+    private function roster(string $room): array
+    {
+        return [
+            'online' => count($this->rooms[$room] ?? []),
+            'muted' => array_map('strval', array_keys($this->muted[$room] ?? [])),
+            'banned' => array_map('strval', array_keys($this->banned[$room] ?? [])),
+            'hands' => array_map('strval', array_keys($this->hands[$room] ?? [])),
+        ];
+    }
+
+    private function deliver(string $room, array $payload, ?string $exceptId = null): void
+    {
+        foreach ($this->rooms[$room] ?? [] as $conn) {
+            if ($conn->id !== $exceptId) {
+                $conn->send($payload);
+            }
+        }
+    }
+
+    /** Стабильный идентификатор участника для модерации: id пользователя, иначе имя. */
+    private function identity(ChatConnection $conn): string
+    {
+        $v = $conn->userId ?? $conn->name;
+
+        return ($v === null || $v === '') ? 'Гость' : $v;
+    }
+
+    private function now(): float
+    {
+        return $this->clock !== null ? ($this->clock)() : microtime(true);
+    }
+
+    /** Процесс живёт неделями: потерянное соединение с MySQL восстанавливается одной повторной попыткой. */
+    private function db(Closure $fn): mixed
+    {
+        try {
+            return $fn();
+        } catch (Throwable $e) {
+            if (! str_contains(strtolower($e->getMessage()), 'gone away') && ! str_contains(strtolower($e->getMessage()), 'lost connection')) {
+                throw $e;
+            }
+            DB::reconnect();
+
+            return $fn();
+        }
+    }
+}

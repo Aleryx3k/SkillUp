@@ -18,6 +18,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(JwtTokens::class, fn () => JwtTokens::fromConfig());
+        $this->app->singleton(WebinarHub::class, fn ($app) => new WebinarHub($app->make(JwtTokens::class)));
     }
 
     public function boot(): void

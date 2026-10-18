@@ -60,7 +60,7 @@ backend-php/                      Laravel 13, PHP 8.4
 | PDF-сертификат | `dompdf/dompdf` (шрифт DejaVu для кириллицы) | `pdfkit` |
 | S3 | `league/flysystem-aws-s3-v3` | `@aws-sdk/client-s3` |
 | ffmpeg/whisper | `symfony/process` внутри задач очереди | `execFile` |
-| WebSocket | см. решение D1 | `ws` |
+| WebSocket | Workerman 5 (решение D1) | `ws` |
 | Тесты | `pestphp/pest` | `vitest` + `supertest` |
 
 ---
