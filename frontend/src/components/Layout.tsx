@@ -4,6 +4,7 @@ import { api, clearSession, getUser, setStoredUser } from "../api";
 import Logo from "./Logo";
 import NotificationBell from "./NotificationBell";
 import SearchBar from "./SearchBar";
+import ThemeToggle from "./ThemeToggle";
 
 type UserInfo = { id?: string; fullName: string; role: string; email: string };
 
@@ -66,7 +67,8 @@ export default function Layout() {
       >
         <div className="flex items-center justify-between gap-2 px-1">
           <Logo size={32} />
-          <div className="lg:hidden">
+          <div className="flex items-center gap-1 lg:hidden">
+            <ThemeToggle />
             <NotificationBell />
           </div>
         </div>
@@ -98,7 +100,8 @@ export default function Layout() {
       <main className="w-full min-w-0 max-w-[1120px] px-4 pb-14 pt-5 lg:px-[34px] lg:pt-7">
         <div className="mb-5 flex items-center justify-end gap-2">
           <SearchBar className="w-full sm:max-w-sm" />
-          <div className="hidden lg:block">
+          <div className="hidden items-center gap-1 lg:flex">
+            <ThemeToggle />
             <NotificationBell />
           </div>
         </div>

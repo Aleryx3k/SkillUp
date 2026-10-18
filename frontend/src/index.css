@@ -5,10 +5,62 @@
 /* ==========================================================================
    Тема «SaaS-минимализм» — базовый слой (светлая, Linear/Notion)
    ========================================================================== */
+/* ==========================================================================
+   Цвета темы: rgb-тройки, из них собирается палитра Tailwind (tailwind.config.js).
+   Тёмная тема включается атрибутом data-theme="dark" на <html> (хук useTheme).
+   ========================================================================== */
+:root {
+  --slate-50: 242 244 251;
+  --slate-100: 233 236 247;
+  --slate-200: 223 226 240;
+  --slate-300: 201 205 226;
+  --slate-400: 148 151 179;
+  --slate-500: 91 94 120;
+  --slate-600: 71 74 102;
+  --slate-700: 51 54 79;
+  --slate-800: 31 33 64;
+  --slate-900: 20 21 46;
+  --slate-950: 14 16 32;
+  --surface: 255 255 255;
+  --neon-50: 232 236 255;
+  --neon-100: 217 223 255;
+  --neon-200: 185 195 255;
+  --pk-soft: 253 231 242;
+  --ok-bg: 214 245 232;
+  --ok-fg: 11 92 65;
+  --link: 47 75 255;
+}
+
+:root[data-theme="dark"] {
+  --slate-50: 15 16 32;
+  --slate-100: 24 26 49;
+  --slate-200: 41 44 74;
+  --slate-300: 58 62 100;
+  --slate-400: 127 132 171;
+  --slate-500: 163 167 200;
+  --slate-600: 188 192 220;
+  --slate-700: 210 213 234;
+  --slate-800: 228 230 244;
+  --slate-900: 241 242 251;
+  --slate-950: 248 249 255;
+  --surface: 23 25 50;
+  --neon-50: 29 35 80;
+  --neon-100: 35 43 102;
+  --neon-200: 59 76 192;
+  --pk-soft: 58 24 48;
+  --ok-bg: 17 61 49;
+  --ok-fg: 143 227 190;
+  --link: 143 163 255;
+}
+
 @layer base {
   html {
     color-scheme: light;
     scroll-behavior: smooth;
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
   }
 
   html,
@@ -47,13 +99,13 @@
     background: transparent;
   }
   *::-webkit-scrollbar-thumb {
-    background: #c9cde2;
+    background: rgb(var(--slate-300));
     border-radius: 999px;
     border: 2px solid transparent;
     background-clip: padding-box;
   }
   *::-webkit-scrollbar-thumb:hover {
-    background: #9497b3;
+    background: rgb(var(--slate-400));
     background-clip: padding-box;
   }
 
@@ -67,11 +119,11 @@
 @layer components {
   /* ================================================================== панели */
   .glass {
-    @apply rounded-xl border border-slate-200 bg-white;
+    @apply rounded-xl border border-slate-200 bg-surface;
   }
 
   .glass-strong {
-    @apply rounded-2xl border border-slate-200 bg-white shadow-pop;
+    @apply rounded-2xl border border-slate-200 bg-surface shadow-pop;
   }
 
   /* ================================================================= кнопки */
@@ -197,7 +249,7 @@
     @apply bg-pk text-white;
   }
   .chip-ok {
-    @apply bg-[#d6f5e8] text-[#0b5c41];
+    @apply bg-[rgb(var(--ok-bg))] text-[rgb(var(--ok-fg))];
   }
 
   /* Плитка статистики: подпись сверху, крупное число шрифтом Unbounded */
@@ -241,6 +293,17 @@
 }
 
 @layer utilities {
+  /* Акцентный текст: в тёмной теме светлее, чтобы читался на тёмной поверхности (фон кнопок не меняется) */
+  :root[data-theme="dark"] .text-neon-600,
+  :root[data-theme="dark"] .text-neon-300,
+  :root[data-theme="dark"] .lnk,
+  :root[data-theme="dark"] .hover\:text-neon-600:hover {
+    color: rgb(var(--link));
+  }
+  :root[data-theme="dark"] .border-neon-600 {
+    border-color: rgb(var(--link));
+  }
+
   /* ---------------------------------------------------- появление при скролле */
   .reveal {
     opacity: 0;
@@ -286,4 +349,64 @@
     opacity: 1;
     transform: none;
   }
+}
+
+/* Смена темы: новая тема раскрывается кругом из кнопки (View Transitions; без поддержки тема просто меняется) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-new(root) {
+  animation: theme-reveal 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes theme-reveal {
+  from {
+    clip-path: circle(0 at var(--tx, 50%) var(--ty, 0));
+  }
+  to {
+    clip-path: circle(150vmax at var(--tx, 50%) var(--ty, 0));
+  }
+}
+.theme-icon {
+  display: inline-grid;
+  animation: theme-icon-in 0.45s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+@keyframes theme-icon-in {
+  from {
+    opacity: 0;
+    transform: rotate(-70deg) scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Кабинет: одна сцена при загрузке — ступени в баннере растут, плитки показателей раскрываются снизу вверх */
+@keyframes rise-y {
+  from {
+    transform: scaleY(0);
+  }
+  70% {
+    transform: scaleY(1.05);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@keyframes reveal-up {
+  from {
+    clip-path: inset(100% 0 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+.rise-y {
+  transform-origin: bottom;
+  animation: rise-y 0.7s cubic-bezier(0.2, 0.9, 0.25, 1) backwards;
+}
+.reveal-up {
+  animation: reveal-up 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }

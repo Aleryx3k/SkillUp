@@ -162,7 +162,7 @@ function Podium({ rows }: { rows: LeaderRow[] }) {
               {i === 0 && <Trophy size={22} className="mb-1 text-pk" aria-hidden="true" />}
               <span
                 aria-hidden="true"
-                className={`mb-1.5 grid h-12 w-12 place-items-center rounded-full border-2 border-white bg-slate-100 font-display text-lg font-bold text-slate-800 shadow-pop sm:h-14 sm:w-14 ${
+                className={`mb-1.5 grid h-12 w-12 place-items-center rounded-full border-2 border-surface bg-slate-100 font-display text-lg font-bold text-slate-800 shadow-pop sm:h-14 sm:w-14 ${
                   r.isMe ? "ring-[3px] ring-neon-600" : ""
                 }`}
               >
@@ -506,7 +506,7 @@ function AchievementTile({ a }: { a: Achievement }) {
       data-unlocked={a.unlocked ? "true" : "false"}
       className={`flex items-start gap-3 rounded-xl p-3.5 ${
         a.unlocked
-          ? "border border-neon-600 bg-white"
+          ? "border border-neon-600 bg-surface"
           : "border-2 border-dashed border-slate-300 bg-slate-50"
       }`}
     >

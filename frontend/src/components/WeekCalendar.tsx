@@ -48,7 +48,7 @@ export default function WeekCalendar({ items }: { items: CalendarWebinar[] }) {
               key={name}
               className={`min-h-[116px] rounded-lg border p-1.5 ${
                 isToday
-                  ? "border-neon-600 bg-white shadow-[inset_0_3px_0_#2f4bff]"
+                  ? "border-neon-600 bg-surface shadow-[inset_0_3px_0_#2f4bff]"
                   : "border-slate-200 bg-slate-50"
               } ${isPast ? "opacity-55" : ""}`}
             >

@@ -389,7 +389,7 @@ export default function Events() {
                   className={`inline-flex min-h-10 max-w-full items-center rounded-full border px-4 text-sm font-semibold transition duration-200 ${
                     active
                       ? "border-neon-600 bg-neon-600 text-white"
-                      : "border-slate-200 bg-white text-slate-600 hover:bg-neon-50 hover:text-neon-600"
+                      : "border-slate-200 bg-surface text-slate-600 hover:bg-neon-50 hover:text-neon-600"
                   }`}
                 >
                   {k.label}

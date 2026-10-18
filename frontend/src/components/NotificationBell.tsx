@@ -78,7 +78,7 @@ export default function NotificationBell() {
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-80 max-w-[90vw] animate-pop-in overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-pop z-50">
+        <div className="absolute right-0 mt-2 w-80 max-w-[90vw] animate-pop-in overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-pop z-50">
           <div className="flex justify-between items-center px-4 py-2 border-b border-slate-100 bg-slate-50">
             <span className="text-sm font-semibold text-slate-800">Уведомления</span>
             <button onClick={readAll} className="text-xs font-semibold text-neon-600 hover:underline">

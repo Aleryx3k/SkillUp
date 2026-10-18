@@ -9,12 +9,12 @@
  * @type {import('tailwindcss').Config}
  */
 
-/* Кобальт: 50 — подсветка фона, 500/600 — кнопки и ссылки. */
+/* Кобальт: 50–200 — подсветки (меняются в тёмной теме), 300–900 — акценты и кнопки. */
 const neon = {
-  50: "#e8ecff",
-  100: "#d9dfff",
-  200: "#b9c3ff",
-  300: "#2f4bff", // ссылки и мелкий акцентный текст
+  50: "rgb(var(--neon-50) / <alpha-value>)",
+  100: "rgb(var(--neon-100) / <alpha-value>)",
+  200: "rgb(var(--neon-200) / <alpha-value>)",
+  300: "#2f4bff", // ссылки и мелкий акцентный текст (в тёмной теме осветляется в index.css)
   400: "#5468ff", // иконки, кольца фокуса
   500: "#2f4bff",
   600: "#2f4bff", // основной
@@ -25,17 +25,17 @@ const neon = {
 
 /* Нейтральная шкала макета: 50 — фон страницы, 200 — линии, 500 — приглушённый текст. */
 const slate = {
-  50: "#f2f4fb",
-  100: "#e9ecf7",
-  200: "#dfe2f0",
-  300: "#c9cde2",
-  400: "#9497b3",
-  500: "#5b5e78",
-  600: "#474a66",
-  700: "#33364f",
-  800: "#1f2140",
-  900: "#14152e",
-  950: "#0e1020",
+  50: "rgb(var(--slate-50) / <alpha-value>)",
+  100: "rgb(var(--slate-100) / <alpha-value>)",
+  200: "rgb(var(--slate-200) / <alpha-value>)",
+  300: "rgb(var(--slate-300) / <alpha-value>)",
+  400: "rgb(var(--slate-400) / <alpha-value>)",
+  500: "rgb(var(--slate-500) / <alpha-value>)",
+  600: "rgb(var(--slate-600) / <alpha-value>)",
+  700: "rgb(var(--slate-700) / <alpha-value>)",
+  800: "rgb(var(--slate-800) / <alpha-value>)",
+  900: "rgb(var(--slate-900) / <alpha-value>)",
+  950: "rgb(var(--slate-950) / <alpha-value>)",
 };
 
 export default {
@@ -53,7 +53,9 @@ export default {
         neon,
         brand: neon,
         lm: "#ffe45c",
-        pk: { DEFAULT: "#d81b7a", soft: "#fde7f2" },
+        pk: { DEFAULT: "#d81b7a", soft: "rgb(var(--pk-soft) / <alpha-value>)" },
+        /* Поверхность карточек и всплывающих слоёв: белая в светлой теме, тёмно-индиговая в тёмной */
+        surface: "rgb(var(--surface) / <alpha-value>)",
       },
       backgroundImage: {
         /* Основной акцент — сплошной кобальт (кнопки, активные элементы) */
@@ -73,7 +75,7 @@ export default {
       },
       borderColor: ({ theme }) => ({
         ...theme("colors"),
-        DEFAULT: "#dfe2f0",
+        DEFAULT: "rgb(var(--slate-200) / 1)",
       }),
       keyframes: {
         "aurora-a": {

@@ -66,7 +66,7 @@ export default function Login() {
     <div className="grid min-h-dvh place-items-center p-5">
       <form
         onSubmit={submit}
-        className="w-full max-w-[430px] rounded-[18px] border border-slate-200 bg-white p-7"
+        className="w-full max-w-[430px] rounded-[18px] border border-slate-200 bg-surface p-7"
       >
         <Logo size={32} />
         <h1 className="mb-1.5 mt-[18px] font-display text-[1.3rem] font-bold leading-tight">{title}</h1>

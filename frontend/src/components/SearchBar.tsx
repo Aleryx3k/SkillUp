@@ -128,7 +128,7 @@ export default function SearchBar({ className = "" }: { className?: string }) {
         )}
       </form>
 {open && (
-        <div className="absolute left-0 right-0 top-full z-50 mt-2 animate-pop-in overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-pop">
+        <div className="absolute left-0 right-0 top-full z-50 mt-2 animate-pop-in overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-pop">
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
             <span>{needle ? "Результаты" : "Быстрый переход"}</span>
             <span className="normal-case tracking-normal">Enter — открыть</span>

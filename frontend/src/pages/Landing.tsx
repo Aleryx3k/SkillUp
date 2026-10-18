@@ -15,6 +15,7 @@ import {
   Video,
 } from "lucide-react";
 import Logo from "../components/Logo";
+import ThemeToggle from "../components/ThemeToggle";
 import { useActiveSection, useCountOnView, useScrollProgress } from "../hooks/useMotion";
 
 /* ------------------------------------------------------------------ данные */
@@ -53,7 +54,7 @@ const toneClass = {
 function Fact({ f }: { f: (typeof FACTS)[number] }) {
   const { ref, value } = useCountOnView<HTMLDivElement>(f.value);
   return (
-          <div ref={ref} className="rounded-2xl border border-slate-200 bg-white p-6 text-center md:text-left">
+          <div ref={ref} className="rounded-2xl border border-slate-200 bg-surface p-6 text-center md:text-left">
         <div className="font-display text-[clamp(2rem,4.4vw,3rem)] font-bold leading-none text-neon-600 tabular-nums">
           {value}
           {f.suffix}
@@ -99,7 +100,7 @@ const BARS: { h: string; cls: string; delay: number }[] = [
 ];
 
 function HeroStairs() {
-  const chip = "flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-semibold shadow-pop";
+  const chip = "flex items-center gap-2 rounded-xl border border-slate-200 bg-surface px-3.5 py-2.5 text-sm font-semibold shadow-pop";
   return (
     <div className="relative mx-auto aspect-[5/4] w-full max-w-[520px]" aria-hidden="true">
       {/* ступени растут по очереди слева направо, последняя — «Up» */}
@@ -186,6 +187,7 @@ export default function Landing() {
             <a href="#how" className={navCls("how")}>Как это работает</a>
           </nav>
           <div className="flex items-center gap-2">
+            <ThemeToggle />
             <Link to="/login" className="btn btn-outline btn-sm">Войти</Link>
             <Link to="/login?mode=register" className="btn btn-primary btn-sm hidden sm:inline-flex">Начать учиться</Link>
           </div>
@@ -253,7 +255,7 @@ export default function Landing() {
             return (
               <li key={s.title} style={{ marginTop: 0 }}>
                                   <div
-                    className={`rounded-2xl border p-5 md:min-h-[var(--step-h)] ${last ? "border-transparent bg-lm text-ink" : "border-slate-200 bg-white"}`}
+                    className={`rounded-2xl border p-5 md:min-h-[var(--step-h)] ${last ? "border-transparent bg-lm text-ink" : "border-slate-200 bg-surface"}`}
                     style={{ "--step-h": `${150 + i * 34}px` } as CSSProperties}
                   >
                     <div className="mb-4 flex items-center justify-between">
