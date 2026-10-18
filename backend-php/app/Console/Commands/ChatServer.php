@@ -46,7 +46,7 @@ class ChatServer extends Command
         $worker->name = 'skillup-ws';
         $worker->count = 1;
 
-        $worker->onWorkerStart = function () {
+        $worker->onWorkerStart = function () use ($hub) {
             // Соединения с БД, открытые до запуска воркера, не передаются в процесс.
             DB::purge();
             // Подключения, не вошедшие в комнату за 30 секунд, закрываются: открытые сокеты без join занимали бы память и дескрипторы.
