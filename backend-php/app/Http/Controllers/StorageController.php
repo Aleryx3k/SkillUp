@@ -103,6 +103,11 @@ class StorageController extends Controller
 
             return $course !== null && (CourseAccess::canManage($user, $course) || CourseAccess::isEnrolled($user, $course->id));
         }
+        if (str_starts_with($key, 'recordings/')) {
+            $webinar = \App\Models\Webinar::query()->where('recording_s3_key', $key)->first();
+
+            return $webinar !== null && ($webinar->teacher_id === $user->id || CourseAccess::isEnrolled($user, $webinar->course_id));
+        }
         if (str_starts_with($key, 'submissions/')) {
             $submission = AssignmentSubmission::query()->where('file_url', $url)->first();
             if ($submission === null) {

@@ -35,6 +35,13 @@ return [
     // Ключ непрозрачных id пар сопоставления; без него используется JWT_SECRET.
     'quiz_id_secret' => env('QUIZ_ID_SECRET', ''),
 
+    // Jitsi: токены комнат вебинаров подписываются общим секретом с сервером Jitsi.
+    'jitsi' => [
+        'app_id' => env('JITSI_APP_ID') ?: 'skillup_edu',
+        'app_secret' => env('JITSI_APP_SECRET') ?: 'jitsi_secret_key',
+        'domain' => env('JITSI_DOMAIN') ?: 'meet.jit.si',
+    ],
+
     // Кэш таблицы лидеров, секунд (0 — без кэша): расчёт охватывает всех студентов.
     'rating_cache_ttl' => (int) env('RATING_CACHE_TTL', 30),
 
@@ -47,5 +54,8 @@ return [
 
     // Значения секрета, с которыми приложение не запускается в production.
     'insecure_secrets' => ['', 'change_me_in_production', 'changeme', 'secret'],
+
+    // Секрет Jitsi по умолчанию (учебный): в production с ним приложение не запускается.
+    'insecure_jitsi_secrets' => ['', 'jitsi_secret_key', 'change_me_in_production', 'changeme', 'secret'],
 
 ];

@@ -63,6 +63,15 @@ const SIGNED_IN_ROUTES = [
     'GET v1/rating/me',
     'GET v1/rating',
     'POST v1/me/activity',
+    'GET v1/webinars',
+    'GET v1/webinars/{id}',
+    'GET v1/webinars/{id}/token',
+    'POST v1/webinars/{id}/attendance',
+    'POST v1/webinars/{id}/attendance/leave',
+    'GET v1/webinars/{id}/poll',
+    'POST v1/webinars/{id}/poll',
+    'GET v1/webinars/{id}/messages',
+    'GET v1/webinars/{id}/recording',
 ];
 
 /** Только TEACHER и ADMIN: студент получает 403. */
@@ -82,6 +91,11 @@ const STAFF_ROUTES = [
     'GET v1/analytics/overview',
     'POST v1/events',
     'DELETE v1/events/{id}',
+    'POST v1/webinars',
+    'POST v1/webinars/{id}/live',
+    'GET v1/webinars/{id}/report',
+    'POST v1/webinars/{id}/recording',
+    'DELETE v1/webinars/{id}/recording',
 ];
 
 const ADMIN_ROUTES = [

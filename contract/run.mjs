@@ -24,8 +24,9 @@ import { scenarios as quizScenarios } from "./scenarios/quizzes.mjs";
 import { scenarios as assignmentScenarios } from "./scenarios/assignments.mjs";
 import { scenarios as certificateScenarios } from "./scenarios/certificates.mjs";
 import { scenarios as cabinetScenarios } from "./scenarios/cabinet.mjs";
+import { scenarios as webinarScenarios } from "./scenarios/webinars.mjs";
 
-const GROUPS = { auth: authScenarios, admin: adminScenarios, courses: courseScenarios, quizzes: quizScenarios, assignments: assignmentScenarios, certificates: certificateScenarios, cabinet: cabinetScenarios };
+const GROUPS = { auth: authScenarios, admin: adminScenarios, courses: courseScenarios, quizzes: quizScenarios, assignments: assignmentScenarios, certificates: certificateScenarios, cabinet: cabinetScenarios, webinars: webinarScenarios };
 const TIMEOUT_MS = 4000;
 
 const backends = {
@@ -60,6 +61,11 @@ function normalize(value, run) {
     // Ссылки на файлы: Node отдаёт /storage/<папка>/<время>-<имя>, PHP — с короткой случайной частью и подписью.
     const file = value.match(/^\/storage\/(materials|submissions)\/\d+-(?:[a-z0-9]{8}-)?([^?]+)(\?.*)?$/);
     if (file) return `/storage/${file[1]}/<time>-${file[2]}`;
+    // Записи вебинаров: PHP подписывает ссылку, Node отдаёт путь как есть.
+    const rec = value.match(/^\/storage\/recordings\/([^?]+)(\?.*)?$/);
+    if (rec) return `/storage/recordings/${rec[1].replace(UUID, "<uuid>")}`;
+    // Название комнаты Jitsi: skillup-<12 hex>, случайное.
+    if (/^skillup-[0-9a-f]{12}$/.test(value)) return "<room>";
     return value.replaceAll(run, "<run>").replace(UUID, "<uuid>");
   }
   return value;

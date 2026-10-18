@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\QuizCatalogController;
 use App\Http\Controllers\Api\QuizController;
 use App\Http\Controllers\Api\RatingController;
 use App\Http\Controllers\Api\ScheduleController;
+use App\Http\Controllers\Api\WebinarController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\StorageController;
 use Illuminate\Support\Facades\Route;
@@ -98,6 +99,17 @@ Route::prefix('v1')->group(function (): void {
         Route::get('rating', [RatingController::class, 'index']);
         Route::post('me/activity', [RatingController::class, 'activity']);
 
+        // Блок 2.8: вебинары, HTTP-часть (webinars.ts). Чат — отдельный процесс (/ws).
+        Route::get('webinars', [WebinarController::class, 'index']);
+        Route::get('webinars/{id}', [WebinarController::class, 'show']);
+        Route::get('webinars/{id}/token', [WebinarController::class, 'token']);
+        Route::post('webinars/{id}/attendance', [WebinarController::class, 'attendance']);
+        Route::post('webinars/{id}/attendance/leave', [WebinarController::class, 'leave']);
+        Route::get('webinars/{id}/poll', [WebinarController::class, 'poll']);
+        Route::post('webinars/{id}/poll', [WebinarController::class, 'vote']);
+        Route::get('webinars/{id}/messages', [WebinarController::class, 'messages']);
+        Route::get('webinars/{id}/recording', [WebinarController::class, 'recording']);
+
         // Блок 2.6: сертификаты (api.ts).
         Route::post('courses/{id}/certificate', [CertificateController::class, 'issue']);
         Route::get('certificates', [CertificateController::class, 'index']);
@@ -116,6 +128,10 @@ Route::prefix('v1')->group(function (): void {
             Route::get('analytics/course/{id}', [AnalyticsController::class, 'course']);
             Route::get('analytics/overview', [AnalyticsController::class, 'overview']);
             Route::post('events', [EventController::class, 'store']);
+            Route::post('webinars', [WebinarController::class, 'store']);
+            Route::post('webinars/{id}/live', [WebinarController::class, 'live']);
+            Route::get('webinars/{id}/report', [WebinarController::class, 'report']);
+            Route::delete('webinars/{id}/recording', [WebinarController::class, 'deleteRecording']);
             Route::delete('events/{id}', [EventController::class, 'destroy']);
         });
     });
@@ -124,6 +140,7 @@ Route::prefix('v1')->group(function (): void {
     Route::middleware('jwt')->group(function (): void {
         Route::post('assignments/{id}/submit', [AssignmentController::class, 'submit']);
         Route::post('lessons/{id}/materials', [MaterialController::class, 'store'])->middleware('role:TEACHER,ADMIN');
+        Route::post('webinars/{id}/recording', [WebinarController::class, 'uploadRecording'])->middleware('role:TEACHER,ADMIN');
     });
 
     // Публичная проверка сертификата по коду: без токена, с ограничением частоты (R11).
@@ -136,5 +153,5 @@ Route::prefix('v1')->group(function (): void {
         Route::get('me/quizzes/{id}', [QuizCatalogController::class, 'show']);
     });
 
-    // Блоки 2.8–2.9.
+    // Блок 2.9.
 });

@@ -81,6 +81,9 @@ class AppServiceProvider extends ServiceProvider
         if ($secretProblem !== null || in_array($secret, config('skillup.insecure_secrets'), true)) {
             throw new RuntimeException($secretProblem ?? 'JWT_SECRET совпадает с учебным значением: замените его.');
         }
+        if (in_array((string) config('skillup.jitsi.app_secret'), config('skillup.insecure_jitsi_secrets'), true) || strlen((string) config('skillup.jitsi.app_secret')) < 16) {
+            throw new RuntimeException('JITSI_APP_SECRET не задан, совпадает с учебным значением или короче 16 символов: подпись токенов вебинаров была бы подделываема. Задайте тот же секрет, что у сервера Jitsi.');
+        }
         if (config('app.debug')) {
             throw new RuntimeException('В production нельзя включать APP_DEBUG: ошибки раскрыли бы SQL и пути к файлам.');
         }
