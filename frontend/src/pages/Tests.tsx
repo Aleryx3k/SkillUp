@@ -239,11 +239,11 @@ function TestCard({ t, onStart }: { t: CatalogItem; onStart: (id: string) => voi
         <div className="min-w-0">
           <h2 className="break-words font-extrabold text-slate-900">{t.title}</h2>
           <p className="mt-0.5 break-words text-[13px] text-slate-500">
-            <Link to={`/courses/${t.courseId}`} className="font-semibold text-neon-600 hover:underline">
+            <Link to={`/courses/${t.courseId}`} className="hit font-semibold text-neon-600 hover:underline">
               {t.courseTitle}
             </Link>
             {" · "}
-            <Link to={`/lessons/${t.lessonId}`} className="hover:text-neon-600 hover:underline">
+            <Link to={`/lessons/${t.lessonId}`} className="hit hover:text-neon-600 hover:underline">
               {t.lessonTitle}
             </Link>
           </p>
@@ -468,11 +468,11 @@ function QuizTake({ quizId, onBack, onSubmitted }: { quizId: string; onBack: () 
           {q.title}
         </h1>
         <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-500">
-          <Link to={`/courses/${q.courseId}`} className="font-semibold text-neon-600 hover:underline">
+          <Link to={`/courses/${q.courseId}`} className="hit font-semibold text-neon-600 hover:underline">
             {q.courseTitle}
           </Link>
           <span>·</span>
-          <Link to={`/lessons/${q.lessonId}`} className="hover:text-neon-600 hover:underline">
+          <Link to={`/lessons/${q.lessonId}`} className="hit hover:text-neon-600 hover:underline">
             {q.lessonTitle}
           </Link>
           <span>·</span>
@@ -709,12 +709,12 @@ function StaffTests({ isAdmin }: { isAdmin: boolean }) {
                     <tr key={t.id} className="border-t border-slate-200">
                       <td className="px-4 py-3">
                         <b className="block">{t.title}</b>
-                        <Link to={`/lessons/${t.lessonId}`} className="text-[13px] text-slate-500 hover:text-neon-600 hover:underline">
+                        <Link to={`/lessons/${t.lessonId}`} className="hit text-[13px] text-slate-500 hover:text-neon-600 hover:underline">
                           {t.lessonTitle}
                         </Link>
                       </td>
                       <td className="px-3 py-3">
-                        <Link to={`/courses/${t.courseId}`} className="font-semibold text-neon-600 hover:underline">
+                        <Link to={`/courses/${t.courseId}`} className="hit font-semibold text-neon-600 hover:underline">
                           {t.courseTitle}
                         </Link>
                       </td>

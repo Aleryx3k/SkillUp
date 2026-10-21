@@ -29,7 +29,7 @@ export default function Notifications() {
     <div className="max-w-3xl space-y-6">
       <div className="flex justify-between items-center">
         <h1 className="page-title">Уведомления</h1>
-        <button onClick={readAll} className="text-sm font-semibold text-neon-300 hover:underline">
+        <button onClick={readAll} className="hit text-sm font-semibold text-neon-300 hover:underline">
           Прочитать все
         </button>
       </div>

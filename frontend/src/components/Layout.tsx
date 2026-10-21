@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Menu, X } from "lucide-react";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { api, clearSession, getUser, setStoredUser } from "../api";
 import Logo from "./Logo";
 import NotificationBell from "./NotificationBell";
@@ -17,6 +18,17 @@ const roleLabel: Record<string, string> = {
 export default function Layout() {
   const navigate = useNavigate();
   const [user, setUser] = useState<UserInfo | null>(getUser<UserInfo>());
+  // Уже lg меню раскрывается кнопкой: 14 пунктов в одной прокручиваемой строке уходили за край экрана.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const { pathname } = useLocation();
+
+  useEffect(() => setMenuOpen(false), [pathname]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
 
   useEffect(() => {
     // Профиль и роль всегда подтягиваем с сервера, чтобы не было устаревших данных в localStorage.
@@ -73,10 +85,19 @@ export default function Layout() {
           <div className="flex items-center gap-1 lg:hidden">
             <ThemeToggle />
             <NotificationBell />
+            <button
+              type="button"
+              className="btn btn-outline btn-sm ml-1"
+              aria-expanded={menuOpen}
+              aria-controls="main-menu"
+              onClick={() => setMenuOpen(!menuOpen)}
+            >
+              {menuOpen ? <X size={16} aria-hidden="true" /> : <Menu size={16} aria-hidden="true" />} Меню
+            </button>
           </div>
         </div>
 
-        <nav className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 lg:mx-0 lg:flex-1 lg:flex-col lg:overflow-visible lg:px-0 lg:pb-0">
+        <nav id="main-menu" aria-label="Основное меню" className={`${menuOpen ? "grid" : "hidden"} grid-cols-2 gap-1 sm:grid-cols-3 lg:flex lg:flex-1 lg:flex-col`}>
           {items.map(([to, label]) => (
             <NavLink key={to} to={to} end={to === "/"} className={link}>
               {label}
@@ -84,7 +105,7 @@ export default function Layout() {
           ))}
         </nav>
 
-        <div className="grid grid-cols-[38px_1fr] items-center gap-x-2.5 px-1">
+        <div className={`${menuOpen ? "grid" : "hidden"} grid-cols-[38px_1fr] items-center gap-x-2.5 px-1 lg:grid`}>
           <span className="grid h-[38px] w-[38px] place-items-center rounded-full bg-neon-600 font-extrabold text-white">
             {(user?.fullName || "С").trim()[0]?.toUpperCase()}
           </span>

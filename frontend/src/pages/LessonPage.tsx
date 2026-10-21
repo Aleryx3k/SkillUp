@@ -78,7 +78,7 @@ export default function LessonPage() {
         <ul className="space-y-2">
           {materials.map((m) => (
             <li key={m.id} className="flex items-center justify-between rounded-lg bg-slate-50 p-3">
-              <a className="font-medium text-neon-600 hover:underline" href={m.fileUrl} target="_blank" rel="noreferrer">
+              <a className="hit font-medium text-neon-600 hover:underline" href={m.fileUrl} target="_blank" rel="noreferrer">
                 {m.title}
               </a>
               <span className="text-xs text-slate-500">

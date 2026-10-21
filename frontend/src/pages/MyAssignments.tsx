@@ -75,7 +75,7 @@ export default function MyAssignments() {
       {items === null && !error && <p className="text-sm text-slate-500">Загрузка…</p>}
       {items !== null && items.length === 0 && (
         <div className="card p-6 text-slate-700">
-          Заданий пока нет. Они появятся, когда вы запишетесь на курс. <Link className="font-semibold underline" to="/courses">К курсам</Link>
+          Заданий пока нет. Они появятся, когда вы запишетесь на курс. <Link className="hit font-semibold underline" to="/courses">К курсам</Link>
         </div>
       )}
 
@@ -96,7 +96,7 @@ export default function MyAssignments() {
                     <div className="min-w-0">
                       <h3 className="font-bold text-slate-900">{a.title}</h3>
                       <p className="text-sm text-slate-500">
-                        Урок: <Link className="underline" to={`/lessons/${a.lesson.id}`}>{a.lesson.title}</Link>
+                        Урок: <Link className="hit underline" to={`/lessons/${a.lesson.id}`}>{a.lesson.title}</Link>
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">

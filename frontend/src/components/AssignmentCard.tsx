@@ -98,7 +98,7 @@ export default function AssignmentCard({ assignment }: { assignment: Assignment 
             {submission ? "Отправить заново" : "Сдать задание"}
           </button>
           {submission?.fileUrl && (
-            <a className="text-sm font-semibold text-neon-600 hover:text-neon-700 hover:underline" href={submission.fileUrl} target="_blank" rel="noreferrer">
+            <a className="hit text-sm font-semibold text-neon-600 hover:text-neon-700 hover:underline" href={submission.fileUrl} target="_blank" rel="noreferrer">
               Мой файл
             </a>
           )}

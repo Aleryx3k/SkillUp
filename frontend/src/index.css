@@ -170,6 +170,12 @@
     @apply px-3.5 py-1.5 text-xs;
   }
 
+  @media (max-width: 1023px) {
+    .btn-sm {
+      @apply min-h-[40px];
+    }
+  }
+
   .btn-lg {
     @apply px-7 py-3 text-base;
   }
@@ -181,6 +187,14 @@
   /* Текстовая ссылка-кнопка */
   .lnk {
     @apply text-left text-sm font-semibold text-neon-600 hover:underline;
+    /* Зона нажатия выше строки текста (на планшете ссылка в 20 px высотой не попадается пальцем), вёрстка не сдвигается */
+    padding-block: 0.5rem;
+    margin-block: -0.5rem;
+  }
+
+  /* То же для ссылок в тексте и списках: вертикальный padding у inline-элемента на вёрстку не влияет, а область нажатия растёт */
+  .hit {
+    padding-block: 0.5rem;
   }
 
   /* Кнопка-иконка (шапка, меню) */
