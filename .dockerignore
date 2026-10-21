@@ -11,3 +11,9 @@ frontend/.env*
 .claude
 docs
 contract
+transfer
+tools
+backend
+*.log
+frontend/dist
+backend-php/bootstrap/cache/*.php
