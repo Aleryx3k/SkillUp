@@ -21,6 +21,8 @@ import Tests from "./pages/Tests";
 import Rating from "./pages/Rating";
 import Events from "./pages/Events";
 import Admin from "./pages/Admin";
+import Practice from "./pages/Practice";
+import MyAssignments from "./pages/MyAssignments";
 
 function Private({ children }: { children: ReactElement }) {
   const { pathname } = useLocation();
@@ -58,6 +60,8 @@ export default function App() {
         <Route path="notifications" element={<Notifications />} />
         <Route path="security" element={<Security />} />
         <Route path="admin" element={<Admin />} />
+        <Route path="practice" element={<Practice />} />
+        <Route path="assignments" element={<MyAssignments />} />
       </Route>
     </Routes>
   );

@@ -5,6 +5,7 @@ import { QuizRunner } from "../components/QuizRunner";
 import AssignmentCard from "../components/AssignmentCard";
 import VideoPlayer from "../components/VideoPlayer";
 import VideoManager from "../components/VideoManager";
+import LessonNotes from "../components/LessonNotes";
 
 type Material = { id: string; title: string; fileUrl: string; mimeType?: string | null; sizeBytes?: number | null };
 type Assignment = { id: string; title: string; description?: string | null; maxScore: number; dueDate?: string | null };
@@ -63,6 +64,7 @@ export default function LessonPage() {
         </div>
       )}
       {isTeacher && <VideoManager lessonId={lesson.id} onUpdated={load} />}
+      <LessonNotes lessonId={lesson.id} />
       <button
         className="btn btn-dark"
         onClick={() => api(`/lessons/${id}/complete`, { method: "POST" })}

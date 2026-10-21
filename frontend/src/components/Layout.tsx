@@ -45,6 +45,8 @@ export default function Layout() {
     ["/", "Мой кабинет"],
     ["/courses", "Курсы и записи"],
     ["/tests", "Тесты"],
+    ["/assignments", "Мои задания"],
+    ["/practice", "Практика"],
     ["/schedule", "Расписание"],
     ["/rating", "Рейтинг"],
     ["/events", "События"],
