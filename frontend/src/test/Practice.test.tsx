@@ -11,8 +11,30 @@ const apiMock = vi.mocked(api);
 type Task = { code: string; title: string; hint: string | null; rewardXp: number; completed: boolean; completedAt: string | null };
 const task = (code: string, title: string, hint: string, completed = false): Task => ({ code, title, hint, rewardXp: 25, completed, completedAt: completed ? "2026-10-18T10:00:00.000Z" : null });
 
+/** Заглушка проверки сервера (LabAnswers в бэкенде): верные ответы знает только она, страница их не хранит. */
+function fakeVerdict(code: string, answer: unknown): { correct: boolean; message: string } {
+  if (code === "pz") {
+    const ok = JSON.stringify(answer) === "[0,1,2,3]";
+    return { correct: ok, message: ok ? "Верно: определение, тело и вызов в нужном порядке." : "Порядок неверный. Функцию сначала определяют, потом вызывают." };
+  }
+  if (code === "bg") {
+    return answer === 4
+      ? { correct: true, message: "Верно: return внутри цикла завершает функцию после первого элемента." }
+      : { correct: false, message: `Строка ${Number(answer) + 1} в порядке. Посмотрите, что происходит внутри цикла.` };
+  }
+  if (code === "ct") {
+    const ok = Number(answer) <= 40;
+    return { correct: ok, message: ok ? "Верно: контраст 9.0:1 проходит уровень AA." : "Контраст 1.5:1 ниже 4,5:1. Сделайте текст темнее или светлее." };
+  }
+  const [[id, brackets]] = Object.entries(answer as Record<string, string>);
+  const ok = ({ list: "[]", dict: "{}", tuple: "()" } as Record<string, string>)[id] === brackets;
+  return { correct: ok, message: ok ? `${id} — ${brackets}. Дальше.` : `${id} — не ${brackets}. Попробуйте ещё раз.` };
+}
+
 let tasks: Task[];
 let posts: string[];
+let answers: Record<string, unknown>; // ответы, с которыми задания отправлены на отметку
+let checks: string[]; // коды заданий, по которым спрашивали сервер
 let failPost: string | null;
 let failGet: string | null;
 
@@ -24,6 +46,8 @@ beforeEach(() => {
     task("mm", "Найдите пары «структура — скобки»", "list, dict, tuple"),
   ];
   posts = [];
+  answers = {};
+  checks = [];
   failPost = null;
   failGet = null;
   apiMock.mockImplementation(async (path: string, options: RequestInit = {}) => {
@@ -31,9 +55,15 @@ beforeEach(() => {
       if (failGet) throw new Error(failGet);
       return tasks as never;
     }
+    const c = path.match(/^\/lab\/tasks\/([^/]+)\/check$/);
+    if (c && options.method === "POST") {
+      checks.push(c[1]);
+      return fakeVerdict(c[1], JSON.parse(String(options.body)).answer) as never;
+    }
     const m = path.match(/^\/lab\/tasks\/([^/]+)\/complete$/);
     if (m && options.method === "POST") {
       posts.push(m[1]);
+      answers[m[1]] = JSON.parse(String(options.body)).answer;
       if (failPost) throw new Error(failPost);
       return { ok: true, alreadyDone: false, rewardXp: 25 } as never;
     }
@@ -110,6 +140,7 @@ describe("Практика: порядок строк (pz)", () => {
 
     expect(await within(c).findByText(/Верно: определение, тело и вызов/)).toBeInTheDocument();
     await waitFor(() => expect(posts).toEqual(["pz"]));
+    expect(answers.pz).toEqual([0, 1, 2, 3]); // на отметку уходит сам ответ, сервер проверит его ещё раз
     expect(await screen.findByText("Задание засчитано: +25 XP.")).toBeInTheDocument();
     expect(await screen.findByText("Выполнено: 1 из 4")).toBeInTheDocument();
   });
@@ -203,5 +234,7 @@ describe("Практика: пары (mm)", () => {
 
     expect(await within(c).findByText("Верно: все пары найдены.")).toBeInTheDocument();
     await waitFor(() => expect(posts).toEqual(["mm"]));
+    expect(answers.mm).toEqual({ list: "[]", dict: "{}", tuple: "()" });
+    expect(checks.filter((x) => x === "mm")).toHaveLength(4); // три верные пары и одна ошибочная; «Сначала выберите структуру» до сервера не доходит
   });
 });

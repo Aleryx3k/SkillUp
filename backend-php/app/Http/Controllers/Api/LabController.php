@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\ApiDate;
+use App\Services\LabAnswers;
 use App\Services\Xp;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,10 +15,11 @@ use Illuminate\Support\Str;
 /**
  * Практика (backend/src/routes/lab.ts): список заданий с отметками и отметка о выполнении. Повторная отметка
  * не создаёт строку и не начисляет XP; параллельные запросы не падают на уникальном индексе.
+ * Решение проверяет сервер (LabAnswers): без верного `answer` задание не засчитывается.
  */
 class LabController extends Controller
 {
-    public function __construct(private readonly Xp $xp) {}
+    public function __construct(private readonly Xp $xp, private readonly LabAnswers $answers) {}
 
     public function tasks(Request $request): JsonResponse
     {
@@ -33,12 +35,30 @@ class LabController extends Controller
         ])->all());
     }
 
+    /** Промежуточная проверка ответа без отметки и XP: подсказка «верно / неверно» для страницы. */
+    public function check(Request $request, string $code): JsonResponse
+    {
+        $task = DB::table('lab_tasks')->where('code', $code)->first();
+        if ($task === null || ! hash_equals($task->code, $code)) {
+            return response()->json(['error' => 'Задание не найдено'], 404);
+        }
+
+        return response()->json($this->answers->verify($code, $request->input('answer'), final: false));
+    }
+
     public function complete(Request $request, string $code): JsonResponse
     {
         $userId = $request->user()->id;
         $task = DB::table('lab_tasks')->where('code', $code)->first();
         if ($task === null || ! hash_equals($task->code, $code)) {
             return response()->json(['error' => 'Задание не найдено'], 404);
+        }
+        if (! $this->answers->supports($code)) {
+            return response()->json(['error' => 'Это задание пока нельзя засчитать'], 422);
+        }
+        $verdict = $this->answers->verify($code, $request->input('answer'));
+        if (! $verdict['correct']) {
+            return response()->json(['error' => 'Решение неверное', 'message' => $verdict['message']], 422);
         }
 
         // insertOrIgnore по уникальному (task_id, user_id): новая отметка — одна, XP не удваивается.

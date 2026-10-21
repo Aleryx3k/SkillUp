@@ -56,6 +56,8 @@ class AppServiceProvider extends ServiceProvider
         // Сдача теста: у ответа есть оракул «верно/неверно», безлимитные попытки позволяют подобрать ответ перебором.
         RateLimiter::for('quiz-submit', fn (Request $request) => Limit::perMinute($limits['quiz_submit'])->by('quiz-submit:'.($request->user()?->id ?? $request->ip())));
         // Загрузка видео и запуск субтитров: каждый вызов — минуты работы ffmpeg/whisper на сервере.
+        RateLimiter::for('lab', fn (Request $request) => Limit::perMinute($limits['lab'])->by('lab:'.($request->user()?->id ?? $request->ip())));
+
         RateLimiter::for('video-upload', fn (Request $request) => Limit::perMinute($limits['video_upload'])->by('video-upload:'.($request->user()?->id ?? $request->ip())));
         // Плейлист и подписанный ключ: каждый вызов читает хранилище и подписывает ссылки на сегменты.
         RateLimiter::for('video-playlist', fn (Request $request) => Limit::perMinute((int) config('skillup.rate_limits.video_playlist'))->by('video-playlist:'.($request->user()?->id ?? $request->ip())));

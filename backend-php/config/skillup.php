@@ -22,6 +22,7 @@ return [
         'two_factor' => (int) env('RATE_LIMIT_TWO_FACTOR', 5),
         'register_per_ip' => (int) env('RATE_LIMIT_REGISTER_PER_IP', 10),
         'quiz_submit' => (int) env('RATE_LIMIT_QUIZ_SUBMIT', 20),
+        'lab' => (int) env('RATE_LIMIT_LAB', 60),
         'video_upload' => (int) env('RATE_LIMIT_VIDEO_UPLOAD', 10),
         'video_playlist' => (int) env('RATE_LIMIT_VIDEO_PLAYLIST', 120),
         'video_key' => (int) env('RATE_LIMIT_VIDEO_KEY', 120),

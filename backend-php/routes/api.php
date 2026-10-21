@@ -98,7 +98,8 @@ Route::prefix('v1')->group(function (): void {
         Route::get('events', [EventController::class, 'index']);
         Route::post('events/{id}/rsvp', [EventController::class, 'rsvp']);
         Route::get('lab/tasks', [LabController::class, 'tasks']);
-        Route::post('lab/tasks/{code}/complete', [LabController::class, 'complete']);
+        Route::post('lab/tasks/{code}/check', [LabController::class, 'check'])->middleware('throttle:lab');
+        Route::post('lab/tasks/{code}/complete', [LabController::class, 'complete'])->middleware('throttle:lab');
         Route::get('me/notifications', [NotificationController::class, 'index']);
         Route::get('me/notifications/unread-count', [NotificationController::class, 'unreadCount']);
         Route::post('notifications/{id}/read', [NotificationController::class, 'read']);

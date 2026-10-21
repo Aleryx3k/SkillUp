@@ -6,6 +6,8 @@ import { api } from "../api";
 type LabTask = { code: string; title: string; hint: string | null; rewardXp: number; completed: boolean; completedAt: string | null };
 // Ответ POST /lab/tasks/:code/complete.
 type CompleteResponse = { ok: boolean; alreadyDone: boolean; rewardXp: number };
+// Вердикт сервера по ответу (POST /lab/tasks/:code/check): верные ответы в браузере не хранятся.
+type Verdict = { correct: boolean; message: string };
 
 /** Текст ошибки для пользователя: сбой сети (fetch бросает TypeError по-английски) переводим. */
 function messageOf(err: unknown, fallback: string) {
@@ -37,8 +39,13 @@ const grayHex = (lightness: number) => {
 };
 
 /* ================================================================ мини-игры */
-// Каждая игра сообщает о решении через onSolved и не знает о сервере. Решённое (или уже выполненное) задание заблокировано.
-type GameProps = { onSolved: () => void; done: boolean };
+// Игра показывает задание, а правильность ответа узнаёт у сервера через verify; о решении сообщает через onSolved
+// (с тем же ответом: сервер проверяет его ещё раз при отметке). Решённое (или уже выполненное) задание заблокировано.
+type GameProps = {
+  verify: (answer: unknown) => Promise<Verdict>;
+  onSolved: (answer: unknown) => void;
+  done: boolean;
+};
 
 const tile =
   "rounded-lg border border-slate-300 px-3 py-2 text-left font-mono text-sm transition hover:bg-neon-50 disabled:cursor-not-allowed disabled:opacity-50";
@@ -56,19 +63,22 @@ function Feedback({ text, ok }: { text: string; ok?: boolean }) {
 const ORDER_LINES = ['def greet(name):', '    message = "Привет, " + name', "    return message", 'print(greet("Аня"))'];
 const ORDER_SHUFFLED = [3, 1, 0, 2]; // фиксированная перестановка: задание воспроизводимо
 
-function OrderGame({ onSolved, done }: GameProps) {
+function OrderGame({ verify, onSolved, done }: GameProps) {
   const [picked, setPicked] = useState<number[]>([]);
   const [msg, setMsg] = useState("");
   const [solved, setSolved] = useState(false);
-  const locked = done || solved;
+  const [busy, setBusy] = useState(false);
+  const locked = done || solved || busy;
 
-  const check = () => {
-    if (picked.every((line, i) => line === i)) {
+  const check = async () => {
+    setBusy(true);
+    const v = await verify(picked);
+    setBusy(false);
+    setMsg(v.message);
+    if (v.correct) {
       setSolved(true);
-      setMsg("Верно: определение, тело и вызов в нужном порядке.");
-      onSolved();
+      onSolved(picked);
     } else {
-      setMsg("Порядок неверный. Функцию сначала определяют, потом вызывают.");
       setPicked([]);
     }
   };
@@ -92,7 +102,7 @@ function OrderGame({ onSolved, done }: GameProps) {
         ))}
       </ol>
       <div className="mt-3 flex gap-2">
-        <button type="button" className="btn btn-primary btn-sm" disabled={locked || picked.length !== ORDER_LINES.length} onClick={check}>
+        <button type="button" className="btn btn-primary btn-sm" disabled={locked || picked.length !== ORDER_LINES.length} onClick={() => void check()}>
           Проверить
         </button>
         <button type="button" className="btn btn-outline btn-sm" disabled={locked || picked.length === 0} onClick={() => setPicked([])}>
@@ -106,20 +116,21 @@ function OrderGame({ onSolved, done }: GameProps) {
 
 /** bg: найдите строку с ошибкой. */
 const BUG_LINES = ["def total(items):", "    s = 0", "    for x in items:", "        s += x", "        return s"];
-const BUG_LINE = 4;
 
-function BugGame({ onSolved, done }: GameProps) {
+function BugGame({ verify, onSolved, done }: GameProps) {
   const [msg, setMsg] = useState("");
   const [solved, setSolved] = useState(false);
-  const locked = done || solved;
+  const [busy, setBusy] = useState(false);
+  const locked = done || solved || busy;
 
-  const pick = (i: number) => {
-    if (i === BUG_LINE) {
+  const pick = async (i: number) => {
+    setBusy(true);
+    const v = await verify(i);
+    setBusy(false);
+    setMsg(v.message);
+    if (v.correct) {
       setSolved(true);
-      setMsg("Верно: return внутри цикла завершает функцию после первого элемента.");
-      onSolved();
-    } else {
-      setMsg(`Строка ${i + 1} в порядке. Посмотрите, что происходит внутри цикла.`);
+      onSolved(i);
     }
   };
 
@@ -128,7 +139,7 @@ function BugGame({ onSolved, done }: GameProps) {
       <p className="field-label">Нажмите на строку с ошибкой</p>
       <div className="grid gap-1">
         {BUG_LINES.map((text, i) => (
-          <button key={i} type="button" className={tile} disabled={locked} aria-label={`Строка ${i + 1}: ${text.trim()}`} onClick={() => pick(i)}>
+          <button key={i} type="button" className={tile} disabled={locked} aria-label={`Строка ${i + 1}: ${text.trim()}`} onClick={() => void pick(i)}>
             <span className="mr-3 text-slate-400">{i + 1}</span>
             <pre className="inline whitespace-pre-wrap">{text}</pre>
           </button>
@@ -143,21 +154,24 @@ function BugGame({ onSolved, done }: GameProps) {
 const CONTRAST_BG = "#7b8cff";
 const AA = 4.5;
 
-function ContrastGame({ onSolved, done }: GameProps) {
+function ContrastGame({ verify, onSolved, done }: GameProps) {
   const [lightness, setLightness] = useState(75);
   const [msg, setMsg] = useState("");
   const [solved, setSolved] = useState(false);
-  const locked = done || solved;
+  const [busy, setBusy] = useState(false);
+  const locked = done || solved || busy;
   const color = grayHex(lightness);
   const ratio = contrastRatio(color, CONTRAST_BG);
 
-  const check = () => {
-    if (ratio >= AA) {
+  // Показываемое число считается здесь (формула WCAG открытая), но засчитывает решение сервер.
+  const check = async () => {
+    setBusy(true);
+    const v = await verify(lightness);
+    setBusy(false);
+    setMsg(v.message);
+    if (v.correct) {
       setSolved(true);
-      setMsg(`Верно: контраст ${ratio.toFixed(1)}:1 проходит уровень AA.`);
-      onSolved();
-    } else {
-      setMsg(`Контраст ${ratio.toFixed(1)}:1 ниже 4,5:1. Сделайте текст темнее или светлее.`);
+      onSolved(lightness);
     }
   };
 
@@ -173,7 +187,7 @@ function ContrastGame({ onSolved, done }: GameProps) {
       <p className="mt-1 text-sm text-slate-600">
         Контраст: <b className="tabular-nums">{ratio.toFixed(1)}:1</b> <span className={`chip ${ratio >= AA ? "chip-ok" : ""}`}>{ratio >= AA ? "AA пройден" : "ниже AA"}</span>
       </p>
-      <button type="button" className="btn btn-primary btn-sm mt-3" disabled={locked} onClick={check}>
+      <button type="button" className="btn btn-primary btn-sm mt-3" disabled={locked} onClick={() => void check()}>
         Проверить
       </button>
       <Feedback text={msg} ok={solved} />
@@ -183,38 +197,38 @@ function ContrastGame({ onSolved, done }: GameProps) {
 
 /** mm: найдите пары «структура — скобки». */
 const PAIR_LEFT = [
-  { id: "list", label: "list", brackets: "[]" },
-  { id: "dict", label: "dict", brackets: "{}" },
-  { id: "tuple", label: "tuple", brackets: "()" },
+  { id: "list", label: "list" },
+  { id: "dict", label: "dict" },
+  { id: "tuple", label: "tuple" },
 ];
 const PAIR_RIGHT = ["{}", "()", "[]"]; // фиксированный порядок: задание воспроизводимо
 
-function PairsGame({ onSolved, done }: GameProps) {
+function PairsGame({ verify, onSolved, done }: GameProps) {
   const [selected, setSelected] = useState<string | null>(null);
-  const [matched, setMatched] = useState<string[]>([]);
+  const [matched, setMatched] = useState<Record<string, string>>({}); // структура → найденные скобки
   const [msg, setMsg] = useState("");
-  const solved = matched.length === PAIR_LEFT.length;
-  const locked = done || solved;
+  const [busy, setBusy] = useState(false);
+  const solved = Object.keys(matched).length === PAIR_LEFT.length;
+  const locked = done || solved || busy;
 
-  const chooseRight = (brackets: string) => {
+  const chooseRight = async (brackets: string) => {
     if (!selected) {
       setMsg("Сначала выберите структуру слева.");
       return;
     }
-    const left = PAIR_LEFT.find((p) => p.id === selected)!;
-    if (left.brackets === brackets) {
-      const next = [...matched, left.id];
+    const id = selected;
+    setBusy(true);
+    const v = await verify({ [id]: brackets });
+    setBusy(false);
+    setSelected(null);
+    setMsg(v.message);
+    if (v.correct) {
+      const next = { ...matched, [id]: brackets };
       setMatched(next);
-      setSelected(null);
-      if (next.length === PAIR_LEFT.length) {
+      if (Object.keys(next).length === PAIR_LEFT.length) {
         setMsg("Верно: все пары найдены.");
-        onSolved();
-      } else {
-        setMsg(`${left.label} — ${brackets}. Дальше.`);
+        onSolved(next);
       }
-    } else {
-      setSelected(null);
-      setMsg(`${left.label} — не ${brackets}. Попробуйте ещё раз.`);
     }
   };
 
@@ -228,7 +242,7 @@ function PairsGame({ onSolved, done }: GameProps) {
               type="button"
               className={`${tile} ${selected === p.id ? "bg-lm text-ink" : ""}`}
               aria-pressed={selected === p.id}
-              disabled={locked || matched.includes(p.id)}
+              disabled={locked || p.id in matched}
               onClick={() => setSelected(p.id)}
             >
               {p.label}
@@ -237,7 +251,7 @@ function PairsGame({ onSolved, done }: GameProps) {
         </div>
         <div className="grid gap-2" role="group" aria-label="Скобки">
           {PAIR_RIGHT.map((b) => (
-            <button key={b} type="button" className={tile} disabled={locked || matched.some((id) => PAIR_LEFT.find((p) => p.id === id)!.brackets === b)} onClick={() => chooseRight(b)}>
+            <button key={b} type="button" className={tile} disabled={locked || Object.values(matched).includes(b)} onClick={() => void chooseRight(b)}>
               {b}
             </button>
           ))}
@@ -275,11 +289,21 @@ export default function Practice() {
     void load();
   }, [load]);
 
-  /** Решение отправляется один раз: повторная отметка сервером не начисляет XP. */
-  const solved = async (task: LabTask) => {
+  /** Вердикт сервера по ответу. Сбой сети или лимит запросов превращаются в сообщение об ошибке, а не в «неверно». */
+  const verify = async (task: LabTask, answer: unknown): Promise<Verdict> => {
     setNotice(null);
     try {
-      const res = await api<CompleteResponse>(`/lab/tasks/${encodeURIComponent(task.code)}/complete`, { method: "POST" });
+      return await api<Verdict>(`/lab/tasks/${encodeURIComponent(task.code)}/check`, { method: "POST", body: JSON.stringify({ answer }) });
+    } catch (err) {
+      return { correct: false, message: `Не удалось проверить ответ: ${messageOf(err, "ошибка сервера")}` };
+    }
+  };
+
+  /** Решение отправляется один раз: повторная отметка сервером не начисляет XP, а ответ сервер проверяет заново. */
+  const solved = async (task: LabTask, answer: unknown) => {
+    setNotice(null);
+    try {
+      const res = await api<CompleteResponse>(`/lab/tasks/${encodeURIComponent(task.code)}/complete`, { method: "POST", body: JSON.stringify({ answer }) });
       setTasks((list) => (list ? list.map((t) => (t.code === task.code ? { ...t, completed: true } : t)) : list));
       setNotice({ ok: true, text: res.alreadyDone ? `«${task.title}» уже была засчитана.` : `Задание засчитано: +${res.rewardXp} XP.` });
     } catch (err) {
@@ -342,7 +366,7 @@ export default function Practice() {
                 )}
               </div>
               <div className="mt-4">
-                {game ? game({ done: task.completed, onSolved: () => void solved(task) }) : <p className="text-sm text-slate-500">Это задание появится в ближайшем обновлении.</p>}
+                {game ? game({ done: task.completed, verify: (a) => verify(task, a), onSolved: (a) => void solved(task, a) }) : <p className="text-sm text-slate-500">Это задание появится в ближайшем обновлении.</p>}
               </div>
             </section>
           );

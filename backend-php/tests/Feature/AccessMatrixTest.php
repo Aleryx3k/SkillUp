@@ -60,6 +60,7 @@ const SIGNED_IN_ROUTES = [
     'GET v1/events',
     'POST v1/events/{id}/rsvp',
     'GET v1/lab/tasks',
+    'POST v1/lab/tasks/{code}/check',
     'POST v1/lab/tasks/{code}/complete',
     'GET v1/me/notifications',
     'GET v1/me/notifications/unread-count',

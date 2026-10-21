@@ -221,6 +221,53 @@ it('удаление события: преподаватель и админ, �
 
 // ---------------------------------------------------------------- практика
 
+it('практика: решение проверяет сервер — без верного ответа XP не начисляется, подсказка check ничего не отмечает', function () {
+    foreach (['pz', 'bg', 'ct', 'mm'] as $i => $code) {
+        labTask($code, $i + 1);
+    }
+    $student = User::factory()->create();
+    $post = fn (string $code, string $action, array $body) => $this->postJson("/v1/lab/tasks/{$code}/{$action}", $body, bearer($student));
+    $xp = fn () => DB::table('lab_completions')->where('user_id', $student->id)->count();
+
+    // Пустой запрос (как раньше) и неверные ответы не засчитываются; ответ приходит с объяснением.
+    $post('pz', 'complete', [])->assertStatus(422)->assertJsonPath('error', 'Решение неверное');
+    $post('pz', 'complete', ['answer' => [3, 1, 0, 2]])->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'Порядок неверный'));
+    $post('pz', 'complete', ['answer' => ['0', '1', '2', '3']])->assertStatus(422); // строки вместо чисел
+    $post('bg', 'complete', ['answer' => 1])->assertStatus(422)->assertJsonPath('message', 'Строка 2 в порядке. Посмотрите, что происходит внутри цикла.');
+    $post('bg', 'complete', ['answer' => '4'])->assertStatus(422);
+    $post('ct', 'complete', ['answer' => 75])->assertStatus(422);
+    $post('ct', 'complete', ['answer' => 500])->assertStatus(422);
+    $post('mm', 'complete', ['answer' => ['list' => '[]']])->assertStatus(422)->assertJsonPath('message', 'Найдены не все пары.');
+    $post('mm', 'complete', ['answer' => ['dict' => '[]', 'list' => '[]', 'tuple' => '()']])->assertStatus(422);
+    $post('mm', 'complete', ['answer' => ['list' => '[]', 'dict' => '{}', 'tuple' => '()', 'set' => '{}']])->assertStatus(422);
+    expect($xp())->toBe(0);
+
+    // check: только вердикт, без отметки.
+    $post('bg', 'check', ['answer' => 4])->assertOk()->assertJson(['correct' => true]);
+    $post('bg', 'check', ['answer' => 0])->assertOk()->assertJson(['correct' => false]);
+    $post('mm', 'check', ['answer' => ['dict' => '{}']])->assertOk()->assertJson(['correct' => true, 'message' => 'dict — {}. Дальше.']);
+    $post('mm', 'check', ['answer' => ['dict' => '[]']])->assertOk()->assertJson(['correct' => false, 'message' => 'dict — не []. Попробуйте ещё раз.']);
+    $post('nope', 'check', ['answer' => 1])->assertStatus(404);
+    expect($xp())->toBe(0);
+
+    // Верные решения засчитываются, контраст — по расчёту сервера (тёмный текст проходит AA, светлый нет).
+    $post('pz', 'complete', ['answer' => [0, 1, 2, 3]])->assertOk()->assertJson(['rewardXp' => 25]);
+    $post('bg', 'complete', ['answer' => 4])->assertOk()->assertJson(['rewardXp' => 25]);
+    $post('ct', 'complete', ['answer' => 10])->assertOk()->assertJson(['rewardXp' => 25]);
+    $post('mm', 'complete', ['answer' => ['tuple' => '()', 'list' => '[]', 'dict' => '{}']])->assertOk()->assertJson(['rewardXp' => 25]);
+    expect($xp())->toBe(4);
+    // Повторное верное решение XP не добавляет; неверное после выполнения всё равно отклоняется.
+    $post('bg', 'complete', ['answer' => 4])->assertOk()->assertJson(['alreadyDone' => true, 'rewardXp' => 0]);
+    $post('bg', 'complete', ['answer' => 0])->assertStatus(422);
+});
+
+it('практика: задание без проверки на сервере не засчитывается', function () {
+    labTask('zz', 1);
+    $student = User::factory()->create();
+    $this->postJson('/v1/lab/tasks/zz/complete', ['answer' => 1], bearer($student))->assertStatus(422)->assertJsonPath('error', 'Это задание пока нельзя засчитать');
+    expect(DB::table('lab_completions')->count())->toBe(0);
+});
+
 it('практика: список с отметками; выполнение даёт XP один раз; 404 неизвестное задание; код чувствителен к регистру', function () {
     labTask('bg', 2);
     labTask('pz', 1);
@@ -231,17 +278,17 @@ it('практика: список с отметками; выполнение �
         ->and(array_keys($list->json('0')))->toEqualCanonicalizing(['code', 'title', 'hint', 'rewardXp', 'completed', 'completedAt'])
         ->and($list->json('0'))->toMatchArray(['completed' => false, 'completedAt' => null, 'rewardXp' => 25]);
 
-    $done = $this->postJson('/v1/lab/tasks/pz/complete', [], bearer($student))->assertOk();
+    $done = $this->postJson('/v1/lab/tasks/pz/complete', ['answer' => [0, 1, 2, 3]], bearer($student))->assertOk();
     expect($done->json())->toMatchArray(['ok' => true, 'alreadyDone' => false, 'rewardXp' => 25])
         ->and($done->json('xp.lab'))->toBe(25)
         ->and(DB::table('activity_days')->where('user_id', $student->id)->count())->toBe(1);
-    $again = $this->postJson('/v1/lab/tasks/pz/complete', [], bearer($student))->assertOk();
+    $again = $this->postJson('/v1/lab/tasks/pz/complete', ['answer' => [0, 1, 2, 3]], bearer($student))->assertOk();
     expect($again->json())->toMatchArray(['alreadyDone' => true, 'rewardXp' => 0])->and($again->json('xp.lab'))->toBe(25);
 
     $tasks = $this->getJson('/v1/lab/tasks', bearer($student))->json();
     expect($tasks[0]['completed'])->toBeTrue()->and($tasks[0]['completedAt'])->toMatch('/Z$/')->and($tasks[1]['completed'])->toBeFalse();
-    $this->postJson('/v1/lab/tasks/nope/complete', [], bearer($student))->assertStatus(404)->assertExactJson(['error' => 'Задание не найдено']);
-    $this->postJson('/v1/lab/tasks/PZ/complete', [], bearer($student))->assertStatus(404);
+    $this->postJson('/v1/lab/tasks/nope/complete', ['answer' => [0, 1, 2, 3]], bearer($student))->assertStatus(404)->assertExactJson(['error' => 'Задание не найдено']);
+    $this->postJson('/v1/lab/tasks/PZ/complete', ['answer' => [0, 1, 2, 3]], bearer($student))->assertStatus(404);
 });
 
 // ---------------------------------------------------------------- уведомления
@@ -327,7 +374,7 @@ it('XP: урок 10, балл теста 4 (а не процент), задан�
     submitQuiz($student, $fx, 'all')->assertOk(); // ещё 8 баллов = 32 XP, всего 48, а не 100×4 + 50×4
     expect($this->getJson('/v1/rating/me', bearer($student))->json('xp.quizzes'))->toBe(48);
 
-    $this->postJson('/v1/lab/tasks/pz/complete', [], bearer($student))->assertOk();
+    $this->postJson('/v1/lab/tasks/pz/complete', ['answer' => [0, 1, 2, 3]], bearer($student))->assertOk();
     $event = makeEvent();
     $this->postJson("/v1/events/{$event->id}/rsvp", [], bearer($student))->assertOk();
     $lesson = $fx['lesson'];
@@ -348,7 +395,7 @@ it('таблица лидеров: только студенты, по XP, пр�
     $v = $mk('Вера', '  Звезда ');
     User::factory()->teacher()->create(['full_name' => 'Учитель']);
     labTask('pz');
-    $this->postJson('/v1/lab/tasks/pz/complete', [], bearer($v))->assertOk(); // 25 XP
+    $this->postJson('/v1/lab/tasks/pz/complete', ['answer' => [0, 1, 2, 3]], bearer($v))->assertOk(); // 25 XP
 
     $res = $this->getJson('/v1/rating', bearer($b))->assertOk();
     expect(array_column($res->json('rows'), 'name'))->toBe(['Звезда', 'Анна', 'Борис', 'Ёлкин'])
@@ -411,7 +458,7 @@ it('таблица лидеров: кэш на заданное время, пр
 
     config(['skillup.rating_cache_ttl' => 60]);
     expect($this->getJson('/v1/rating', bearer($a))->json('myRank'))->toBe(1);
-    $this->postJson('/v1/lab/tasks/pz/complete', [], bearer($b))->assertOk();
+    $this->postJson('/v1/lab/tasks/pz/complete', ['answer' => [0, 1, 2, 3]], bearer($b))->assertOk();
     // Таблица закэширована: место ещё старое, а своё XP в сводке уже свежее.
     expect($this->getJson('/v1/rating', bearer($a))->json('myRank'))->toBe(1)
         ->and($this->getJson('/v1/rating/me', bearer($b))->json('xp.lab'))->toBe(25);
@@ -419,7 +466,7 @@ it('таблица лидеров: кэш на заданное время, пр
     expect($this->getJson('/v1/rating', bearer($a))->json('myRank'))->toBe(2);
 
     config(['skillup.rating_cache_ttl' => 0]);
-    $this->postJson('/v1/lab/tasks/pz/complete', [], bearer($a))->assertOk();
+    $this->postJson('/v1/lab/tasks/pz/complete', ['answer' => [0, 1, 2, 3]], bearer($a))->assertOk();
     $this->postJson('/v1/me/activity', [], bearer($a));
     expect($this->getJson('/v1/rating', bearer($a))->json('rows.0.xp'))->toBe(25);
 });
