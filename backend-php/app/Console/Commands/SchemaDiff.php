@@ -39,6 +39,7 @@ class SchemaDiff extends Command
         'type:users.totp_secret' => ['text', 'секрет 2FA хранится зашифрованным'],
         'type:video_keys.key_hex' => ['text', 'ключ HLS хранится зашифрованным'],
         'extra-column:questions.order_num' => ['int NOT NULL', 'порядок вопросов в тесте'],
+        'extra-table:webinar_chat_flags' => [null, 'баны и мьюты чата вебинара хранятся в базе и переживают перезапуск (в Node жили в памяти)'],
         'extra-column:certificates.student_name' => ['varchar(255) NULL', 'ФИО на момент выдачи сертификата'],
         'extra-column:certificates.course_title' => ['varchar(255) NULL', 'название курса на момент выдачи сертификата'],
     ];

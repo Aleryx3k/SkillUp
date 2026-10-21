@@ -49,6 +49,9 @@ final class WebinarHub
 
     private const MAX_FLAGGED_PER_ROOM = 1000;
 
+    /** Сколько участников присутствие перечисляет поимённо: в комнате на 500 человек полный список (45 КБ) каждому был бы лавиной. */
+    private const PRESENCE_LIST_MAX = 100;
+
     private const WEBINAR_CACHE_TTL = 300;
 
     private const MISSING_CACHE_MAX = 1000;
@@ -80,7 +83,27 @@ final class WebinarHub
     private int $seq = 0;
 
     /** @param ?Closure(): float $clock секунды с долями; подменяется в тестах */
+    /** @var ?Closure(float, Closure): void отложенный запуск (секунды, действие); без него присутствие рассылается сразу (тесты) */
+    private ?Closure $scheduler = null;
+
+    /** @var array<string, true> */
+    private array $presencePending = [];
+
+    /** @var array<string, true> комнаты, для которых баны и мьюты уже прочитаны из базы */
+    private array $flagsLoaded = [];
+
     public function __construct(private readonly JwtTokens $tokens, private readonly ?Closure $clock = null) {}
+
+    /**
+     * Присутствие (полный список участников всем) при входе сотен людей дорого: n входов дают n² кадров. С планировщиком
+     * частые изменения склеиваются: одна рассылка не чаще раза в 0,25 с (в большой комнате реже: 2 мс на участника, до 2 с).
+     *
+     * @param  Closure(float, Closure): void  $after
+     */
+    public function useScheduler(Closure $after): void
+    {
+        $this->scheduler = $after;
+    }
 
     /** @param Closure(string): void $sink */
     public function connect(Closure $sink, ?Closure $closer = null): ChatConnection
@@ -190,6 +213,7 @@ final class WebinarHub
             return;
         }
         $key = $who['userId'] ?? $who['name'];
+        $this->loadFlags($room, $webinar['id']);
 
         if (isset($this->banned[$room][$key])) {
             $conn->send(['type' => 'error', 'room' => $room, 'text' => 'Вы отключены от чата этим вебинаром.']);
@@ -473,6 +497,7 @@ final class WebinarHub
         switch ($action) {
             case 'mute':
                 $this->flag($this->muted, $room, $target);
+                $this->saveFlag($room, 'mute', $target, true);
                 break;
             case 'ban':
                 // Ведущего и администратора забанить нельзя (иначе ведущий мог бы выгнать ведущего по id из presence).
@@ -482,6 +507,7 @@ final class WebinarHub
                     }
                 }
                 $this->flag($this->banned, $room, $target);
+                $this->saveFlag($room, 'ban', $target, true);
                 $kicked = array_filter($this->rooms[$room] ?? [], fn (ChatConnection $c) => $this->identity($c) === $target);
                 $this->deliver($room, ['type' => 'mod', 'room' => $room, 'action' => $action, 'target' => $target, 'by' => $conn->name]);
                 foreach ($kicked as $c) {
@@ -491,14 +517,48 @@ final class WebinarHub
                 return;
             case 'unmute':
                 unset($this->muted[$room][$target]);
+                $this->saveFlag($room, 'mute', $target, false);
                 break;
             case 'unban':
                 unset($this->banned[$room][$target]);
+                $this->saveFlag($room, 'ban', $target, false);
                 break;
             default:
                 return;
         }
         $this->deliver($room, ['type' => 'mod', 'room' => $room, 'action' => $action, 'target' => $target, 'by' => $conn->name]);
+    }
+
+    /** Баны и мьюты комнаты из базы: они переживают перезапуск процесса (раньше жили только в памяти и терялись). */
+    private function loadFlags(string $room, string $webinarId): void
+    {
+        if (isset($this->flagsLoaded[$room])) {
+            return;
+        }
+        foreach ($this->db(fn () => DB::table('webinar_chat_flags')->where('webinar_id', $webinarId)->get(['kind', 'target'])) as $row) {
+            if ($row->kind === 'ban') {
+                $this->flag($this->banned, $room, $row->target);
+            } else {
+                $this->flag($this->muted, $room, $row->target);
+            }
+        }
+        $this->flagsLoaded[$room] = true;
+    }
+
+    private function saveFlag(string $room, string $kind, string $target, bool $on): void
+    {
+        $webinar = $this->webinar($room);
+        if ($webinar === null) {
+            return;
+        }
+        $this->db(function () use ($webinar, $kind, $target, $on): void {
+            $where = ['webinar_id' => $webinar['id'], 'kind' => $kind, 'target' => $target];
+            if ($on) {
+                DB::table('webinar_chat_flags')->insertOrIgnore($where + ['id' => (string) \Illuminate\Support\Str::uuid7(), 'created_at' => Carbon::now('UTC')->format('Y-m-d H:i:s.v')]);
+            } else {
+                DB::table('webinar_chat_flags')->where($where)->delete();
+            }
+        });
     }
 
     /** @param array<string, array<string, true>> $bucket */
@@ -518,12 +578,35 @@ final class WebinarHub
 
     private function presence(string $room): void
     {
-        $users = array_values(array_map(
-            fn (ChatConnection $c) => ['id' => $c->userId, 'name' => $c->name, 'role' => $c->role],
-            $this->rooms[$room] ?? [],
-        ));
+        if ($this->scheduler === null) {
+            $this->broadcastPresence($room);
+
+            return;
+        }
+        if (isset($this->presencePending[$room])) {
+            return; // уже запланирована: в неё попадёт и это изменение
+        }
+        $this->presencePending[$room] = true;
+        $delay = min(2.0, max(0.25, count($this->rooms[$room] ?? []) * 0.002));
+        ($this->scheduler)($delay, function () use ($room): void {
+            unset($this->presencePending[$room]);
+            $this->broadcastPresence($room);
+        });
+    }
+
+    private function broadcastPresence(string $room): void
+    {
+        $members = array_values($this->rooms[$room] ?? []);
+        $count = count($members);
+        if ($count > self::PRESENCE_LIST_MAX) {
+            // Поимённо — ведущие и поднявшие руку (они нужны всегда), затем остальные в порядке входа; `count` остаётся точным.
+            $hands = $this->hands[$room] ?? [];
+            usort($members, fn (ChatConnection $a, ChatConnection $b) => [$b->moderator, isset($hands[$this->identity($b)])] <=> [$a->moderator, isset($hands[$this->identity($a)])]);
+            $members = array_slice($members, 0, self::PRESENCE_LIST_MAX);
+        }
+        $users = array_map(fn (ChatConnection $c) => ['id' => $c->userId, 'name' => $c->name, 'role' => $c->role], $members);
         // Руки добавляются к presence: клиент рисует список желающих выйти на связь.
-        $this->deliver($room, ['type' => 'presence', 'room' => $room, 'count' => count($users), 'users' => $users, 'hands' => array_map('strval', array_keys($this->hands[$room] ?? []))]);
+        $this->deliver($room, ['type' => 'presence', 'room' => $room, 'count' => $count, 'users' => $users, 'hands' => array_map('strval', array_keys($this->hands[$room] ?? []))] + ($count > self::PRESENCE_LIST_MAX ? ['truncated' => true] : []));
     }
 
     private function roster(string $room): array
@@ -538,9 +621,14 @@ final class WebinarHub
 
     private function deliver(string $room, array $payload, ?string $exceptId = null): void
     {
-        foreach ($this->rooms[$room] ?? [] as $conn) {
+        $recipients = $this->rooms[$room] ?? [];
+        if ($recipients === []) {
+            return;
+        }
+        $json = ChatConnection::encode($payload); // один раз на всех: в комнате на 500 человек это 500 кодирований меньше на каждый кадр
+        foreach ($recipients as $conn) {
             if ($conn->id !== $exceptId) {
-                $conn->send($payload);
+                $conn->sendRaw($json);
             }
         }
     }

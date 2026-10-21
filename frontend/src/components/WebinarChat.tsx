@@ -13,6 +13,7 @@ type Incoming = {
   at?: string;
   count?: number;
   users?: Peer[];
+  truncated?: boolean;
   messageId?: string;
   target?: string;
   action?: string;
@@ -36,6 +37,8 @@ export default function WebinarChat({
 }) {
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [users, setUsers] = useState<Peer[]>([]);
+  // Число участников берём у сервера: в большой комнате список поимённо неполный (до 100), а счётчик точный.
+  const [online, setOnline] = useState(0);
   const [text, setText] = useState("");
   const [connected, setConnected] = useState(false);
   const [notice, setNotice] = useState("");
@@ -83,6 +86,7 @@ export default function WebinarChat({
         ]);
       } else if (m.type === "presence") {
         setUsers(m.users || []);
+        setOnline(typeof m.count === "number" ? m.count : (m.users || []).length);
       } else if (m.type === "roster" && m.muted) {
         setMuted(m.muted);
       } else if (m.type === "error" && m.text) {
@@ -129,7 +133,7 @@ export default function WebinarChat({
       <div className="px-4 py-3 border-b flex justify-between items-center">
         <span className="font-bold text-sm">Чат вебинара</span>
         <span className={`text-xs font-semibold ${connected ? "text-emerald-600" : "text-slate-500"}`}>
-          {connected ? `● онлайн: ${users.length}` : "○ подключение..."}
+          {connected ? `● онлайн: ${online}` : "○ подключение..."}
         </span>
       </div>
 
@@ -138,7 +142,7 @@ export default function WebinarChat({
       )}
 
       {users.length > 0 && (
-        <div className="px-4 py-2 border-b text-xs text-slate-500 flex flex-wrap gap-2 items-center">
+        <div className="max-h-24 overflow-y-auto px-4 py-2 border-b text-xs text-slate-500 flex flex-wrap gap-2 items-center">
           {users.map((u, i) => {
             const key = targetOf(u);
             const isMuted = muted.includes(key);
@@ -164,6 +168,7 @@ export default function WebinarChat({
               </span>
             );
           })}
+          {online > users.length && <span className="text-slate-400">и ещё {online - users.length}</span>}
         </div>
       )}
 

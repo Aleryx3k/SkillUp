@@ -501,3 +501,124 @@ it('ревью: подключения, не вошедшие в комнату,
 
     expect($closed)->toBe(['silent']);
 });
+
+it('присутствие склеивается: серия входов даёт одну рассылку с полным списком, задержка растёт с размером комнаты', function () {
+    [$teacher, , $student, $webinar] = webinarSetup();
+    $queue = [];
+    $hub = newHub();
+    $hub->useScheduler(function (float $seconds, Closure $action) use (&$queue) {
+        $queue[] = [$seconds, $action];
+    });
+    $room = $webinar->room_name;
+
+    $t = joined($hub, $room, $teacher);
+    $s1 = joined($hub, $room, $student);
+    $s2 = joined($hub, $room, $student);
+    $s3 = joined($hub, $room, null, 'Гость');
+
+    expect($queue)->toHaveCount(1)->and($queue[0][0])->toBe(0.25) // одна запланированная рассылка на все входы
+        ->and($t->of('presence'))->toBe([]); // пока не сработал таймер, присутствия нет (roster при входе приходит сразу)
+    expect($t->last('roster'))->not->toBeNull();
+
+    ($queue[0][1])();
+
+    $p = $t->last('presence');
+    expect($p['count'])->toBe(4)->and($t->of('presence'))->toHaveCount(1)->and($s3->of('presence'))->toHaveCount(1)
+        ->and($s3->last('presence')['users'])->toBe($p['users']); // всем одинаковый кадр
+
+    // После срабатывания следующее изменение снова планирует рассылку.
+    $hub->close($s1->conn);
+    expect($queue)->toHaveCount(2);
+    ($queue[1][1])();
+    expect($t->last('presence')['count'])->toBe(3);
+});
+
+it('задержка присутствия растёт с размером комнаты: 0,25 с в малой, 2 мс на участника в большой', function () {
+    [, , $student, $webinar] = webinarSetup();
+    $queue = [];
+    $hub = newHub();
+    $hub->useScheduler(function (float $seconds, Closure $action) use (&$queue) {
+        $queue[] = [$seconds, $action];
+    });
+    $token = substr(bearer($student)['Authorization'], 7);
+    $join = function () use ($hub, $webinar, $token) {
+        $c = $hub->connect(fn () => null);
+        $hub->onMessage($c, json_encode(['type' => 'join', 'room' => $webinar->room_name, 'token' => $token]));
+    };
+
+    for ($i = 0; $i < 300; $i++) {
+        $join();
+    }
+    expect($queue)->toHaveCount(1)->and($queue[0][0])->toBe(0.25); // вся серия входов — одна рассылка
+
+    ($queue[0][1])();
+    $join(); // 301-й участник: рассылка планируется заново, задержка по размеру комнаты
+    expect($queue)->toHaveCount(2)->and($queue[1][0])->toBe(301 * 0.002);
+});
+
+it('в большой комнате присутствие перечисляет поимённо не больше 100: ведущий в списке, count точный, truncated', function () {
+    [$teacher, , $student, $webinar] = webinarSetup();
+    $queue = [];
+    $hub = newHub();
+    $hub->useScheduler(function (float $seconds, Closure $action) use (&$queue) {
+        $queue[] = [$seconds, $action];
+    });
+    $room = $webinar->room_name;
+    $token = substr(bearer($student)['Authorization'], 7);
+    for ($i = 0; $i < 149; $i++) {
+        $c = $hub->connect(fn () => null);
+        $hub->onMessage($c, json_encode(['type' => 'join', 'room' => $room, 'token' => $token]));
+    }
+    $t = joined($hub, $room, $teacher); // ведущий входит последним, но в список попадает первым
+    ($queue[0][1])();
+
+    $p = $t->last('presence');
+    expect($p['count'])->toBe(150)->and($p['users'])->toHaveCount(100)->and($p['truncated'])->toBeTrue()
+        ->and($p['users'][0]['role'])->toBe('TEACHER');
+});
+
+it('баны и мьюты переживают перезапуск процесса: хранятся в базе и подхватываются при первом входе в комнату', function () {
+    [$teacher, , $student, $webinar] = webinarSetup();
+    $room = $webinar->room_name;
+    $hub = newHub();
+    $t = joined($hub, $room, $teacher);
+    $s = joined($hub, $room, $student);
+
+    say($hub, $t, ['type' => 'mod', 'room' => $room, 'action' => 'mute', 'target' => $student->id]);
+    say($hub, $t, ['type' => 'mod', 'room' => $room, 'action' => 'mute', 'target' => $student->id]); // повтор не плодит строки
+    say($hub, $t, ['type' => 'mod', 'room' => $room, 'action' => 'ban', 'target' => 'Хулиган']);
+    expect(DB::table('webinar_chat_flags')->where('webinar_id', $webinar->id)->count())->toBe(2);
+
+    // «Перезапуск»: новый хаб без памяти.
+    $fresh = newHub();
+    $t2 = joined($fresh, $room, $teacher);
+    $s2 = joined($fresh, $room, $student);
+    say($fresh, $s2, ['type' => 'message', 'room' => $room, 'text' => 'я приглушён?']);
+    expect($s2->last('error')['text'])->toBe('Вы приглушены ведущим.')
+        ->and(joined($fresh, $room, null, 'Хулиган')->last('error')['text'])->toBe('Вы отключены от чата этим вебинаром.')
+        ->and($t2->last('roster')['muted'])->toBe([$student->id]);
+
+    // Снятие записывается: после ещё одного «перезапуска» мьюта уже нет.
+    say($fresh, $t2, ['type' => 'mod', 'room' => $room, 'action' => 'unmute', 'target' => $student->id]);
+    say($fresh, $t2, ['type' => 'mod', 'room' => $room, 'action' => 'unban', 'target' => 'Хулиган']);
+    expect(DB::table('webinar_chat_flags')->where('webinar_id', $webinar->id)->count())->toBe(0);
+    $third = newHub();
+    joined($third, $room, $teacher);
+    $s3 = joined($third, $room, $student);
+    say($third, $s3, ['type' => 'message', 'room' => $room, 'text' => 'теперь можно']);
+    expect($s3->of('error'))->toBe([]);
+});
+
+it('флаги чата привязаны к своему вебинару и удаляются вместе с ним', function () {
+    [$teacher, , $student, $webinar] = webinarSetup();
+    [, , , $other] = webinarSetup();
+    $hub = newHub();
+    $t = joined($hub, $webinar->room_name, $teacher);
+    say($hub, $t, ['type' => 'mod', 'room' => $webinar->room_name, 'action' => 'ban', 'target' => $student->id]);
+
+    $fresh = newHub();
+    expect(joined($fresh, $other->room_name, $student)->last('roster'))->not->toBeNull(); // в другой комнате бана нет
+
+    $webinar->delete();
+    expect(DB::table('webinar_chat_flags')->count())->toBe(0);
+});

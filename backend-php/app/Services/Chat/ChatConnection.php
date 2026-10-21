@@ -45,10 +45,21 @@ final class ChatConnection
         }
     }
 
+    /** Кадр в JSON. Рассылка кодирует его один раз и отдаёт всем получателям готовую строку (sendRaw). */
+    public static function encode(array $payload): string
+    {
+        return json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+    }
+
     public function send(array $payload): void
     {
+        $this->sendRaw(self::encode($payload));
+    }
+
+    public function sendRaw(string $json): void
+    {
         if (! $this->closed) {
-            ($this->sink)(json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
+            ($this->sink)($json);
         }
     }
 }

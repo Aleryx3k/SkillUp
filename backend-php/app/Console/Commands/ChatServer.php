@@ -46,6 +46,9 @@ class ChatServer extends Command
         $worker->name = 'skillup-ws';
         $worker->count = 1;
 
+        // Присутствие склеивается по таймеру Workerman (WebinarHub::useScheduler): иначе вход сотни людей даёт лавину кадров.
+        $hub->useScheduler(fn (float $seconds, \Closure $action) => Timer::add($seconds, $action, [], false));
+
         $worker->onWorkerStart = function () use ($hub) {
             // Соединения с БД, открытые до запуска воркера, не передаются в процесс.
             DB::purge();
