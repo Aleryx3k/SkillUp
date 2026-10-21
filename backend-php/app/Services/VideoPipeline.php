@@ -32,7 +32,9 @@ final class VideoPipeline
     /** Запуск без оболочки: аргументы не интерпретируются shell, файл передаётся отдельным аргументом. */
     public static function run(array $command, int $timeout): Process
     {
-        $process = new Process($command, null, null, null, $timeout);
+        // Python (Whisper) на Windows пишет в консольной кодировке (cp1251) и падает на любом символе вне неё, даже в `--help`:
+        // без UTF-8 проверка «Whisper установлен» ложно отвечает «нет». Остальным программам эти переменные не мешают.
+        $process = new Process($command, null, ['PYTHONUTF8' => '1', 'PYTHONIOENCODING' => 'utf-8'], null, $timeout);
         try {
             $process->run();
         } catch (Throwable) {
