@@ -44,9 +44,10 @@ function connect(label, token, name) {
     c.ws.onmessage = (e) => {
       const raw = typeof e.data === "string" ? e.data : "";
       stats.bytes += raw.length; stats.frames++;
+      // presence — самый частый и тяжёлый кадр: не разбираем его, иначе клиент теста сам захлебнётся
+      if (raw.startsWith('{"type":"presence"')) { stats.presence++; return; }
       let m; try { m = JSON.parse(raw); } catch { return; }
       if (m.type === "roster" && c.rosterMs === null) { c.rosterMs = performance.now() - c.joinedAt; resolve(c); }
-      else if (m.type === "presence") stats.presence++;
       else if (m.type === "chat") { stats.chat++; c.recv.set(m.text, performance.now()); }
       else if (m.type === "error") { stats.errors.push(m.text); if (c.rosterMs === null) { c.rosterMs = -1; resolve(c); } }
     };
