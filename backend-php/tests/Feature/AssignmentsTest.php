@@ -426,6 +426,6 @@ it('S3: при STORAGE_DRIVER=s3 диск skillup строится на S3 и р
     Storage::forgetDisk('skillup');
     expect(FileStorage::isLocal())->toBeFalse();
     $url = Storage::disk('skillup')->temporaryUrl('materials/a.txt', now()->addMinutes(5));
-    expect($url)->toStartWith('http://minio.test:9000/skillup/materials/a.txt?')->toContain('X-Amz-Signature=')->toContain('X-Amz-Expires=300');
+    expect($url)->toStartWith('http://minio.test:9000/skillup/materials/a.txt?')->toContain('X-Amz-Signature=')->toMatch('/X-Amz-Expires=(299|300)\b/'); // SDK считает срок в целых секундах: на границе секунды 299
     Storage::forgetDisk('skillup');
 });

@@ -441,3 +441,31 @@ function self_limit(): int
 
     return match (strtolower(substr(trim($v), -1))) { 'g' => $n * 1024 ** 3, 'm' => $n * 1024 ** 2, 'k' => $n * 1024, default => $n };
 }
+
+it('защита видео: URI во всех тегах плейлиста подписывается, выход за каталог и чужие адреса обнуляются', function () {
+    [$teacher, , $lesson, $student] = videoSetup();
+    $dir = "videos/{$lesson->id}/hls-abcd1234";
+    FileStorage::disk()->put("{$dir}/index.m3u8", "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXT-X-KEY:METHOD=AES-128,URI=\"http://localhost:5000/v1/videos/key/x\",IV=0xAB\n#EXTINF:4,\nsegment_000.m4s\n#EXTINF:4,\n../../other/secret.ts\n#EXTINF:4,\nhttp://evil.example/x.ts\n");
+    $lesson->forceFill(['video_status' => 'READY', 'hls_playlist_url' => "/storage/{$dir}/index.m3u8"])->save();
+
+    $body = $this->get("/v1/videos/{$lesson->id}/playlist.m3u8", bearer($student))->assertOk()->getContent();
+
+    expect($body)->toMatch('#EXT-X-MAP:URI="/storage/videos/'.$lesson->id.'/hls-abcd1234/init\.mp4\?expires=\d+&signature=[0-9a-f]+"#')
+        ->toMatch('#\n/storage/videos/'.$lesson->id.'/hls-abcd1234/segment_000\.m4s\?expires=#')
+        ->toContain('/v1/videos/key-signed/'.$lesson->id)->not->toContain('localhost:5000')->not->toContain('secret.ts')->not->toContain('evil.example');
+});
+
+it('защита видео: плейлист и подписанный ключ ограничены по частоте', function () {
+    config(['skillup.rate_limits.video_playlist' => 2]);
+    [, , $lesson, $student] = videoSetup();
+    $dir = "videos/{$lesson->id}/hls-abcd1234";
+    FileStorage::disk()->put("{$dir}/index.m3u8", "#EXTM3U\n#EXTINF:4,\nsegment_000.ts\n");
+    $lesson->forceFill(['video_status' => 'READY', 'hls_playlist_url' => "/storage/{$dir}/index.m3u8"])->save();
+
+    $codes = [];
+    for ($i = 0; $i < 4; $i++) {
+        $codes[] = $this->get("/v1/videos/{$lesson->id}/playlist.m3u8", bearer($student))->getStatusCode();
+    }
+
+    expect($codes)->toBe([200, 200, 429, 429]);
+});

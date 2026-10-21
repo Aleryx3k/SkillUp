@@ -216,14 +216,24 @@ class VideoController extends Controller
         foreach (preg_split('/\r?\n/', (string) FileStorage::disk()->get($playlistKey)) as $line) {
             if (str_starts_with($line, '#EXT-X-KEY')) {
                 $line = preg_replace('/URI="[^"]*"/', 'URI="'.$keyUrl.'"', $line) ?? $line;
-            } elseif ($line !== '' && ! str_starts_with($line, '#')) {
-                $segment = FileStorage::safeKey($dir.'/'.$line);
-                $line = $segment === null ? '' : FileLinks::signKey($segment, (int) config('skillup.video_segment_ttl'));
+            } elseif (str_starts_with($line, '#')) {
+                // Прочие теги с URI (EXT-X-MAP, EXT-X-MEDIA…) подписываются так же: иначе при fMP4 файл остался бы без подписи.
+                $line = preg_replace_callback('/URI="([^"]*)"/', fn (array $m) => 'URI="'.$this->signedAsset($dir, $m[1]).'"', $line) ?? $line;
+            } elseif ($line !== '') {
+                $line = $this->signedAsset($dir, $line);
             }
             $lines[] = $line;
         }
 
         return response(implode("\n", $lines), 200, ['Content-Type' => 'application/vnd.apple.mpegurl', 'Cache-Control' => 'no-store, private', 'X-Content-Type-Options' => 'nosniff']);
+    }
+
+    /** Подписанная ссылка на файл рядом с плейлистом; всё, что выходит за каталог (../, абсолютные адреса), превращается в пустую строку. */
+    private function signedAsset(string $dir, string $relative): string
+    {
+        $key = FileStorage::safeKey($dir.'/'.$relative);
+
+        return $key === null ? '' : FileLinks::signKey($key, (int) config('skillup.video_segment_ttl'));
     }
 
     /** Подписанная ссылка на ключ из плейлиста: без токена в заголовке, подпись привязана к пользователю и недолговечна. */

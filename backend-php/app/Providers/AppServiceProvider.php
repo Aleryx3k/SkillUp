@@ -57,6 +57,9 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('quiz-submit', fn (Request $request) => Limit::perMinute($limits['quiz_submit'])->by('quiz-submit:'.($request->user()?->id ?? $request->ip())));
         // Загрузка видео и запуск субтитров: каждый вызов — минуты работы ffmpeg/whisper на сервере.
         RateLimiter::for('video-upload', fn (Request $request) => Limit::perMinute($limits['video_upload'])->by('video-upload:'.($request->user()?->id ?? $request->ip())));
+        // Плейлист и подписанный ключ: каждый вызов читает хранилище и подписывает ссылки на сегменты.
+        RateLimiter::for('video-playlist', fn (Request $request) => Limit::perMinute((int) config('skillup.rate_limits.video_playlist'))->by('video-playlist:'.($request->user()?->id ?? $request->ip())));
+        RateLimiter::for('video-key', fn (Request $request) => Limit::perMinute((int) config('skillup.rate_limits.video_key'))->by('video-key:'.$request->ip()));
         // Публичная проверка сертификатов: код — 64 бита, но перебор без ограничения не нужен никому.
         RateLimiter::for('verify', fn (Request $request) => Limit::perMinute($limits['verify_per_ip'])->by('verify:'.$request->ip()));
         RateLimiter::for('register', fn (Request $request) => Limit::perMinute($limits['register_per_ip'])->by('register:'.$request->ip()));

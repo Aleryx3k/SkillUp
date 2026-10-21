@@ -23,6 +23,8 @@ return [
         'register_per_ip' => (int) env('RATE_LIMIT_REGISTER_PER_IP', 10),
         'quiz_submit' => (int) env('RATE_LIMIT_QUIZ_SUBMIT', 20),
         'video_upload' => (int) env('RATE_LIMIT_VIDEO_UPLOAD', 10),
+        'video_playlist' => (int) env('RATE_LIMIT_VIDEO_PLAYLIST', 120),
+        'video_key' => (int) env('RATE_LIMIT_VIDEO_KEY', 120),
         'verify_per_ip' => (int) env('RATE_LIMIT_VERIFY_PER_IP', 30),
     ],
 
