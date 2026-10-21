@@ -20,6 +20,7 @@ import Notifications from "./pages/Notifications";
 import Tests from "./pages/Tests";
 import Rating from "./pages/Rating";
 import Events from "./pages/Events";
+import Admin from "./pages/Admin";
 
 function Private({ children }: { children: ReactElement }) {
   const { pathname } = useLocation();
@@ -56,6 +57,7 @@ export default function App() {
         <Route path="analytics" element={<Analytics />} />
         <Route path="notifications" element={<Notifications />} />
         <Route path="security" element={<Security />} />
+        <Route path="admin" element={<Admin />} />
       </Route>
     </Routes>
   );
