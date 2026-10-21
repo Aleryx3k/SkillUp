@@ -147,4 +147,35 @@ describe("WebinarChat", () => {
     act(() => ws.emit({ type: "error", text: "Слишком часто. Подождите немного." }));
     expect(await screen.findByText("Слишком часто. Подождите немного.")).toBeInTheDocument();
   });
+
+  it("после обрыва переподключается, повторно входит в комнату и подтягивает историю; после размонтирования не пытается", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { unmount } = render(<WebinarChat roomName="room-1" userName="Вася" role="STUDENT" webinarId="w1" />);
+      const first = await connectAndJoin();
+      expect(apiMock).toHaveBeenCalledTimes(1);
+
+      act(() => first.close()); // сервер перезапустился
+      expect(await screen.findByText(/переподключение/)).toBeInTheDocument();
+      expect(FakeWebSocket.instances).toHaveLength(1);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1500); // первая пауза ≤ 1,25 с
+      });
+      expect(FakeWebSocket.instances).toHaveLength(2);
+      const second = lastSocket();
+      act(() => second.open());
+      expect(second.sent[0]).toMatchObject({ type: "join", room: "room-1", token: "jwt-token" });
+      expect(apiMock).toHaveBeenCalledTimes(2); // история перезагружена
+      expect(await screen.findByText(/онлайн/)).toBeInTheDocument();
+
+      unmount();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30000);
+      });
+      expect(FakeWebSocket.instances).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

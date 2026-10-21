@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, getToken } from "../api";
 
 type ChatMsg = { id?: string; from: string; role: string; text: string; at: string; deleted?: boolean };
@@ -48,8 +48,8 @@ export default function WebinarChat({
   const canModerate = role === "TEACHER" || role === "ADMIN";
   const targetOf = (p: Peer) => p.id || p.name;
 
-  // История чата из БД (последние сообщения вебинара).
-  useEffect(() => {
+  // История чата из БД (последние сообщения вебинара); вызывается и после переподключения, чтобы подтянуть пропущенное.
+  const loadHistory = useCallback(() => {
     if (!webinarId) return;
     api<HistoryRow[]>(`/webinars/${webinarId}/messages`)
       .then((rows) =>
@@ -58,19 +58,51 @@ export default function WebinarChat({
       .catch(() => undefined);
   }, [webinarId]);
 
+  useEffect(loadHistory, [loadHistory]);
 
   // WebSocket-подключение: вход с JWT, история, присутствие, модерация и лимиты.
+  // Обрыв (рестарт сервера, сеть) — переподключение с нарастающей паузой 1→2→4…→20 с (+ разброс, чтобы зал не пришёл разом).
   useEffect(() => {
     const proto = window.location.protocol === "https:" ? "wss" : "ws";
-    const ws = new WebSocket(`${proto}://${window.location.host}/ws`);
-    wsRef.current = ws;
-    ws.onopen = () => {
-      setConnected(true);
-      ws.send(JSON.stringify({ type: "join", room: roomName, name: userName, token: getToken() || undefined }));
+    let ws: WebSocket | null = null;
+    let stopped = false;
+    let attempt = 0;
+    let everOpened = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const scheduleRetry = () => {
+      if (stopped || timer) return;
+      const delay = Math.min(20000, 1000 * 2 ** attempt) * (0.75 + Math.random() * 0.5);
+      attempt += 1;
+      timer = setTimeout(() => {
+        timer = undefined;
+        connect();
+      }, delay);
     };
-    ws.onclose = () => setConnected(false);
-    ws.onerror = () => setConnected(false);
-    ws.onmessage = (ev) => {
+
+    const connect = () => {
+      const sock = new WebSocket(`${proto}://${window.location.host}/ws`);
+      ws = sock;
+      wsRef.current = sock;
+      sock.onopen = () => {
+        attempt = 0;
+        setConnected(true);
+        sock.send(JSON.stringify({ type: "join", room: roomName, name: userName, token: getToken() || undefined }));
+        if (everOpened) loadHistory();
+        everOpened = true;
+      };
+      sock.onclose = () => {
+        if (ws !== sock) return;
+        setConnected(false);
+        setUsers([]);
+        setOnline(0);
+        scheduleRetry();
+      };
+      sock.onerror = () => setConnected(false);
+      sock.onmessage = handle;
+    };
+
+    const handle = (ev: MessageEvent) => {
       let m: Incoming;
       try {
         m = JSON.parse(ev.data);
@@ -104,8 +136,27 @@ export default function WebinarChat({
         }
       }
     };
-    return () => ws.close();
-  }, [roomName, userName]);
+
+    // Вкладка вернулась из сна/сеть появилась: не ждать конца паузы.
+    const wake = () => {
+      if (stopped || (ws && ws.readyState <= 1)) return;
+      clearTimeout(timer);
+      timer = undefined;
+      connect();
+    };
+    const onVisible = () => document.visibilityState === "visible" && wake();
+    window.addEventListener("online", wake);
+    document.addEventListener("visibilitychange", onVisible);
+
+    connect();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      window.removeEventListener("online", wake);
+      document.removeEventListener("visibilitychange", onVisible);
+      ws?.close();
+    };
+  }, [roomName, userName, loadHistory]);
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
@@ -133,7 +184,7 @@ export default function WebinarChat({
       <div className="px-4 py-3 border-b flex justify-between items-center">
         <span className="font-bold text-sm">Чат вебинара</span>
         <span className={`text-xs font-semibold ${connected ? "text-emerald-600" : "text-slate-500"}`}>
-          {connected ? `● онлайн: ${online}` : "○ подключение..."}
+          {connected ? `● онлайн: ${online}` : "○ переподключение..."}
         </span>
       </div>
 
