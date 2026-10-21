@@ -34,7 +34,9 @@ final class VideoPipeline
     {
         // Python (Whisper) на Windows пишет в консольной кодировке (cp1251) и падает на любом символе вне неё, даже в `--help`:
         // без UTF-8 проверка «Whisper установлен» ложно отвечает «нет». Остальным программам эти переменные не мешают.
-        $process = new Process($command, null, ['PYTHONUTF8' => '1', 'PYTHONIOENCODING' => 'utf-8'], null, $timeout);
+        // Окружение передаётся целиком (getenv): встроенный сервер PHP не отдаёт Process всё окружение, и Python без SystemRoot
+        // на Windows не может инициализировать сокеты (WinError 10106).
+        $process = new Process($command, null, ['PYTHONUTF8' => '1', 'PYTHONIOENCODING' => 'utf-8'] + getenv(), null, $timeout);
         try {
             $process->run();
         } catch (Throwable) {
