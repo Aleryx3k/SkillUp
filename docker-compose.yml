@@ -47,6 +47,7 @@ services:
   mysql:
     image: mysql:8.4
     container_name: skillup_db
+    restart: unless-stopped
     command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci", "--default-time-zone=+00:00"]
     environment:
       MYSQL_DATABASE: skillup
@@ -73,6 +74,7 @@ services:
   php:
     <<: *php
     container_name: skillup_php
+    restart: unless-stopped
     depends_on:
       mysql:
         condition: service_healthy
@@ -104,6 +106,11 @@ services:
     user: www-data
     command: ["php", "artisan", "skillup:ws", "--host=0.0.0.0", "--port=5002"]
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(@fsockopen(\"127.0.0.1\", 5002) ? 0 : 1);'"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
     depends_on:
       mysql:
         condition: service_healthy
@@ -123,13 +130,57 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  # Резервные копии MySQL: при старте и затем каждые BACKUP_INTERVAL_HOURS (по умолчанию 24) часов, хранятся BACKUP_KEEP_DAYS (14) дней
+  # в томе backups. Это копия на том же сервере: от отказа диска не спасает, том надо выгружать наружу (см. README, «Резервные копии»).
+  # Состояние видно в `docker compose ps`: без свежей копии за два интервала контейнер помечается unhealthy.
+  backup:
+    image: mysql:8.4
+    container_name: skillup_backup
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      MYSQL_PWD: ${DB_PASSWORD:?задайте DB_PASSWORD в .env}
+      BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - backups:/backups
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          name=/backups/skillup-$$(date -u +%Y%m%d-%H%M%S).sql
+          if mysqldump -h mysql -u skillup --single-transaction --no-tablespaces --default-character-set=utf8mb4 skillup > "$$name.part" && [ -s "$$name.part" ]; then
+            mv "$$name.part" "$$name" && echo "копия готова: $$name"
+          else
+            rm -f "$$name.part"; echo "ОШИБКА: копия не создана" >&2
+          fi
+          find /backups -name 'skillup-*.sql' -mtime +$$BACKUP_KEEP_DAYS -delete
+          sleep $$((BACKUP_INTERVAL_HOURS * 3600))
+        done
+    healthcheck:
+      test: ["CMD-SHELL", "find /backups -name 'skillup-*.sql' -mmin -$$((BACKUP_INTERVAL_HOURS * 120)) | grep -q ."]
+      interval: 10m
+      timeout: 10s
+      retries: 1
+      start_period: 2m
+
   frontend:
     build:
       context: .
       dockerfile: Dockerfile.frontend
     container_name: skillup_frontend
+    restart: unless-stopped
     ports:
       - "${WEB_PORT:-5173}:80"
+    # /health проходит через nginx и php-fpm до базы: одна проверка на весь путь запроса
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     depends_on:
       - php
       - ws
@@ -163,6 +214,7 @@ services:
       S3_SECRET_KEY: ${S3_SECRET_KEY:-}
 
 volumes:
+  backups:
   dbdata:
   files:
   miniodata:
