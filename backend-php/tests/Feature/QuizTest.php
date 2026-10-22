@@ -153,6 +153,21 @@ it('создание теста: форма проверяется — назв�
 
 // ---------------------------------------------------------------- сдача
 
+it('сдача: rewardXp — XP за попытку по формуле рейтинга; сумма наград равна XP за тесты в /rating/me', function () {
+    $fx = makeQuiz();
+    $student = User::factory()->create();
+    enrollUser($student, $fx['course']);
+
+    $all = submitQuiz($student, $fx, 'all')->assertOk();
+    $half = submitQuiz($student, $fx, 'half')->assertOk();
+    $none = submitQuiz($student, $fx, 'none')->assertOk();
+
+    // 8 баллов по 4 XP; 4 балла; 0. Каждая попытка награждается отдельно (так считает рейтинг).
+    expect($all->json('rewardXp'))->toBe(32)->and($half->json('rewardXp'))->toBe(16)->and($none->json('rewardXp'))->toBe(0);
+    $sum = $all->json('rewardXp') + $half->json('rewardXp') + $none->json('rewardXp');
+    expect($this->getJson('/v1/rating/me', bearer($student))->json('xp.quizzes'))->toBe($sum);
+});
+
 it('сдача: 100%, 50%, 0%, результаты по вопросам и ответ {totalEarnedPoints, …, submissionId, passingScore}', function () {
     $fx = makeQuiz();
     $student = User::factory()->create();
@@ -160,7 +175,7 @@ it('сдача: 100%, 50%, 0%, результаты по вопросам и о�
 
     $all = submitQuiz($student, $fx, 'all')->assertOk();
     expect($all->json())->toMatchArray(['totalEarnedPoints' => 8, 'maxPossiblePoints' => 8, 'percentage' => 100, 'passed' => true, 'passingScore' => 70])
-        ->and(array_keys($all->json()))->toEqualCanonicalizing(['totalEarnedPoints', 'maxPossiblePoints', 'percentage', 'detailedResults', 'passed', 'submissionId', 'passingScore'])
+        ->and(array_keys($all->json()))->toEqualCanonicalizing(['totalEarnedPoints', 'maxPossiblePoints', 'percentage', 'detailedResults', 'passed', 'submissionId', 'passingScore', 'rewardXp'])
         ->and($all->json('detailedResults'))->toHaveCount(4)
         ->and(array_keys($all->json('detailedResults.0')))->toEqualCanonicalizing(['questionId', 'isCorrect', 'points']);
     $half = submitQuiz($student, $fx, 'half')->assertOk();

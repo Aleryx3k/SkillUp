@@ -296,6 +296,25 @@ describe("Тесты: студент", () => {
 });
 
 describe("Тесты: прохождение", () => {
+  it("награда за попытку: строка «+N XP» и счётчик XP из рейтинга; без награды счётчика нет", async () => {
+    serve({
+      "GET /me/quizzes": catalog,
+      "GET /me/quiz-attempts": attempts,
+      "GET /me/quizzes/q1": detail,
+      "POST /quizzes/q1/submit": { ...submitResult, rewardXp: 24 },
+      "GET /rating/me": { xp: { total: 347 } },
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Пройти снова: Проверка: HTML" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "<main>" }));
+    await userEvent.type(screen.getByRole("textbox", { name: /Ответ на вопрос/ }), "WCAG");
+    await userEvent.click(screen.getByRole("button", { name: "Завершить тест и отправить результаты" }));
+
+    expect(await screen.findByText(/За попытку: \+24 XP\./)).toBeInTheDocument();
+    // сервер уже учёл попытку: счётчик показывает итог из рейтинга
+    expect(await screen.findByLabelText("Ваш XP: 347")).toBeInTheDocument();
+  });
+
   it("«Пройти снова» открывает тест, ответы уходят на сервер, показывается результат", async () => {
     const submit = vi.fn(() => submitResult);
     serve({

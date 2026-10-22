@@ -3,6 +3,8 @@ import { Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ClipboardCheck, Play, RotateCcw } from "lucide-react";
 import { api, getUser } from "../api";
 import { QuizRunner } from "../components/QuizRunner";
+import { XpChip } from "../components/XpChip";
+import { flyXp } from "../components/xpFx";
 import { useGrowWidth } from "../hooks/useMotion";
 
 /** Строка каталога: GET /v1/me/quizzes. Для преподавателя и администратора passed = null, а цифры считаются по всем студентам. */
@@ -60,6 +62,8 @@ type SubmitResult = {
   totalEarnedPoints: number;
   maxPossiblePoints: number;
   detailedResults: { questionId: string; isCorrect: boolean; points: number }[];
+  /** XP за эту попытку (как в рейтинге); у старого сервера поля нет. */
+  rewardXp?: number;
 };
 
 type Remote<T> = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; data: T };
@@ -227,14 +231,14 @@ function uniqueCourses(items: { courseId: string; courseTitle: string }[]) {
 
 /* ------------------------------------------------------------------ студент: каталог */
 
-function TestCard({ t, onStart }: { t: CatalogItem; onStart: (id: string) => void }) {
+function TestCard({ t, index, onStart }: { t: CatalogItem; index: number; onStart: (id: string) => void }) {
   const tried = t.attempts > 0;
   const passed = t.passed === true;
   const canStart = t.questionCount > 0;
   const actionLabel = tried ? "Пройти снова" : "Начать";
 
   return (
-    <article className="card flex flex-col gap-3 p-[18px]" aria-label={`Тест «${t.title}»`}>
+    <article className="card spring-in flex flex-col gap-3 p-[18px]" style={{ "--i": Math.min(index, 8) } as React.CSSProperties} aria-label={`Тест «${t.title}»`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="break-words font-extrabold text-slate-900">{t.title}</h2>
@@ -392,11 +396,16 @@ function QuizTake({ quizId, onBack, onSubmitted }: { quizId: string; onBack: () 
   const sending = useRef(false);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const resultRef = useRef<HTMLHeadingElement | null>(null);
+  // XP за попытку: счётчик стартует с «до попытки» (итог из рейтинга минус награда), «+N XP» летит к нему от значка «Сдан».
+  const [xp, setXp] = useState<number | null>(null);
+  const verdictRef = useRef<HTMLSpanElement | null>(null);
+  const xpChipRef = useRef<HTMLSpanElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setQuiz({ status: "loading" });
     setResult(null);
+    setXp(null);
     setSubmitError("");
     api<QuizDetail>(`/me/quizzes/${quizId}`)
       .then((data) => !cancelled && setQuiz({ status: "ready", data }))
@@ -414,6 +423,19 @@ function QuizTake({ quizId, onBack, onSubmitted }: { quizId: string; onBack: () 
     if (result) resultRef.current?.focus();
   }, [result]);
 
+  const celebrate = async (reward: number) => {
+    try {
+      // Сервер уже учёл попытку: итог из рейтинга включает награду, поэтому счётчик показывает «до» и догоняет «после».
+      const { xp: mine } = await api<{ xp: { total: number } }>("/rating/me");
+      setXp(Math.max(0, mine.total - reward));
+      await new Promise((r) => requestAnimationFrame(() => r(null))); // дать счётчику появиться на экране
+      await flyXp(verdictRef.current, xpChipRef.current, `+${reward} XP`);
+      setXp(mine.total);
+    } catch {
+      // сводка рейтинга недоступна — результат попытки уже показан, счётчик просто не появится
+    }
+  };
+
   const submit = async (answers: Record<string, unknown>) => {
     if (sending.current) return; // защита от двойной отправки: QuizRunner не блокирует кнопку
     sending.current = true;
@@ -423,6 +445,7 @@ function QuizTake({ quizId, onBack, onSubmitted }: { quizId: string; onBack: () 
       const data = await api<SubmitResult>(`/quizzes/${quizId}/submit`, { method: "POST", body: JSON.stringify({ answers }) });
       setResult(data);
       onSubmitted();
+      if ((data.rewardXp ?? 0) > 0) void celebrate(data.rewardXp!);
     } catch (e) {
       setSubmitError(errorText(e));
     } finally {
@@ -485,7 +508,7 @@ function QuizTake({ quizId, onBack, onSubmitted }: { quizId: string; onBack: () 
       </div>
 
       {result ? (
-        <section className="card space-y-4 p-6" aria-labelledby="quiz-result-title">
+        <section className="card spring-in space-y-4 p-6" aria-labelledby="quiz-result-title">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 id="quiz-result-title" ref={resultRef} tabIndex={-1} className="font-display text-2xl font-bold outline-none">
@@ -493,9 +516,15 @@ function QuizTake({ quizId, onBack, onSubmitted }: { quizId: string; onBack: () 
               </h2>
               <p className="mt-1 text-sm text-slate-500">
                 Баллов: {result.totalEarnedPoints} из {result.maxPossiblePoints}. Проходной балл — {result.passingScore}%.
+                {(result.rewardXp ?? 0) > 0 ? ` За попытку: +${result.rewardXp} XP.` : ""}
               </p>
             </div>
-            <span className={`chip ${result.passed ? "chip-ok" : "chip-pk"}`}>{result.passed ? "Сдан" : "Не сдан"}</span>
+            <div className="flex flex-wrap items-center gap-2">
+              {xp !== null && <XpChip ref={xpChipRef} value={xp} />}
+              <span ref={verdictRef} className={`chip dot-pop ${result.passed ? "chip-ok" : "chip-pk"}`}>
+                {result.passed ? "Сдан" : "Не сдан"}
+              </span>
+            </div>
           </div>
 
           <ScoreBar value={result.percentage} passingScore={result.passingScore} ok={result.passed} label="Результат попытки" />
@@ -504,7 +533,11 @@ function QuizTake({ quizId, onBack, onSubmitted }: { quizId: string; onBack: () 
             {q.questions.map((question, i) => {
               const r = result.detailedResults.find((d) => d.questionId === question.id);
               return (
-                <li key={question.id} className="flex items-start justify-between gap-3 border-t border-slate-200 pt-1.5">
+                <li
+                  key={question.id}
+                  className="spring-in flex items-start justify-between gap-3 border-t border-slate-200 pt-1.5"
+                  style={{ "--i": Math.min(i, 10) } as React.CSSProperties}
+                >
                   <span className="min-w-0 break-words">
                     {i + 1}. {question.prompt}
                   </span>
@@ -617,8 +650,8 @@ function StudentTests() {
             />
           ) : (
             <div className="grid gap-4 md:grid-cols-2">
-              {visible.map((t) => (
-                <TestCard key={t.id} t={t} onStart={(id) => setParams({ quiz: id })} />
+              {visible.map((t, i) => (
+                <TestCard key={t.id} t={t} index={i} onStart={(id) => setParams({ quiz: id })} />
               ))}
             </div>
           )}

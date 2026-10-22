@@ -9,6 +9,7 @@ use App\Models\Quiz;
 use App\Models\QuizSubmission;
 use App\Services\QuizEngine;
 use App\Services\QuizPublic;
+use App\Services\Xp;
 use App\Support\Camel;
 use App\Support\CourseAccess;
 use App\Support\Text;
@@ -148,7 +149,10 @@ class QuizController extends Controller
             return response()->json(['error' => "Попытки закончились: на один тест даётся {$max}"], 403);
         }
 
-        return response()->json($result + ['passed' => $passed, 'submissionId' => $submission->id, 'passingScore' => $quiz->passing_score]);
+        // XP за попытку считается как в рейтинге (Xp::breakdowns: баллы из процента × вес), чтобы страница показывала ровно то, что начислено.
+        $rewardXp = (int) round($result['percentage'] / 100 * $result['maxPossiblePoints']) * Xp::QUIZ_POINT;
+
+        return response()->json($result + ['passed' => $passed, 'submissionId' => $submission->id, 'passingScore' => $quiz->passing_score, 'rewardXp' => $rewardXp]);
     }
 
     /**
