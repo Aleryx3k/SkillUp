@@ -34,7 +34,7 @@ function burst(at: { x: number; y: number }) {
  * Запускает вылет «+N XP» из `from` в `to`. Возвращает Promise, который выполняется, когда надпись долетела
  * (или сразу, если анимации недоступны: движение отключено, старый браузер, тесты в jsdom). Ошибок не бросает.
  */
-export function flyXp(from: Element | null, to: Element | null, label: string, tone: "xp" | "bonus" = "xp"): Promise<void> {
+export function flyXp(from: Element | null, to: Element | null, label: string, tone: "xp" | "bonus" | "loss" = "xp"): Promise<void> {
   if (!from || !to || prefersReducedMotion() || typeof (from as HTMLElement).animate !== "function") return Promise.resolve();
   const start = centerOf(from);
   // Счётчик может быть выше видимой области (страница прокручена к кнопке): надпись тогда улетает к ближайшему краю экрана.
@@ -44,12 +44,12 @@ export function flyXp(from: Element | null, to: Element | null, label: string, t
     x: Math.min(Math.max(raw.x, margin), Math.max(margin, window.innerWidth - margin)),
     y: Math.min(Math.max(raw.y, margin), Math.max(margin, window.innerHeight - margin)),
   };
-  burst(start);
+  if (tone !== "loss") burst(start); // списание XP без праздника: надпись просто возвращается к кнопке
 
   const el = document.createElement("span");
   el.textContent = label;
   el.setAttribute("aria-hidden", "true");
-  const color = tone === "bonus" ? "#7dffb0" : "#ffd84d";
+  const color = tone === "bonus" ? "#7dffb0" : tone === "loss" ? "#ff8a9b" : "#ffd84d";
   el.style.cssText = `position:fixed;left:0;top:0;z-index:60;font-weight:900;font-size:18px;color:${color};text-shadow:0 2px 12px ${color}99,0 0 2px #000;pointer-events:none;white-space:nowrap;will-change:transform,opacity`;
   document.body.appendChild(el);
   const w = el.offsetWidth / 2;

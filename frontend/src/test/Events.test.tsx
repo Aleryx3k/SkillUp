@@ -289,6 +289,25 @@ describe("Events: запись и отмена", () => {
     expect(within(card("Хакатон: интерфейс за 4 часа")).queryByText(/XP/)).not.toBeInTheDocument();
   });
 
+  it("плашка «Запись даёт 5 XP» получает отметку роста после записи и после отмены; ошибка её не трогает", async () => {
+    const user = userEvent.setup();
+    const ok = (cancelled: boolean) => ({ ...makeEvents()[1], booked: cancelled ? 41 : 42, rsvped: !cancelled, cancelled });
+    let reply: unknown = ok(false);
+    mockApi(makeEvents(), () => (reply instanceof Error ? Promise.reject(reply) : Promise.resolve(reply)));
+    const { container } = render(<Events />);
+    await screen.findByText("Лайвкодинг: лендинг за час");
+    const badge = () => container.querySelector("[data-xp-badge]") as HTMLElement;
+    expect(badge()).not.toHaveClass("xp-bump");
+
+    const live = within(card("Лайвкодинг: лендинг за час"));
+    await user.click(live.getByRole("button", { name: /Записаться/ }));
+    await waitFor(() => expect(badge()).toHaveClass("xp-bump"));
+
+    reply = ok(true);
+    await user.click(await live.findByRole("button", { name: /Вы записаны/ }));
+    expect(await live.findByText("Запись отменена. −5 XP")).toBeInTheDocument();
+  });
+
   it("повторные клики, пока идёт запрос, на сервер не уходят", async () => {
     const user = userEvent.setup();
     let finish!: (v: unknown) => void;

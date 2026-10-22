@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, RefreshCw, Zap } from "lucide-react";
 import { api } from "../api";
+import { flyXp } from "../components/xpFx";
 import { useGrowWidth } from "../hooks/useMotion";
 
 // Поля ровно те, что отдаёт backend/src/routes/events.ts (функция present).
@@ -84,10 +85,11 @@ type CardProps = {
   busy: boolean;
   error?: string;
   notice?: string;
-  onToggle: (id: string) => void;
+  index: number;
+  onToggle: (id: string, trigger: HTMLElement) => void;
 };
 
-function EventCard({ e, past, busy, error, notice, onToggle }: CardProps) {
+function EventCard({ e, past, busy, error, notice, index, onToggle }: CardProps) {
   const start = new Date(e.startAt);
   const deadline = isDeadline(e.kind);
   const full = fullOf(e);
@@ -100,7 +102,8 @@ function EventCard({ e, past, busy, error, notice, onToggle }: CardProps) {
   return (
     <li
       aria-labelledby={titleId}
-      className={`card grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 gap-y-3 p-4 sm:grid-cols-[auto_minmax(0,1fr)_15rem] sm:items-center sm:p-5 ${
+      style={{ "--i": Math.min(index, 8) } as React.CSSProperties}
+      className={`spring-in card grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 gap-y-3 p-4 sm:grid-cols-[auto_minmax(0,1fr)_15rem] sm:items-center sm:p-5 ${
         past ? "bg-slate-50" : ""
       }`}
     >
@@ -146,8 +149,8 @@ function EventCard({ e, past, busy, error, notice, onToggle }: CardProps) {
                         ? `Мест нет на событие «${e.title}»`
                         : `Записаться на событие «${e.title}»`
                   }
-                  onClick={() => {
-                    if (!busy) onToggle(e.id);
+                  onClick={(ev) => {
+                    if (!busy) onToggle(e.id, ev.currentTarget);
                   }}
                   className={`btn min-h-10 w-full aria-disabled:cursor-wait aria-disabled:opacity-60 ${
                     e.rsvped ? "btn-outline" : "btn-primary"
@@ -197,6 +200,8 @@ export default function Events() {
   // Сообщение об успехе показываем у карточки, по которой кликнули: наверху страницы его не видно.
   const [notice, setNotice] = useState<{ id: string; text: string } | null>(null);
   const now = useNow();
+  const badgeRef = useRef<HTMLSpanElement>(null); // плашка «Запись даёт 5 XP»: цель вылета XP
+  const [bump, setBump] = useState(0);
 
   const mounted = useRef(true);
   // Синхронный замок: повторный клик по тому же событию не уходит на сервер, пока идёт запрос.
@@ -240,7 +245,7 @@ export default function Events() {
     if (mounted.current) setBusyIds(Array.from(pending.current));
   };
 
-  const toggle = async (id: string) => {
+  const toggle = async (id: string, trigger?: HTMLElement) => {
     if (pending.current.has(id)) return;
     const prev = events?.find((x) => x.id === id);
     if (!prev || (fullOf(prev) && !prev.rsvped)) return;
@@ -265,6 +270,13 @@ export default function Events() {
       setNotice({
         id,
         text: cancelled ? `Запись отменена. −${XP_FOR_RSVP} XP` : `Вы записаны. +${XP_FOR_RSVP} XP`,
+      });
+      // +XP летит от кнопки к плашке, при отмене −XP возвращается от плашки к кнопке; запрос при этом не ждёт анимацию.
+      const fly = cancelled
+        ? flyXp(badgeRef.current, trigger ?? null, `−${XP_FOR_RSVP} XP`, "loss")
+        : flyXp(trigger ?? null, badgeRef.current, `+${XP_FOR_RSVP} XP`);
+      void fly.then(() => {
+        if (mounted.current) setBump((n) => n + 1);
       });
     } catch (err) {
       failed = true;
@@ -300,7 +312,7 @@ export default function Events() {
   // Прошедшие всегда ниже предстоящих, самые недавние — первыми.
   const past = visible.filter((x) => startOf(x) < now).sort((a, b) => startOf(b) - startOf(a));
 
-  const renderCard = (x: EventItem, isPast: boolean) => (
+  const renderCard = (x: EventItem, isPast: boolean, index: number) => (
     <EventCard
       key={x.id}
       e={x}
@@ -308,6 +320,7 @@ export default function Events() {
       busy={busyIds.includes(x.id)}
       error={errors[x.id]}
       notice={notice?.id === x.id ? notice.text : undefined}
+      index={index}
       onToggle={toggle}
     />
   );
@@ -339,8 +352,10 @@ export default function Events() {
       </div>
 
       <div className="flex items-start gap-3 rounded-xl border border-neon-200 bg-neon-50 p-3.5 sm:items-center">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-neon-600 text-white">
-          <Zap size={18} aria-hidden="true" />
+        <span ref={badgeRef} className="inline-flex shrink-0">
+          <span key={bump} data-xp-badge className={`grid h-9 w-9 place-items-center rounded-lg bg-neon-600 text-white ${bump > 0 ? "xp-bump" : ""}`}>
+            <Zap size={18} aria-hidden="true" />
+          </span>
         </span>
         <div>
           <p className="font-bold text-slate-900">{`Запись на событие даёт ${XP_FOR_RSVP} XP`}</p>
@@ -405,7 +420,7 @@ export default function Events() {
             {upcoming.length === 0 ? (
               <p className="text-sm text-slate-500">Предстоящих событий нет.</p>
             ) : (
-              <ul className="space-y-3">{upcoming.map((x) => renderCard(x, false))}</ul>
+              <ul className="space-y-3">{upcoming.map((x, i) => renderCard(x, false, i))}</ul>
             )}
           </section>
 
@@ -414,7 +429,7 @@ export default function Events() {
               <h2 id="events-past" className="section-title text-slate-600">
                 Прошедшие
               </h2>
-              <ul className="space-y-3">{past.map((x) => renderCard(x, true))}</ul>
+              <ul className="space-y-3">{past.map((x, i) => renderCard(x, true, i))}</ul>
             </section>
           )}
         </>
