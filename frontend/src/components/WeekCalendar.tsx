@@ -36,7 +36,7 @@ export default function WeekCalendar({ items }: { items: CalendarWebinar[] }) {
           </button>
         </div>
       </div>
-      <div className="grid grid-cols-[repeat(7,minmax(120px,1fr))] gap-1.5 overflow-x-auto pb-1">
+      <div key={week} className="grid grid-cols-[repeat(7,minmax(120px,1fr))] gap-1.5 overflow-x-auto pb-1">
         {DAYS.map((name, i) => {
           const day = new Date(start);
           day.setDate(start.getDate() + i);
@@ -46,7 +46,8 @@ export default function WeekCalendar({ items }: { items: CalendarWebinar[] }) {
           return (
             <div
               key={name}
-              className={`min-h-[116px] rounded-lg border p-1.5 ${
+              style={{ "--i": i } as React.CSSProperties}
+              className={`spring-in min-h-[116px] rounded-lg border p-1.5 ${
                 isToday
                   ? "border-neon-600 bg-surface shadow-[inset_0_3px_0_#2f4bff]"
                   : "border-slate-200 bg-slate-50"
@@ -55,14 +56,15 @@ export default function WeekCalendar({ items }: { items: CalendarWebinar[] }) {
               <b className="mb-1.5 block text-[13px]">
                 {name}, {day.getDate()}
               </b>
-              {events.map((w) => (
+              {events.map((w, n) => (
                 <Link
                   key={w.id}
                   to={`/webinars/${w.id}`}
-                  className="mb-1 block rounded-[5px] border-l-[3px] border-pk bg-neon-50 px-[5px] py-1 text-[11.5px] leading-tight hover:bg-neon-100"
+                  style={{ "--i": Math.min(i + n + 2, 10) } as React.CSSProperties}
+                  className="spring-in mb-1 block rounded-[5px] border-l-[3px] border-pk bg-neon-50 px-[5px] py-1 text-[11.5px] leading-tight hover:bg-neon-100"
                 >
                   <i className="font-extrabold not-italic">{time(new Date(w.startTime))}</i> {w.title}
-                  {w.isLive && <span className="ml-1 font-bold text-pk">● эфир</span>}
+                  {w.isLive && <span className="ml-1 animate-pulse font-bold text-pk">● эфир</span>}
                 </Link>
               ))}
             </div>
