@@ -113,7 +113,8 @@ describe("Rating: пьедестал и таблица", () => {
     expect(items).toHaveLength(3);
     expect(items.map((li) => li.getAttribute("data-place"))).toEqual(["1", "2", "3"]);
     expect(within(items[0]).getByText("Анна")).toBeInTheDocument();
-    expect(within(items[0]).getByText("400 XP")).toBeInTheDocument();
+    // число XP отсчитывается от нуля (около секунды), поэтому ждём итоговое значение
+    expect(await within(items[0]).findByText("400 XP", {}, { timeout: 3000 })).toBeInTheDocument();
     expect(within(items[1]).getByText("Борис")).toBeInTheDocument();
     expect(within(items[2]).getByText("Лиса")).toBeInTheDocument();
     // третье место — это мы: у лидера пометки «(вы)» нет

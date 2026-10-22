@@ -17,7 +17,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { api, getUser } from "../api";
-import { useGrowWidth, useReducedMotion } from "../hooks/useMotion";
+import { useCountUp, useGrowWidth, useReducedMotion } from "../hooks/useMotion";
 
 /* ----------------------------------------------------------------- типы API */
 
@@ -139,6 +139,11 @@ const PODIUM_SLOTS = [
   { order: "order-3", height: "h-14 sm:h-[4.5rem]" },
 ];
 
+/** Число XP, которое отсчитывается от нуля при появлении (при «уменьшении движения» сразу на месте). */
+function XpNumber({ value }: { value: number }) {
+  return <>{fmt(Math.round(useCountUp(value, 900)))}</>;
+}
+
 function Podium({ rows }: { rows: LeaderRow[] }) {
   const top = rows.slice(0, 3);
   return (
@@ -157,9 +162,10 @@ function Podium({ rows }: { rows: LeaderRow[] }) {
             <li
               key={r.userId}
               data-place={i + 1}
-              className={`flex min-w-0 max-w-[210px] flex-1 flex-col items-center ${slot.order}`}
+              className={`spring-in flex min-w-0 max-w-[210px] flex-1 flex-col items-center ${slot.order}`}
+              style={{ "--i": 2 - i } as React.CSSProperties}
             >
-              {i === 0 && <Trophy size={22} className="mb-1 text-pk" aria-hidden="true" />}
+              {i === 0 && <Trophy size={22} className="dot-pop mb-1 text-pk" style={{ animationDelay: "700ms", animationFillMode: "backwards" }} aria-hidden="true" />}
               <span
                 aria-hidden="true"
                 className={`mb-1.5 grid h-12 w-12 place-items-center rounded-full border-2 border-surface bg-slate-100 font-display text-lg font-bold text-slate-800 shadow-pop sm:h-14 sm:w-14 ${
@@ -173,8 +179,13 @@ function Podium({ rows }: { rows: LeaderRow[] }) {
                 <b>{r.name}</b>
                 {r.isMe && <span className="ml-1 whitespace-nowrap text-xs font-bold text-neon-600">(вы)</span>}
               </div>
-              <small className="mb-2 block text-[13px] tabular-nums text-slate-500">{fmt(r.xp)} XP</small>
-              <div className={`grid w-full place-items-center rounded-t-xl ${PLACE_TONE[i]} ${slot.height}`}>
+              <small className="mb-2 block text-[13px] tabular-nums text-slate-500">
+                <XpNumber value={r.xp} /> XP
+              </small>
+              <div
+                className={`rise-y grid w-full place-items-center rounded-t-xl ${PLACE_TONE[i]} ${slot.height}`}
+                style={{ animationDelay: `${(2 - i) * 140}ms` }}
+              >
                 <span className="sr-only">Место</span>
                 <span className="font-display text-3xl font-bold leading-none sm:text-4xl">{i + 1}</span>
               </div>
@@ -208,7 +219,8 @@ function LeaderTable({ rows, personal }: { rows: LeaderRow[]; personal: boolean 
         key={r.userId}
         aria-current={r.isMe ? "true" : undefined}
         data-me={r.isMe ? "true" : undefined}
-        className={`border-t border-slate-200 ${r.isMe ? "bg-neon-50" : ""}`}
+        className={`spring-in border-t border-slate-200 ${r.isMe ? "bg-neon-50" : ""}`}
+        style={{ "--i": Math.min(r.rank - 1, 10) } as React.CSSProperties}
       >
         <td className={`px-2 py-2.5 sm:px-3 ${r.isMe ? "shadow-[inset_3px_0_0_theme(colors.neon.600)]" : ""}`}>
           <span
@@ -420,7 +432,7 @@ function LevelCard({ s }: { s: Summary }) {
         <div className="min-w-0">
           <span className="chip chip-pk">{xp.levelName}</span>
           <b className="mt-1.5 block font-display text-[1.4rem] font-bold leading-tight tabular-nums">
-            {fmt(xp.total)} <span className="text-sm text-slate-500">XP</span>
+            <XpNumber value={xp.total} /> <span className="text-sm text-slate-500">XP</span>
           </b>
           <small className="mt-0.5 block text-[13px] text-slate-500">
             {isMax ? "Максимальный уровень" : `До следующего уровня: ${fmt(xp.toNextLevel)} XP`}
@@ -499,12 +511,13 @@ function SourcesCard({ xp }: { xp: XpBreakdown }) {
 
 /* ---------------------------------------------------------------- достижения */
 
-function AchievementTile({ a }: { a: Achievement }) {
+function AchievementTile({ a, index }: { a: Achievement; index: number }) {
   const Icon = ACHIEVEMENT_ICONS[a.code] ?? Award;
   return (
     <li
       data-unlocked={a.unlocked ? "true" : "false"}
-      className={`flex items-start gap-3 rounded-xl p-3.5 ${
+      style={{ "--i": Math.min(index, 11) } as React.CSSProperties}
+      className={`spring-in flex items-start gap-3 rounded-xl p-3.5 ${
         a.unlocked
           ? "border border-neon-600 bg-surface"
           : "border-2 border-dashed border-slate-300 bg-slate-50"
@@ -513,7 +526,7 @@ function AchievementTile({ a }: { a: Achievement }) {
       <span
         aria-hidden="true"
         className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${
-          a.unlocked ? "bg-lm text-ink" : "bg-slate-200 text-slate-500"
+          a.unlocked ? "dot-pop bg-lm text-ink" : "bg-slate-200 text-slate-500"
         }`}
       >
         {a.unlocked ? <Icon size={20} /> : <Lock size={18} />}
@@ -543,8 +556,8 @@ function Achievements({ items }: { items: Achievement[] }) {
         role="list"
         className="m-0 grid list-none grid-cols-1 gap-3 p-0 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
       >
-        {items.map((a) => (
-          <AchievementTile key={a.code} a={a} />
+        {items.map((a, i) => (
+          <AchievementTile key={a.code} a={a} index={i} />
         ))}
       </ul>
     </section>
