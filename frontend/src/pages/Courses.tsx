@@ -13,11 +13,11 @@ type Course = {
 };
 
 // Карточка курса с 3D-наклоном и неоновой кромкой при наведении.
-function CourseCard({ c }: { c: Course }) {
+function CourseCard({ c, index }: { c: Course; index: number }) {
   const tiltRef = useTilt<HTMLDivElement>(6);
 
   return (
-    <Link to={`/courses/${c.id}`} className="block">
+    <Link to={`/courses/${c.id}`} className="spring-in block" style={{ "--i": Math.min(index, 8) } as React.CSSProperties}>
       <div ref={tiltRef} className="card card-hover card-lit p-6">
         <span className="stat-icon">
           <BookOpen size={20} />
@@ -118,8 +118,8 @@ export default function Courses() {
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
-          {filtered.map((c) => (
-            <CourseCard key={c.id} c={c} />
+          {filtered.map((c, i) => (
+            <CourseCard key={c.id} c={c} index={i} />
           ))}
         </div>
       )}
