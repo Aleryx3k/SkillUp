@@ -242,9 +242,10 @@ it('прохождение урока: прогресс считается по 
     $student = User::factory()->create(['full_name' => 'Иван Студент']);
     enrollUser($student, $course);
 
-    $this->postJson("/v1/lessons/{$lessons[0]->id}/complete", [], bearer($student))->assertOk()->assertExactJson(['ok' => true]);
+    $this->postJson("/v1/lessons/{$lessons[0]->id}/complete", [], bearer($student))->assertOk()->assertExactJson(['ok' => true, 'alreadyDone' => false, 'rewardXp' => 10]);
     expect(Enrollment::query()->where('user_id', $student->id)->first())->progress->toBe(33)->completed->toBeFalse();
-    $this->postJson("/v1/lessons/{$lessons[0]->id}/complete", [], bearer($student))->assertOk();
+    // Повторная отметка не даёт XP: страница по этим полям не показывает «+10 XP» второй раз.
+    $this->postJson("/v1/lessons/{$lessons[0]->id}/complete", [], bearer($student))->assertOk()->assertExactJson(['ok' => true, 'alreadyDone' => true, 'rewardXp' => 0]);
     expect(Enrollment::query()->where('user_id', $student->id)->value('progress'))->toBe(33);
     $this->postJson("/v1/lessons/{$lessons[1]->id}/complete", [], bearer($student))->assertOk();
     expect(Enrollment::query()->where('user_id', $student->id)->value('progress'))->toBe(67);

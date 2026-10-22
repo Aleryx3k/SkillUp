@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api, getUser, upload } from "../api";
 import { QuizRunner } from "../components/QuizRunner";
@@ -6,6 +6,8 @@ import AssignmentCard from "../components/AssignmentCard";
 import VideoPlayer from "../components/VideoPlayer";
 import VideoManager from "../components/VideoManager";
 import LessonNotes from "../components/LessonNotes";
+import { XpChip } from "../components/XpChip";
+import { flyXp } from "../components/xpFx";
 
 type Material = { id: string; title: string; fileUrl: string; mimeType?: string | null; sizeBytes?: number | null };
 type Assignment = { id: string; title: string; description?: string | null; maxScore: number; dueDate?: string | null };
@@ -24,12 +26,20 @@ export default function LessonPage() {
   const { id } = useParams();
   const user = getUser<{ role: string }>();
   const isTeacher = user?.role === "TEACHER" || user?.role === "ADMIN";
+  const isStudent = user?.role === "STUDENT";
   const [lesson, setLesson] = useState<Lesson | null>(null);
   const [materials, setMaterials] = useState<Material[]>([]);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [result, setResult] = useState<any>(null);
   const [error, setError] = useState("");
   const [quizError, setQuizError] = useState("");
+  // Прохождение урока: +XP вылетает из кнопки к счётчику (XP начисляется один раз, повторная отметка его не даёт).
+  const [xp, setXp] = useState<number | null>(null);
+  const [completing, setCompleting] = useState(false);
+  const [completed, setCompleted] = useState(false);
+  const [completeNote, setCompleteNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const chipRef = useRef<HTMLSpanElement>(null);
+  const completeRef = useRef<HTMLButtonElement>(null);
 
   const load = () => {
     api<Lesson>(`/lessons/${id}`)
@@ -44,7 +54,36 @@ export default function LessonPage() {
 
   useEffect(() => {
     load();
+    setCompleted(false);
+    setCompleteNote(null);
   }, [id]);
+
+  useEffect(() => {
+    if (!isStudent) return;
+    api<{ xp: { total: number } }>("/rating/me")
+      .then((s) => setXp(s.xp.total))
+      .catch(() => undefined);
+  }, [isStudent]);
+
+  const completeLesson = async () => {
+    setCompleting(true);
+    setCompleteNote(null);
+    try {
+      const res = await api<{ alreadyDone: boolean; rewardXp: number }>(`/lessons/${id}/complete`, { method: "POST" });
+      setCompleted(true);
+      if (res.rewardXp > 0) {
+        setCompleteNote({ ok: true, text: `Урок пройден: +${res.rewardXp} XP` });
+        await flyXp(completeRef.current, chipRef.current, `+${res.rewardXp} XP`);
+        setXp((v) => (v === null ? v : v + res.rewardXp));
+      } else {
+        setCompleteNote({ ok: true, text: "Этот урок уже был пройден: XP за урок начисляется один раз." });
+      }
+    } catch (e) {
+      setCompleteNote({ ok: false, text: (e as Error).message });
+    } finally {
+      setCompleting(false);
+    }
+  };
 
   if (error) return <div className="card p-6 text-slate-700">{error}</div>;
   if (!lesson) return <div>Загрузка...</div>;
@@ -52,10 +91,13 @@ export default function LessonPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="page-title">{lesson.title}</h1>
-      <div className="card p-6 leading-7 text-slate-700">{lesson.content}</div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="page-title">{lesson.title}</h1>
+        {isStudent && xp !== null && <XpChip ref={chipRef} value={xp} />}
+      </div>
+      <div className="card spring-in p-6 leading-7 text-slate-700">{lesson.content}</div>
       {(lesson.hlsPlaylistUrl || lesson.videoUrl) && (
-        <div className="space-y-2">
+        <div className="spring-in space-y-2" style={{ "--i": 1 } as React.CSSProperties}>
           <VideoPlayer src={(lesson.hlsPlaylistUrl || lesson.videoUrl)!} subtitlesUrl={lesson.subtitlesVttUrl} />
           <p className="text-xs text-slate-500">
             {lesson.hlsPlaylistUrl ? "Защищённый HLS (AES-128)" : "Исходный формат"}
@@ -65,14 +107,18 @@ export default function LessonPage() {
       )}
       {isTeacher && <VideoManager lessonId={lesson.id} onUpdated={load} />}
       <LessonNotes lessonId={lesson.id} />
-      <button
-        className="btn btn-dark"
-        onClick={() => api(`/lessons/${id}/complete`, { method: "POST" })}
-      >
-        Отметить урок пройденным
-      </button>
+      <div className="flex flex-wrap items-center gap-3">
+        <button ref={completeRef} className="btn btn-dark" disabled={completing || completed} onClick={() => void completeLesson()}>
+          {completed ? "Урок пройден ✓" : "Отметить урок пройденным"}
+        </button>
+        {completeNote && (
+          <p role={completeNote.ok ? "status" : "alert"} className={`text-sm font-semibold ${completeNote.ok ? "text-emerald-600" : "text-red-600"}`}>
+            {completeNote.text}
+          </p>
+        )}
+      </div>
 
-      <section className="card p-6 space-y-3">
+      <section className="card spring-in space-y-3 p-6" style={{ "--i": 2 } as React.CSSProperties}>
         <h2 className="font-bold text-lg">Материалы</h2>
         {materials.length === 0 && <p className="text-sm text-slate-500">Материалов пока нет.</p>}
         <ul className="space-y-2">
@@ -90,7 +136,7 @@ export default function LessonPage() {
         {isTeacher && <MaterialUpload lessonId={lesson.id} onDone={load} />}
       </section>
 
-      <section className="card p-6 space-y-4">
+      <section className="card spring-in space-y-4 p-6" style={{ "--i": 3 } as React.CSSProperties}>
         <h2 className="font-bold text-lg">Домашние задания</h2>
         {assignments.length === 0 && <p className="text-sm text-slate-500">Заданий пока нет.</p>}
         {!isTeacher && assignments.map((a) => <AssignmentCard key={a.id} assignment={a} />)}

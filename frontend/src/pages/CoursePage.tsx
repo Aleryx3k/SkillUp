@@ -5,6 +5,7 @@ import { api, getUser } from "../api";
 type Lesson = { id: string; title: string; orderNum: number; quizzes: { id: string }[] };
 type Module = { id: string; title: string; lessons: Lesson[] };
 type Webinar = { id: string; title: string; startTime: string; isLive: boolean };
+type MyCourse = { id: string; lessons: { id: string; completed: boolean }[] };
 type Course = {
   id: string;
   title: string;
@@ -25,6 +26,7 @@ export default function CoursePage() {
   const [msg, setMsg] = useState("");
   const [loadError, setLoadError] = useState("");
   const [forumNote, setForumNote] = useState("");
+  const [doneLessons, setDoneLessons] = useState<Set<string> | null>(null); // пройденные уроки записанного студента
   const user = getUser<{ id: string; role: string }>();
 
   const load = async () => {
@@ -32,6 +34,11 @@ export default function CoursePage() {
       const c = await api<Course>(`/courses/${id}`);
       setCourse(c);
       setLoadError("");
+      if (c.enrollments?.length) {
+        api<MyCourse[]>("/me/courses")
+          .then((list) => setDoneLessons(new Set(list.find((x) => x.id === c.id)?.lessons.filter((l) => l.completed).map((l) => l.id) ?? [])))
+          .catch(() => setDoneLessons(null));
+      }
     } catch (e) {
       setLoadError((e as Error).message);
       return;
@@ -54,6 +61,8 @@ export default function CoursePage() {
   if (!course) return <div>Загрузка...</div>;
   const enrolled = course.enrollments?.length > 0;
   const isTeacher = user?.role === "TEACHER" || user?.role === "ADMIN";
+  const totalLessons = course.modules.reduce((n, m) => n + m.lessons.length, 0);
+  let queue = 0; // номер урока в общей очереди «выпрыгивания»
 
   return (
     <div className="space-y-8">
@@ -92,20 +101,34 @@ export default function CoursePage() {
       {isTeacher && (
         <TeacherTools courseId={course.id} onDone={load} />
       )}
+      {enrolled && <CourseProgress percent={course.enrollments[0].progress} done={doneLessons?.size} total={totalLessons} />}
       <section className="card p-6 space-y-4">
         <h2 className="font-bold text-lg">Программа</h2>
         {course.modules.map((m) => (
           <div key={m.id}>
             <h3 className="font-semibold text-slate-700">{m.title}</h3>
             <ul className="mt-2 space-y-2">
-              {m.lessons.map((l) => (
-                <li key={l.id}>
-                  <Link to={`/lessons/${l.id}`} className="block rounded-lg bg-slate-50 p-3 transition hover:bg-neon-50">
-                    {l.orderNum}. {l.title}
-                    {l.quizzes?.length ? <span className="ml-2 text-xs text-neon-600">тест</span> : null}
-                  </Link>
-                </li>
-              ))}
+              {m.lessons.map((l) => {
+                const done = doneLessons?.has(l.id);
+                return (
+                  <li key={l.id} className="spring-in" style={{ "--i": Math.min(queue++, 12) } as React.CSSProperties}>
+                    <Link to={`/lessons/${l.id}`} className="flex items-center gap-3 rounded-lg bg-slate-50 p-3 transition hover:scale-[1.02] hover:bg-neon-50">
+                      {doneLessons && (
+                        <span
+                          aria-label={done ? "Урок пройден" : "Урок не пройден"}
+                          className={`grid h-5 w-5 flex-none place-items-center rounded-full border-2 text-[11px] font-extrabold ${done ? "dot-pop border-emerald-500 bg-emerald-500 text-white" : "border-slate-300"}`}
+                        >
+                          {done ? "✓" : ""}
+                        </span>
+                      )}
+                      <span>
+                        {l.orderNum}. {l.title}
+                        {l.quizzes?.length ? <span className="ml-2 text-xs text-neon-600">тест</span> : null}
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
             {isTeacher && <AddLesson moduleId={m.id} onDone={load} />}
           </div>
@@ -159,6 +182,29 @@ export default function CoursePage() {
         ))}
       </section>
     </div>
+  );
+}
+
+/** Прогресс курса: полоса заполняется с отскоком при открытии страницы. */
+function CourseProgress({ percent, done, total }: { percent: number; done?: number; total: number }) {
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setShown(percent));
+    return () => cancelAnimationFrame(frame);
+  }, [percent]);
+  return (
+    <section className="card spring-in p-5" aria-label="Прогресс курса">
+      <div className="flex items-baseline justify-between text-sm">
+        <span className="font-semibold">Прогресс курса</span>
+        <span className="tabular-nums text-slate-500">
+          {done !== undefined ? `Уроков пройдено: ${done} из ${total} · ` : ""}
+          {percent}%
+        </span>
+      </div>
+      <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+        <div className="h-full rounded-full bg-neon-600 transition-[width] duration-[900ms] ease-[cubic-bezier(.34,1.3,.64,1)]" style={{ width: `${shown}%` }} />
+      </div>
+    </section>
   );
 }
 

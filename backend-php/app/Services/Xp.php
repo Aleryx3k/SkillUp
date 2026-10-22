@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class Xp
 {
-    private const LESSON = 10;
+    public const LESSON = 10;
     private const QUIZ_POINT = 4;
     private const EVENT = 5;
     private const MAX_LEVEL = 5;

@@ -9,6 +9,7 @@ use App\Models\Module;
 use App\Services\Activity;
 use App\Services\Audit;
 use App\Services\QuizPublic;
+use App\Services\Xp;
 use App\Support\Camel;
 use App\Support\CourseAccess;
 use App\Support\Input;
@@ -103,12 +104,14 @@ class LessonController extends Controller
         $courseId = $lesson->module->course_id;
         $courseTitle = $lesson->module->course->title;
 
-        $justCompleted = DB::transaction(function () use ($user, $lesson, $courseId): ?bool {
+        $result = DB::transaction(function () use ($user, $lesson, $courseId): ?array {
             // Блокировка записи на курс: два одновременных запроса не пересчитают прогресс друг поверх друга.
             $enrollment = Enrollment::query()->where('user_id', $user->id)->where('course_id', $courseId)->lockForUpdate()->first();
             if ($enrollment === null) {
                 return null;
             }
+
+            $alreadyDone = DB::table('lesson_progress')->where('user_id', $user->id)->where('lesson_id', $lesson->id)->where('completed', true)->exists();
 
             DB::table('lesson_progress')->upsert(
                 [['id' => (string) Str::uuid7(), 'user_id' => $user->id, 'lesson_id' => $lesson->id, 'completed' => true, 'updated_at' => now('UTC')->format('Y-m-d H:i:s.v')]],
@@ -123,18 +126,19 @@ class LessonController extends Controller
             $wasComplete = (bool) $enrollment->completed;
             $enrollment->forceFill(['progress' => $progress, 'completed' => $progress >= 100])->save();
 
-            return $progress >= 100 && ! $wasComplete;
+            return ['alreadyDone' => $alreadyDone, 'courseJustCompleted' => $progress >= 100 && ! $wasComplete];
         });
 
-        if ($justCompleted === null) {
+        if ($result === null) {
             return response()->json(['error' => 'Запишитесь на курс, чтобы проходить уроки'], 403);
         }
 
         $this->activity->markToday($user->id);
-        if ($justCompleted) {
+        if ($result['courseJustCompleted']) {
             $this->audit->log($user->id, $user->full_name ?: 'Студент', "Завершён курс «{$courseTitle}»");
         }
 
-        return response()->json(['ok' => true]);
+        // alreadyDone/rewardXp нужны странице, чтобы показывать «+10 XP» только за первое прохождение (повторная отметка XP не даёт).
+        return response()->json(['ok' => true, 'alreadyDone' => $result['alreadyDone'], 'rewardXp' => $result['alreadyDone'] ? 0 : Xp::LESSON]);
     }
 }
