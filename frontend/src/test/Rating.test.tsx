@@ -105,6 +105,17 @@ beforeEach(() => {
 
 describe("Rating: пьедестал и таблица", () => {
   it("рисует пьедестал из трёх лидеров по порядку мест", async () => {
+    // «Уменьшение движения»: число XP сразу на месте, тест не зависит от скорости отсчёта (~1 с) и загрузки машины.
+    const original = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+    try {
+      await podiumByPlaces();
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
+  async function podiumByPlaces() {
     mockServer();
     render(<Rating />);
 
@@ -113,14 +124,13 @@ describe("Rating: пьедестал и таблица", () => {
     expect(items).toHaveLength(3);
     expect(items.map((li) => li.getAttribute("data-place"))).toEqual(["1", "2", "3"]);
     expect(within(items[0]).getByText("Анна")).toBeInTheDocument();
-    // число XP отсчитывается от нуля (около секунды), поэтому ждём итоговое значение
-    expect(await within(items[0]).findByText("400 XP", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(await within(items[0]).findByText("400 XP")).toBeInTheDocument();
     expect(within(items[1]).getByText("Борис")).toBeInTheDocument();
     expect(within(items[2]).getByText("Лиса")).toBeInTheDocument();
     // третье место — это мы: у лидера пометки «(вы)» нет
     expect(within(items[2]).getByText("(вы)")).toBeInTheDocument();
     expect(within(items[0]).queryByText("(вы)")).not.toBeInTheDocument();
-  });
+  }
 
   it("первое место — по центру и выше остальных, цвета: лимонный, кобальтовый, розовый", async () => {
     mockServer();
