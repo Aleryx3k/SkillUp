@@ -37,7 +37,13 @@ function burst(at: { x: number; y: number }) {
 export function flyXp(from: Element | null, to: Element | null, label: string, tone: "xp" | "bonus" = "xp"): Promise<void> {
   if (!from || !to || prefersReducedMotion() || typeof (from as HTMLElement).animate !== "function") return Promise.resolve();
   const start = centerOf(from);
-  const end = centerOf(to);
+  // Счётчик может быть выше видимой области (страница прокручена к кнопке): надпись тогда улетает к ближайшему краю экрана.
+  const raw = centerOf(to);
+  const margin = 24;
+  const end = {
+    x: Math.min(Math.max(raw.x, margin), Math.max(margin, window.innerWidth - margin)),
+    y: Math.min(Math.max(raw.y, margin), Math.max(margin, window.innerHeight - margin)),
+  };
   burst(start);
 
   const el = document.createElement("span");

@@ -123,6 +123,24 @@ describe("Практика: страница", () => {
   });
 });
 
+describe("Практика: счётчик XP", () => {
+  it("после засчитанного решения счётчик получает отметку роста; неверный ответ его не трогает", async () => {
+    const u = userEvent.setup();
+    render(<Practice />);
+    await screen.findByText("Выполнено: 0 из 4");
+    const c = card("Найдите строку с ошибкой");
+    const chip = () => screen.getByText(/Получено: \d+ XP/);
+
+    await u.click(within(c).getByRole("button", { name: /Строка 2/ }));
+    expect(await within(c).findByRole("alert")).toHaveTextContent("Строка 2 в порядке");
+    expect(chip()).not.toHaveClass("xp-bump");
+
+    await u.click(within(c).getByRole("button", { name: /Строка 5/ }));
+    await waitFor(() => expect(chip()).toHaveClass("xp-bump"));
+    expect(chip()).toHaveTextContent("Получено: 25 XP");
+  });
+});
+
 describe("Практика: порядок строк (pz)", () => {
   const pick = async (u: ReturnType<typeof userEvent.setup>, texts: string[]) => {
     const c = card("Соберите функцию в правильном порядке");

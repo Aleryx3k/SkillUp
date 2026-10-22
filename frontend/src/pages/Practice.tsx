@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { CheckCircle2, RotateCcw, Zap } from "lucide-react";
 import { api } from "../api";
+import { flyXp, prefersReducedMotion } from "../components/xpFx";
 
 // Поля ровно те, что отдаёт GET /lab/tasks.
 type LabTask = { code: string; title: string; hint: string | null; rewardXp: number; completed: boolean; completedAt: string | null };
@@ -13,6 +14,22 @@ type Verdict = { correct: boolean; message: string };
 function messageOf(err: unknown, fallback: string) {
   if (err instanceof TypeError) return "Нет связи с сервером. Проверьте подключение и повторите попытку.";
   return err instanceof Error && err.message ? err.message : fallback;
+}
+
+/** Неверный ответ: карточка коротко «встряхивается» (при «уменьшении движения» и без поддержки анимаций — ничего). */
+function shake(el: HTMLElement | null | undefined) {
+  if (!el || prefersReducedMotion() || typeof el.animate !== "function") return;
+  el.animate(
+    [
+      { transform: "translateX(0)" },
+      { transform: "translateX(-8px)" },
+      { transform: "translateX(8px)" },
+      { transform: "translateX(-5px)" },
+      { transform: "translateX(5px)" },
+      { transform: "translateX(0)" },
+    ],
+    { duration: 360, easing: "ease-in-out" }
+  );
 }
 
 /* ============================================================ вспомогательное */
@@ -275,6 +292,9 @@ export default function Practice() {
   const [tasks, setTasks] = useState<LabTask[] | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const cardRefs = useRef<Record<string, HTMLElement | null>>({});
+  const earnedRef = useRef<HTMLSpanElement>(null);
+  const [bump, setBump] = useState(0);
 
   const load = useCallback(async () => {
     setError("");
@@ -293,7 +313,9 @@ export default function Practice() {
   const verify = async (task: LabTask, answer: unknown): Promise<Verdict> => {
     setNotice(null);
     try {
-      return await api<Verdict>(`/lab/tasks/${encodeURIComponent(task.code)}/check`, { method: "POST", body: JSON.stringify({ answer }) });
+      const v = await api<Verdict>(`/lab/tasks/${encodeURIComponent(task.code)}/check`, { method: "POST", body: JSON.stringify({ answer }) });
+      if (!v.correct) shake(cardRefs.current[task.code]);
+      return v;
     } catch (err) {
       return { correct: false, message: `Не удалось проверить ответ: ${messageOf(err, "ошибка сервера")}` };
     }
@@ -304,8 +326,13 @@ export default function Practice() {
     setNotice(null);
     try {
       const res = await api<CompleteResponse>(`/lab/tasks/${encodeURIComponent(task.code)}/complete`, { method: "POST", body: JSON.stringify({ answer }) });
-      setTasks((list) => (list ? list.map((t) => (t.code === task.code ? { ...t, completed: true } : t)) : list));
       setNotice({ ok: true, text: res.alreadyDone ? `«${task.title}» уже была засчитана.` : `Задание засчитано: +${res.rewardXp} XP.` });
+      // «+XP» вылетает из карточки к счётчику, а счётчик и отметка «Выполнено» обновляются, когда надпись долетела.
+      if (!res.alreadyDone && res.rewardXp > 0) {
+        await flyXp(cardRefs.current[task.code] ?? null, earnedRef.current, `+${res.rewardXp} XP`);
+        setBump((n) => n + 1);
+      }
+      setTasks((list) => (list ? list.map((t) => (t.code === task.code ? { ...t, completed: true } : t)) : list));
     } catch (err) {
       setNotice({ ok: false, text: `Решение верное, но отметить его не удалось: ${messageOf(err, "ошибка сервера")}. Откройте страницу заново и решите ещё раз.` });
     }
@@ -326,8 +353,10 @@ export default function Practice() {
           <span className="chip">
             Выполнено: {doneCount} из {tasks.length}
           </span>
-          <span className="chip chip-ok">
-            <Zap size={14} aria-hidden="true" /> Получено: {earned} XP
+          <span ref={earnedRef} className="inline-flex">
+            <span key={bump} className={`chip chip-ok ${bump > 0 ? "xp-bump" : ""}`}>
+              <Zap size={14} aria-hidden="true" /> Получено: {earned} XP
+            </span>
           </span>
         </div>
       )}
@@ -348,17 +377,25 @@ export default function Practice() {
       {tasks === null && !error && <p className="text-sm text-slate-500">Загрузка…</p>}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        {tasks?.map((task) => {
+        {tasks?.map((task, index) => {
           const game = GAMES[task.code];
           return (
-            <section key={task.code} className="card p-5" aria-label={task.title}>
+            <section
+              key={task.code}
+              ref={(el) => {
+                cardRefs.current[task.code] = el;
+              }}
+              className="card spring-in p-5"
+              style={{ "--i": Math.min(index, 8) } as React.CSSProperties}
+              aria-label={task.title}
+            >
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h2 className="section-title">{task.title}</h2>
                   {task.hint && <p className="mt-1 text-sm text-slate-500">Подсказка: {task.hint}</p>}
                 </div>
                 {task.completed ? (
-                  <span className="chip chip-ok shrink-0">
+                  <span className="chip chip-ok dot-pop shrink-0">
                     <CheckCircle2 size={14} aria-hidden="true" /> Выполнено
                   </span>
                 ) : (
