@@ -15,7 +15,7 @@ function burst(at: { x: number; y: number }) {
   for (let i = 0; i < 12; i++) {
     const s = document.createElement("span");
     s.setAttribute("aria-hidden", "true");
-    s.style.cssText = "position:fixed;left:0;top:0;width:7px;height:7px;border-radius:50%;background:#ffd84d;pointer-events:none;z-index:60";
+    s.style.cssText = "position:fixed;left:0;top:0;width:7px;height:7px;border-radius:50%;background:#ffd84d;box-shadow:0 0 0 1px #14152e;pointer-events:none;z-index:60";
     document.body.appendChild(s);
     const a = (i / 12) * Math.PI * 2 + Math.random() * 0.4;
     const d = 34 + Math.random() * 34;
@@ -50,7 +50,8 @@ export function flyXp(from: Element | null, to: Element | null, label: string, t
   el.textContent = label;
   el.setAttribute("aria-hidden", "true");
   const color = tone === "bonus" ? "#7dffb0" : tone === "loss" ? "#ff8a9b" : "#ffd84d";
-  el.style.cssText = `position:fixed;left:0;top:0;z-index:60;font-weight:900;font-size:18px;color:${color};text-shadow:0 2px 12px ${color}99,0 0 2px #000;pointer-events:none;white-space:nowrap;will-change:transform,opacity`;
+  // Тёмная «пилюля» под текстом: золотой, зелёный и розовый читаются и на светлой, и на тёмной теме (на бледном фоне голый текст терялся).
+  el.style.cssText = `position:fixed;left:0;top:0;z-index:60;font-weight:900;font-size:16px;line-height:1;padding:5px 10px;border-radius:999px;background:#14152e;color:${color};box-shadow:0 4px 14px rgba(20,21,46,.35),0 0 0 1px ${color}66;pointer-events:none;white-space:nowrap;will-change:transform,opacity`;
   document.body.appendChild(el);
   const w = el.offsetWidth / 2;
   const h = el.offsetHeight / 2;

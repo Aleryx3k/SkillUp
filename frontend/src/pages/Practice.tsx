@@ -199,7 +199,7 @@ function ContrastGame({ verify, onSolved, done }: GameProps) {
       </div>
       <label className="mt-3 block">
         <span className="field-label">Яркость текста: {lightness}%</span>
-        <input className="w-full" type="range" min={0} max={100} value={lightness} disabled={locked} onChange={(e) => setLightness(Number(e.target.value))} aria-label="Яркость текста" />
+        <input className="h-8 w-full" type="range" min={0} max={100} value={lightness} disabled={locked} onChange={(e) => setLightness(Number(e.target.value))} aria-label="Яркость текста" />
       </label>
       <p className="mt-1 text-sm text-slate-600">
         Контраст: <b className="tabular-nums">{ratio.toFixed(1)}:1</b> <span className={`chip ${ratio >= AA ? "chip-ok" : ""}`}>{ratio >= AA ? "AA пройден" : "ниже AA"}</span>

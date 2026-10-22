@@ -93,7 +93,7 @@ export default function AssignmentCard({ assignment }: { assignment: Assignment 
           onChange={(e) => setContent(e.target.value)}
         />
         <div className="flex flex-wrap gap-3 items-center">
-          <input type="file" className="text-sm" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+          <input type="file" className="min-h-10 text-sm" onChange={(e) => setFile(e.target.files?.[0] || null)} />
           <button disabled={busy} className="btn btn-primary">
             {submission ? "Отправить заново" : "Сдать задание"}
           </button>
