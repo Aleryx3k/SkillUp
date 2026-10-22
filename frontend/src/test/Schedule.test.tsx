@@ -66,6 +66,37 @@ describe("Расписание: анимации", () => {
     expect(grid().firstElementChild).toHaveClass("spring-in");
   });
 
+  it("сбой загрузки: сообщение и «Повторить», подсказка «Нет занятий» до ответа не мелькает", async () => {
+    const user = userEvent.setup();
+    let calls = 0;
+    apiMock.mockImplementation(async () => {
+      calls++;
+      if (calls === 1) throw new TypeError("Failed to fetch");
+      return [webinar("w1", "Эфир про Auto layout", 10, true)] as never;
+    });
+    renderPage();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Нет связи с сервером. Проверьте подключение и повторите попытку.");
+    expect(screen.queryByText("Нет занятий. Запишитесь на курс.")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Повторить" }));
+    expect((await screen.findAllByText("Эфир про Auto layout")).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(calls).toBe(2);
+  });
+
+  it("ошибка сервера показывается его текстом; пока идёт загрузка, видно «Загрузка…», а не «Нет занятий»", async () => {
+    let fail!: (e: Error) => void;
+    apiMock.mockImplementation(() => new Promise((_, reject) => (fail = reject)) as never);
+    renderPage();
+
+    expect(screen.getByText("Загрузка…")).toBeInTheDocument();
+    expect(screen.queryByText("Нет занятий. Запишитесь на курс.")).not.toBeInTheDocument();
+
+    fail(new Error("Слишком много запросов. Подождите немного."));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Слишком много запросов. Подождите немного.");
+  });
+
   it("пустое расписание по-прежнему подсказывает записаться на курс", async () => {
     apiMock.mockResolvedValue([] as never);
     renderPage();
