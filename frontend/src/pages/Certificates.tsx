@@ -255,9 +255,9 @@ function CertModal({ c, onClose }: { c: Cert; onClose: () => void }) {
         </div>
 
         {/* Нижняя часть — действия */}
-        <div className="grid gap-5 p-6 sm:grid-cols-[1fr_auto]">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-5 p-6 sm:grid-cols-[minmax(0,1fr)_auto]">
           {/* Ссылка для проверки */}
-          <div className="space-y-3">
+          <div className="min-w-0 space-y-3">
             <div>
               <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
                 Ссылка для проверки подлинности
