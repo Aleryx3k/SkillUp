@@ -128,12 +128,14 @@ class QuizController extends Controller
         $stored = $resolved;
         $userId = $request->user()->id;
         $max = (int) config('skillup.quiz_max_attempts');
-        $submission = DB::transaction(function () use ($quiz, $userId, $result, $passed, $stored, $max) {
+        $previousBest = null;
+        $submission = DB::transaction(function () use ($quiz, $userId, $result, $passed, $stored, $max, &$previousBest) {
             // Запись на курс блокируется: параллельные сдачи одного студента не обойдут лимит попыток.
             Enrollment::query()->where('user_id', $userId)->where('course_id', $quiz->lesson->module->course_id)->lockForUpdate()->first();
             if ($max > 0 && QuizSubmission::query()->where('quiz_id', $quiz->id)->where('student_id', $userId)->count() >= $max) {
                 return null;
             }
+            $previousBest = QuizSubmission::query()->where('quiz_id', $quiz->id)->where('student_id', $userId)->max('score');
             $row = (new QuizSubmission)->forceFill([
                 'quiz_id' => $quiz->id,
                 'student_id' => $userId,
@@ -149,8 +151,10 @@ class QuizController extends Controller
             return response()->json(['error' => "Попытки закончились: на один тест даётся {$max}"], 403);
         }
 
-        // XP за попытку считается как в рейтинге (Xp::breakdowns: баллы из процента × вес), чтобы страница показывала ровно то, что начислено.
-        $rewardXp = (int) round($result['percentage'] / 100 * $result['maxPossiblePoints']) * Xp::QUIZ_POINT;
+        // XP за тест — лучшая попытка (Xp::breakdowns): награда этой попытки — прирост над прежним лучшим результатом, не меньше нуля.
+        // Считается той же формулой, что и рейтинг, чтобы страница показывала ровно то, что начислено.
+        $maxPoints = (int) $result['maxPossiblePoints'];
+        $rewardXp = max(0, Xp::quizPoints($result['percentage'], $maxPoints) - ($previousBest === null ? 0 : Xp::quizPoints($previousBest, $maxPoints)));
 
         return response()->json($result + ['passed' => $passed, 'submissionId' => $submission->id, 'passingScore' => $quiz->passing_score, 'rewardXp' => $rewardXp]);
     }

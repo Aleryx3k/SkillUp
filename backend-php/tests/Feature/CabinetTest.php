@@ -363,7 +363,7 @@ it('серия считается по подряд идущим дням, а б
     $this->postJson('/v1/me/activity', [], bearer($student))->assertExactJson(['streak' => 4]);
 });
 
-it('XP: урок 10, балл теста 4 (а не процент), задание практики по reward_xp, запись на событие 5; уровни по sqrt(XP/40)', function () {
+it('XP: урок 10, балл теста 4 (а не процент; за тест — лучшая попытка), задание практики по reward_xp, запись на событие 5; уровни по sqrt(XP/40)', function () {
     $fx = makeQuiz(); // 4 вопроса по 2 балла = 8 баллов
     labTask('pz', 1, 25);
     $student = User::factory()->create();
@@ -371,8 +371,10 @@ it('XP: урок 10, балл теста 4 (а не процент), задан�
 
     submitQuiz($student, $fx, 'half')->assertOk(); // верны два вопроса = 4 балла = 16 XP
     expect($this->getJson('/v1/rating/me', bearer($student))->json('xp.quizzes'))->toBe(16);
-    submitQuiz($student, $fx, 'all')->assertOk(); // ещё 8 баллов = 32 XP, всего 48, а не 100×4 + 50×4
-    expect($this->getJson('/v1/rating/me', bearer($student))->json('xp.quizzes'))->toBe(48);
+    submitQuiz($student, $fx, 'all')->assertOk(); // лучшая попытка: 8 баллов = 32 XP (а не сумма 16 + 32 и не 100×4 + 50×4)
+    expect($this->getJson('/v1/rating/me', bearer($student))->json('xp.quizzes'))->toBe(32);
+    submitQuiz($student, $fx, 'none')->assertOk(); // худшая пересдача XP не отнимает
+    expect($this->getJson('/v1/rating/me', bearer($student))->json('xp.quizzes'))->toBe(32);
 
     $this->postJson('/v1/lab/tasks/pz/complete', ['answer' => [0, 1, 2, 3]], bearer($student))->assertOk();
     $event = makeEvent();
@@ -381,7 +383,7 @@ it('XP: урок 10, балл теста 4 (а не процент), задан�
     $this->postJson("/v1/lessons/{$lesson->id}/complete", [], bearer($student))->assertOk();
 
     $xp = $this->getJson('/v1/rating/me', bearer($student))->json('xp');
-    expect($xp)->toMatchArray(['lessons' => 10, 'quizzes' => 48, 'lab' => 25, 'events' => 5, 'total' => 88, 'level' => 1, 'levelName' => 'Ученик', 'nextLevelXp' => 160, 'toNextLevel' => 72]);
+    expect($xp)->toMatchArray(['lessons' => 10, 'quizzes' => 32, 'lab' => 25, 'events' => 5, 'total' => 72, 'level' => 1, 'levelName' => 'Ученик', 'nextLevelXp' => 160, 'toNextLevel' => 88]);
     // Достижения: отличник, практик (1 из 1 — «мастер практики»), выпускник, первый урок, активист.
     $unlocked = collect($this->getJson('/v1/rating/me', bearer($student))->json('achievements'))->where('unlocked', true)->pluck('code')->all();
     expect($unlocked)->toEqualCanonicalizing(['first_lesson', 'perfect_test', 'lab_master', 'graduate', 'activist']);

@@ -62,7 +62,7 @@ type SubmitResult = {
   totalEarnedPoints: number;
   maxPossiblePoints: number;
   detailedResults: { questionId: string; isCorrect: boolean; points: number }[];
-  /** XP за эту попытку (как в рейтинге); у старого сервера поля нет. */
+  /** Прирост XP за эту попытку над лучшим прежним результатом (0 — не лучше); у старого сервера поля нет. */
   rewardXp?: number;
 };
 
@@ -516,7 +516,11 @@ function QuizTake({ quizId, onBack, onSubmitted }: { quizId: string; onBack: () 
               </h2>
               <p className="mt-1 text-sm text-slate-500">
                 Баллов: {result.totalEarnedPoints} из {result.maxPossiblePoints}. Проходной балл — {result.passingScore}%.
-                {(result.rewardXp ?? 0) > 0 ? ` За попытку: +${result.rewardXp} XP.` : ""}
+                {(result.rewardXp ?? 0) > 0
+                  ? ` За попытку: +${result.rewardXp} XP.`
+                  : result.rewardXp === 0
+                    ? " XP не добавлено: за тест засчитывается лучшая попытка, этот результат её не побил."
+                    : ""}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">

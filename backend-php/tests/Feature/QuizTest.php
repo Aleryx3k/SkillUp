@@ -153,19 +153,34 @@ it('создание теста: форма проверяется — назв�
 
 // ---------------------------------------------------------------- сдача
 
-it('сдача: rewardXp — XP за попытку по формуле рейтинга; сумма наград равна XP за тесты в /rating/me', function () {
+it('сдача: rewardXp — прирост XP над лучшей прежней попыткой; сумма наград равна XP за тесты в /rating/me', function () {
     $fx = makeQuiz();
     $student = User::factory()->create();
     enrollUser($student, $fx['course']);
+    $xp = fn () => $this->getJson('/v1/rating/me', bearer($student))->json('xp.quizzes');
 
-    $all = submitQuiz($student, $fx, 'all')->assertOk();
+    // 8 баллов по 4 XP. Первая попытка 50% = 4 балла = 16 XP.
     $half = submitQuiz($student, $fx, 'half')->assertOk();
+    expect($half->json('rewardXp'))->toBe(16)->and($xp())->toBe(16);
+    // Хуже или равно лучшему: награды нет, XP не меняется.
+    $again = submitQuiz($student, $fx, 'half')->assertOk();
     $none = submitQuiz($student, $fx, 'none')->assertOk();
+    expect($again->json('rewardXp'))->toBe(0)->and($none->json('rewardXp'))->toBe(0)->and($xp())->toBe(16);
+});
 
-    // 8 баллов по 4 XP; 4 балла; 0. Каждая попытка награждается отдельно (так считает рейтинг).
-    expect($all->json('rewardXp'))->toBe(32)->and($half->json('rewardXp'))->toBe(16)->and($none->json('rewardXp'))->toBe(0);
-    $sum = $all->json('rewardXp') + $half->json('rewardXp') + $none->json('rewardXp');
-    expect($this->getJson('/v1/rating/me', bearer($student))->json('xp.quizzes'))->toBe($sum);
+it('сдача: лучшая попытка повышает XP на разницу, а не на весь результат; тесты считаются раздельно', function () {
+    $fx = makeQuiz();
+    $other = makeQuiz();
+    $student = User::factory()->create();
+    enrollUser($student, $fx['course']);
+    enrollUser($student, $other['course']);
+    $xp = fn () => $this->getJson('/v1/rating/me', bearer($student))->json('xp.quizzes');
+
+    submitQuiz($student, $fx, 'half')->assertOk();                       // 16
+    $all = submitQuiz($student, $fx, 'all')->assertOk();                  // лучшая 32: прирост 16, а не 32
+    expect($all->json('rewardXp'))->toBe(16)->and($xp())->toBe(32);
+    $second = submitQuiz($student, $other, 'all')->assertOk();            // другой тест — свой отсчёт
+    expect($second->json('rewardXp'))->toBe(32)->and($xp())->toBe(64);
 });
 
 it('сдача: 100%, 50%, 0%, результаты по вопросам и ответ {totalEarnedPoints, …, submissionId, passingScore}', function () {

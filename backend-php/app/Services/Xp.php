@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Рейтинг, XP, серия и достижения (перенос backend/src/services/xp.ts).
- * Веса XP: урок 10, набранный балл теста 4, задание практики 25 (по reward_xp), запись на событие 5.
+ * Веса XP: урок 10, набранный балл теста 4 (за каждый тест засчитывается лучшая попытка, пересдача XP не копит), задание практики 25 (по reward_xp), запись на событие 5.
  * Уровень: целая часть sqrt(XP / 40), не больше 5. Отличие от Node: расчёт идёт агрегатами (по несколько запросов
  * на всех студентов сразу), а не по четыре запроса на каждого студента.
  * «День» — календарная дата в часовом поясе отображения (skillup.display_timezone), как в Activity.
@@ -24,6 +24,12 @@ final class Xp
     public const LEVELS = ['Новичок', 'Ученик', 'Практик', 'Мастер', 'Эксперт', 'Легенда'];
 
     public function __construct(private readonly Activity $activity) {}
+
+    /** XP за результат теста: набранные баллы (процент переводится обратно в баллы) × вес балла. */
+    public static function quizPoints(float|int $percent, int $maxPoints): int
+    {
+        return (int) round($percent / 100 * $maxPoints) * self::QUIZ_POINT;
+    }
 
     /**
      * Разбивка XP для набора пользователей: [id => {lessons, quizzes, lab, events, total, level, …}].
@@ -44,11 +50,13 @@ final class Xp
         // score в базе — проценты; XP начисляется за набранные баллы, поэтому процент переводится обратно в баллы
         // (как в Node: round(score / 100 * maxPoints)). Арифметика с плавающей точкой — та же, что в JS.
         $maxPoints = DB::table('questions')->groupBy('quiz_id')->selectRaw('quiz_id, SUM(points) AS p');
-        $submissions = $only(DB::table('quiz_submissions')->joinSub($maxPoints, 'mp', 'mp.quiz_id', '=', 'quiz_submissions.quiz_id'), 'quiz_submissions.student_id')
-            ->get(['quiz_submissions.student_id AS uid', 'quiz_submissions.score AS score', 'mp.p AS p']);
+        // Лучшая попытка на каждый (студент, тест): пересдача XP не копит, а повышает его, только если результат лучше.
+        $best = $only(DB::table('quiz_submissions'), 'student_id')->groupBy('student_id', 'quiz_id')->selectRaw('student_id, quiz_id, MAX(score) AS score');
+        $submissions = DB::query()->fromSub($best, 'b')->joinSub($maxPoints, 'mp', 'mp.quiz_id', '=', 'b.quiz_id')
+            ->get(['b.student_id AS uid', 'b.score AS score', 'mp.p AS p']);
         $quizXp = [];
         foreach ($submissions as $s) {
-            $quizXp[$s->uid] = ($quizXp[$s->uid] ?? 0) + (int) round($s->score / 100 * $s->p) * self::QUIZ_POINT;
+            $quizXp[$s->uid] = ($quizXp[$s->uid] ?? 0) + self::quizPoints($s->score, (int) $s->p);
         }
 
         $ids = $userIds ?? DB::table('users')->where('role', 'STUDENT')->pluck('id')->all();

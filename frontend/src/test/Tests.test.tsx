@@ -296,6 +296,25 @@ describe("Тесты: студент", () => {
 });
 
 describe("Тесты: прохождение", () => {
+  it("попытка, не побившая лучший результат: XP не добавлен, объяснение вместо «+N XP», счётчик не появляется", async () => {
+    serve({
+      "GET /me/quizzes": catalog,
+      "GET /me/quiz-attempts": attempts,
+      "GET /me/quizzes/q1": detail,
+      "POST /quizzes/q1/submit": { ...submitResult, rewardXp: 0 },
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Пройти снова: Проверка: HTML" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "<main>" }));
+    await userEvent.type(screen.getByRole("textbox", { name: /Ответ на вопрос/ }), "WCAG");
+    await userEvent.click(screen.getByRole("button", { name: "Завершить тест и отправить результаты" }));
+
+    expect(await screen.findByText(/XP не добавлено: за тест засчитывается лучшая попытка/)).toBeInTheDocument();
+    expect(screen.queryByText(/За попытку: \+/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Ваш XP/)).not.toBeInTheDocument();
+    expect(apiMock).not.toHaveBeenCalledWith("/rating/me");
+  });
+
   it("награда за попытку: строка «+N XP» и счётчик XP из рейтинга; без награды счётчика нет", async () => {
     serve({
       "GET /me/quizzes": catalog,
