@@ -46,9 +46,15 @@ it('администратор создаёт пользователя и мен
         ->and(AuditLog::query()->where('user_id', $admin->id)->value('actor'))->toBe('Администратор');
 });
 
-it('неизвестная роль при создании становится STUDENT, при смене — 400', function () {
+it('неизвестная роль отклоняется и при создании, и при смене (400); без роли — студент', function () {
     $admin = User::factory()->admin()->create();
-    $id = $this->postJson('/v1/admin/users', ['email' => 'r@test.local', 'password' => 'secret123', 'fullName' => 'Р', 'role' => 'GOD'], bearer($admin))
+    // Раньше при создании неизвестная роль молча становилась STUDENT (находка тестировщика): теперь 400, как при смене.
+    $this->postJson('/v1/admin/users', ['email' => 'g@test.local', 'password' => 'secret123', 'fullName' => 'Г', 'role' => 'GOD'], bearer($admin))
+        ->assertStatus(400)->assertExactJson(['error' => 'Неизвестная роль']);
+    $this->postJson('/v1/admin/users', ['email' => 'g2@test.local', 'password' => 'secret123', 'fullName' => 'Г', 'role' => 'teacher'], bearer($admin))->assertStatus(400);
+    expect(User::query()->whereIn('email', ['g@test.local', 'g2@test.local'])->count())->toBe(0);
+    $this->postJson('/v1/admin/users', ['email' => 't@test.local', 'password' => 'secret123', 'fullName' => 'Т', 'role' => 'TEACHER'], bearer($admin))->assertOk()->assertJsonPath('role', 'TEACHER');
+    $id = $this->postJson('/v1/admin/users', ['email' => 'r@test.local', 'password' => 'secret123', 'fullName' => 'Р'], bearer($admin))
         ->assertOk()->assertJsonPath('role', 'STUDENT')->json('id');
     $this->patchJson("/v1/admin/users/{$id}/role", ['role' => 'GOD'], bearer($admin))->assertStatus(400)->assertExactJson(['error' => 'Неизвестная роль']);
     // Порядок проверок как в Node: сначала роль, потом существование пользователя.
@@ -74,13 +80,19 @@ it('создание: занятый email (без учёта регистра) 
         ->assertStatus(400)->assertExactJson(['error' => 'Заполните email, пароль и ФИО']);
 });
 
-it('переключение 2FA: строго true включает, всё остальное выключает; журнал пишется', function () {
+it('переключение 2FA: true включает, false выключает, любой другой тип — 400 и ничего не меняется; журнал пишется', function () {
     $admin = User::factory()->admin()->create();
     $target = User::factory()->create(['full_name' => 'Цель', 'totp_secret' => 'JBSWY3DPEHPK3PXP']);
 
     $this->patchJson("/v1/admin/users/{$target->id}/2fa", ['enabled' => true], bearer($admin))->assertOk()->assertJsonPath('is2faEnabled', true);
-    $this->patchJson("/v1/admin/users/{$target->id}/2fa", ['enabled' => 'true'], bearer($admin))->assertOk()->assertJsonPath('is2faEnabled', false);
-    $this->patchJson("/v1/admin/users/{$target->id}/2fa", [], bearer($admin))->assertOk()->assertJsonPath('is2faEnabled', false);
+    // Раньше строка «true», число и пустое тело молча отключали 2FA и стирали секрет (находка тестировщика).
+    foreach (['true', 1, null, 'on'] as $bad) {
+        $this->patchJson("/v1/admin/users/{$target->id}/2fa", ['enabled' => $bad], bearer($admin))->assertStatus(400);
+    }
+    $this->patchJson("/v1/admin/users/{$target->id}/2fa", [], bearer($admin))->assertStatus(400);
+    expect($target->fresh())->is_2fa_enabled->toBeTrue()->totp_secret->not->toBeNull();
+    $this->patchJson("/v1/admin/users/{$target->id}/2fa", ['enabled' => false], bearer($admin))->assertOk()->assertJsonPath('is2faEnabled', false);
+    expect($target->fresh()->totp_secret)->toBeNull();
     $this->patchJson('/v1/admin/users/00000000-0000-4000-8000-000000000000/2fa', ['enabled' => true], bearer($admin))->assertStatus(404);
     // Включить 2FA можно только тем, у кого уже есть секрет.
     $noSecret = User::factory()->create(['full_name' => 'Без секрета']);

@@ -477,7 +477,7 @@ it('сдача: в базу попадает только нормализова
     expect(strlen($stored))->toBeLessThan(20000)
         ->and($stored)->not->toContain('junk')->not->toContain('deep')->not->toContain('extra')
         ->and(json_decode($stored, true)[$q['SINGLE_CHOICE']])->toBe(['selectedOptionIds' => ['a']])
-        ->and(count(json_decode($stored, true)[$q['MULTIPLE_CHOICE']]['selectedOptionIds']))->toBe(4)
+        ->and(json_decode($stored, true)[$q['MULTIPLE_CHOICE']]['selectedOptionIds'])->toBe(['a']) // 5000 повторов одного варианта — это один выбор
         ->and(count(json_decode($stored, true)[$q['MATCHING']]['matchingAnswers']))->toBe(4);
     // Одиночный выбор с верным ответом засчитан, остальные нет.
     expect($res->json('totalEarnedPoints'))->toBe(2);
@@ -549,4 +549,18 @@ it('открытый ответ: U+0085 не пробел, как в JS (trim), 
     expect($open("\u{0085}wcag"))->toBeFalse()
         ->and($open("\u{00A0}wcag\u{FEFF}"))->toBeTrue()
         ->and($open("\u{2003}WCAG\u{2028}"))->toBeTrue();
+});
+
+it('сдача: повтор одного и того же варианта в множественном выборе не снижает балл (находка тестировщика)', function () {
+    $fx = makeQuiz();
+    $student = User::factory()->create();
+    enrollUser($student, $fx['course']);
+    $q = $fx['questions'];
+    $body = json_encode(['answers' => [
+        $q['SINGLE_CHOICE'] => ['questionId' => $q['SINGLE_CHOICE'], 'selectedOptionIds' => ['a']],
+        $q['MULTIPLE_CHOICE'] => ['questionId' => $q['MULTIPLE_CHOICE'], 'selectedOptionIds' => ['a', 'a', 'b', 'b']],
+    ]]);
+    $res = test()->call('POST', "/v1/quizzes/{$fx['quizId']}/submit", [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => bearer($student)['Authorization']], $body)->assertOk();
+    // Те же два верных вопроса, что в режиме «half» (4 балла из 8 = 50%): повторы не превращают верный ответ в неверный.
+    expect($res->json('percentage'))->toBe(50)->and($res->json('totalEarnedPoints'))->toBe(4);
 });

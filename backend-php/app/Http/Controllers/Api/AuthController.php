@@ -45,7 +45,8 @@ class AuthController extends Controller
         $email = self::normalizeEmail($request->input('email'));
         $password = (string) $request->input('password');
 
-        if ($error = self::passwordError($password, 'Пароль')) {
+        $fullName = Text::trim((string) $request->input('fullName'));
+        if ($error = self::emailError($email) ?? self::nameError($fullName) ?? self::passwordError($password, 'Пароль')) {
             return response()->json(['error' => $error], 400);
         }
         if (User::query()->where('email', $email)->exists()) {
@@ -56,7 +57,7 @@ class AuthController extends Controller
             $user = (new User)->forceFill([
                 'email' => $email,
                 'password_hash' => Passwords::hash($password),
-                'full_name' => (string) $request->input('fullName'),
+                'full_name' => $fullName,
                 'role' => 'STUDENT', // D7: роль преподавателя выдаёт администратор
             ]);
             $user->save();
@@ -122,6 +123,9 @@ class AuthController extends Controller
         }
         if (mb_strlen($fullName) > self::MAX_LENGTH) {
             return response()->json(['error' => 'ФИО слишком длинное'], 400);
+        }
+        if ($error = self::nameError(Text::trim($fullName))) {
+            return response()->json(['error' => $error], 400);
         }
 
         $user = $request->user();
@@ -218,11 +222,34 @@ class AuthController extends Controller
         return mb_strtolower(Text::trim((string) $email));
     }
 
+    /**
+     * Ошибка формата почты (вызывать после normalizeEmail) или null. Принимаются обычные ASCII-адреса: адреса с
+     * невидимыми символами и «похожими» буквами позволяли заводить двойников, а MySQL считает их равными настоящим.
+     */
+    public static function emailError(string $email): ?string
+    {
+        return $email === '' || strlen($email) > self::MAX_LENGTH || filter_var($email, FILTER_VALIDATE_EMAIL) === false
+            ? 'Некорректный адрес почты'
+            : null;
+    }
+
+    /** Имя без управляющих символов (NUL, переводы строк) и невидимых символов нулевой ширины: ими подделывают одинаковые на вид имена. */
+    public static function nameError(string $name, string $subject = 'ФИО'): ?string
+    {
+        return preg_match('/[\p{Cc}\x{200B}-\x{200D}\x{2060}\x{FEFF}]/u', $name) === 1 ? "{$subject} содержит недопустимый символ" : null;
+    }
+
+    /** bcrypt учитывает только первые 72 байта пароля: более длинный создавал бы ложное чувство защиты (хвост ни на что не влиял). */
+    public const MAX_PASSWORD_BYTES = 72;
+
     /** Текст ошибки пароля или null. NUL ломает bcrypt, поэтому отклоняется здесь, а не 500-й ошибкой. */
     public static function passwordError(string $password, string $subject): ?string
     {
         if (Passwords::hasNul($password)) {
             return "{$subject} содержит недопустимый символ";
+        }
+        if (strlen($password) > self::MAX_PASSWORD_BYTES) {
+            return "{$subject} не должен быть длиннее ".self::MAX_PASSWORD_BYTES.' байт (около 36 русских букв или 72 латинских символа)';
         }
 
         return Passwords::length($password) < Passwords::MIN_LENGTH ? "{$subject} должен быть не короче 6 символов" : null;

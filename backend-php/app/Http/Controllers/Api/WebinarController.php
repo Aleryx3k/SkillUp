@@ -11,6 +11,7 @@ use App\Models\Webinar;
 use App\Models\WebinarAttendance;
 use App\Services\FileLinks;
 use App\Services\FileStorage;
+use App\Services\VideoPipeline;
 use App\Services\JitsiTokens;
 use App\Jobs\SendCourseNotification;
 use App\Services\Notifications;
@@ -105,7 +106,11 @@ class WebinarController extends Controller
         if (! self::privileged($webinar, $request->user())) {
             return response()->json(['error' => 'Эфиром управляет только ведущий вебинара'], 403);
         }
-        $webinar->forceFill(['is_live' => $request->json('isLive') === true])->save();
+        // Только настоящий булев тип: раньше «true» строкой, число и пустое тело молча выключали эфир.
+        if (! is_bool($request->json('isLive'))) {
+            return response()->json(['error' => 'Поле isLive должно быть true или false'], 400);
+        }
+        $webinar->forceFill(['is_live' => $request->json('isLive')])->save();
 
         return response()->json(Camel::keys($webinar->refresh()->toArray()));
     }
@@ -313,6 +318,11 @@ class WebinarController extends Controller
 
         if ($file->getSize() === 0) {
             return response()->json(['error' => 'Файл записи пустой'], 400);
+        }
+        // Содержимое, а не только расширение: текстовый файл с именем «a.mp4» записью не является (если ffprobe не установлен, проверить нельзя).
+        $formats = VideoPipeline::containerFormats($file->getRealPath());
+        if ($formats !== null && ($formats === [] || array_diff($formats, VideoPipeline::RECORDING_FORMATS) !== [])) {
+            return response()->json(['error' => 'Файл не распознан как видео или аудио'], 400);
         }
 
         $key = "recordings/{$webinar->id}.{$ext}";

@@ -221,6 +221,15 @@ final class WebinarHub
             return;
         }
 
+        // Как в HTTP (WebinarController::load): войти в чат вебинара может ведущий, владелец курса, администратор или записанный на курс.
+        // Гость без аккаунта по-прежнему только читает (решение владельца), проверки записи ему не нужны.
+        $staff = $who['userId'] !== null && ($who['role'] === 'ADMIN' || $webinar['teacher_id'] === $who['userId'] || $webinar['owner_id'] === $who['userId']);
+        if ($who['userId'] !== null && ! $staff && ! $this->enrolled($who['userId'], $webinar['course_id'])) {
+            $conn->send(['type' => 'error', 'room' => $room, 'text' => 'Нет доступа к вебинару: запишитесь на курс.']);
+
+            return;
+        }
+
         $this->leaveRoom($conn);
         $conn->room = $room;
         $conn->name = $who['name'];
@@ -294,6 +303,16 @@ final class WebinarHub
     }
 
     /** Вебинар комнаты: id, ведущий и владелец курса. Для чужих названий комнат ответ null (с коротким кэшем отказов). */
+    /** Записан ли пользователь на курс вебинара (запрос к базе при каждом входе: входы и так ограничены по частоте). */
+    private function enrolled(string $userId, ?string $courseId): bool
+    {
+        if ($courseId === null) {
+            return false;
+        }
+
+        return (bool) $this->db(fn () => DB::table('enrollments')->where('user_id', $userId)->where('course_id', $courseId)->exists());
+    }
+
     private function webinar(string $room): ?array
     {
         $now = time();
@@ -307,7 +326,7 @@ final class WebinarHub
         $row = $this->db(fn () => DB::table('webinars')
             ->leftJoin('courses', 'courses.id', '=', 'webinars.course_id')
             ->where('webinars.room_name', $room)
-            ->first(['webinars.id', 'webinars.teacher_id', 'courses.teacher_id as owner_id']));
+            ->first(['webinars.id', 'webinars.course_id', 'webinars.teacher_id', 'courses.teacher_id as owner_id']));
         if ($row === null) {
             unset($this->webinars[$room]);
             if (count($this->missing) >= self::MISSING_CACHE_MAX) {
@@ -318,7 +337,7 @@ final class WebinarHub
             return null;
         }
 
-        return $this->webinars[$room] = ['id' => $row->id, 'teacher_id' => $row->teacher_id, 'owner_id' => $row->owner_id, 'at' => $now];
+        return $this->webinars[$room] = ['id' => $row->id, 'course_id' => $row->course_id, 'teacher_id' => $row->teacher_id, 'owner_id' => $row->owner_id, 'at' => $now];
     }
 
     // ------------------------------------------------------------------ чат
@@ -494,18 +513,22 @@ final class WebinarHub
         if ($target === '') {
             return;
         }
+        // Ведущего и администратора нельзя ни приглушить, ни отключить (иначе модератор заставил бы замолчать ведущего по id из presence).
+        if ($action === 'mute' || $action === 'ban') {
+            foreach ($this->rooms[$room] ?? [] as $c) {
+                if ($c->moderator && $this->identity($c) === $target) {
+                    $conn->send(['type' => 'error', 'room' => $room, 'text' => 'Ведущего и администратора нельзя приглушить или отключить.']);
+
+                    return;
+                }
+            }
+        }
         switch ($action) {
             case 'mute':
                 $this->flag($this->muted, $room, $target);
                 $this->saveFlag($room, 'mute', $target, true);
                 break;
             case 'ban':
-                // Ведущего и администратора забанить нельзя (иначе ведущий мог бы выгнать ведущего по id из presence).
-                foreach ($this->rooms[$room] ?? [] as $c) {
-                    if ($c->moderator && $this->identity($c) === $target) {
-                        return;
-                    }
-                }
                 $this->flag($this->banned, $room, $target);
                 $this->saveFlag($room, 'ban', $target, true);
                 $kicked = array_filter($this->rooms[$room] ?? [], fn (ChatConnection $c) => $this->identity($c) === $target);

@@ -37,14 +37,19 @@ class AdminController extends Controller
         $password = (string) $request->input('password');
         $fullName = Text::trim((string) $request->input('fullName'));
 
-        if ($error = AuthController::passwordError($password, 'Пароль')) {
+        if ($error = AuthController::emailError($email) ?? AuthController::nameError($fullName) ?? AuthController::passwordError($password, 'Пароль')) {
             return response()->json(['error' => $error], 400);
         }
         if (User::query()->where('email', $email)->exists()) {
             return response()->json(['error' => 'Email уже зарегистрирован'], 409);
         }
 
-        $role = in_array($request->input('role'), User::ROLES, true) ? $request->input('role') : 'STUDENT';
+        // Роль не задана — студент; неизвестная роль отклоняется (как при смене роли), а не превращается молча в студента.
+        $requested = $request->input('role');
+        if ($requested !== null && $requested !== '' && ! in_array($requested, User::ROLES, true)) {
+            return response()->json(['error' => 'Неизвестная роль'], 400);
+        }
+        $role = in_array($requested, User::ROLES, true) ? $requested : 'STUDENT';
         try {
             $user = (new User)->forceFill([
                 'email' => $email,
@@ -91,7 +96,11 @@ class AdminController extends Controller
             return response()->json(['error' => 'Пользователь не найден'], 404);
         }
 
-        $enabled = $request->input('enabled') === true;
+        // Только настоящий булев тип: раньше любое другое значение (строка «true», число, пустое тело) молча отключало 2FA и стирало секрет.
+        if (! is_bool($request->input('enabled'))) {
+            return response()->json(['error' => 'Поле enabled должно быть true или false'], 400);
+        }
+        $enabled = $request->input('enabled');
         if ($enabled && ! $target->totp_secret) {
             // Без секрета пользователь не смог бы войти (в Node так и было): сначала он настраивает 2FA сам.
             return response()->json(['error' => 'У пользователя нет секрета 2FA: он должен сам настроить её в профиле'], 400);

@@ -347,6 +347,7 @@ it('отличие от Node: ведущий — только админ, вед
     $admin = User::factory()->admin()->create();
     $courseOwner = User::factory()->teacher()->create();
     $course->forceFill(['teacher_id' => $courseOwner->id])->save();
+    enrollUser($outsiderTeacher, $course); // без записи его не пустили бы в чат вовсе (отдельный тест); здесь важно, что модератором он не становится
 
     $t = joined($hub, $room, $teacher);
     $o = joined($hub, $room, $outsiderTeacher);
@@ -374,8 +375,9 @@ it('отличие от Node: комната должна принадлежат
 });
 
 it('лимит 500 мест действует для участников, ведущий проходит всегда', function () {
-    [$teacher, , $student, $webinar] = webinarSetup();
+    [$teacher, $course, $student, $webinar] = webinarSetup();
     $filler = User::factory()->create();
+    enrollUser($filler, $course);
     $token = substr(bearer($filler)['Authorization'], 7);
     $hub = newHub();
     $room = $webinar->room_name;
@@ -390,6 +392,49 @@ it('лимит 500 мест действует для участников, ве
     expect($late->last('error')['text'])->toBe('Комната заполнена (лимит 500 участников).')->and($late->of('roster'))->toBe([]);
     $t = joined($hub, $room, $teacher);
     expect($t->last('roster')['online'])->toBe(501);
+});
+
+it('безопасность (находка агента-тестировщика): не записанный на курс не входит в чат чужого вебинара, записанный и ведущий входят; гость по-прежнему читает', function () {
+    [$teacher, $course, $student, $webinar] = webinarSetup();
+    $outsider = User::factory()->create(); // зарегистрирован, но на курс не записан
+    $hub = newHub();
+    $room = $webinar->room_name;
+    $t = joined($hub, $room, $teacher);
+
+    $o = joined($hub, $room, $outsider);
+    expect($o->last('error')['text'])->toBe('Нет доступа к вебинару: запишитесь на курс.')->and($o->of('roster'))->toBe([]);
+    say($hub, $o, ['type' => 'message', 'room' => $room, 'text' => 'я без записи']);
+    expect($t->of('chat'))->toBe([])->and($t->last('presence')['count'])->toBe(1); // в комнате его нет и писать он не может
+
+    $s = joined($hub, $room, $student);
+    expect($s->last('roster'))->not->toBeNull()->and($s->of('error'))->toBe([]);
+    $g = joined($hub, $room, null, 'Гость');
+    expect($g->last('roster'))->not->toBeNull();
+
+    enrollUser($outsider, $course); // после записи пускают
+    expect(joined($hub, $room, $outsider)->last('roster'))->not->toBeNull();
+});
+
+it('безопасность (находка агента-тестировщика): ведущего и администратора нельзя приглушить или отключить, модератор получает объяснение', function () {
+    [$teacher, $course, $student, $webinar] = webinarSetup();
+    $admin = User::factory()->admin()->create();
+    $hub = newHub();
+    $room = $webinar->room_name;
+    $t = joined($hub, $room, $teacher);
+    $a = joined($hub, $room, $admin);
+    $s = joined($hub, $room, $student);
+
+    foreach (['mute', 'ban'] as $action) {
+        foreach ([$teacher, $admin] as $target) {
+            say($hub, $a, ['type' => 'mod', 'room' => $room, 'action' => $action, 'target' => $target->id]);
+            expect($a->last('error')['text'])->toBe('Ведущего и администратора нельзя приглушить или отключить.');
+        }
+    }
+    say($hub, $t, ['type' => 'message', 'room' => $room, 'text' => 'ведущий всё ещё говорит']);
+    expect($s->last('chat')['text'])->toBe('ведущий всё ещё говорит')->and($t->of('error'))->toBe([]);
+
+    say($hub, $a, ['type' => 'mod', 'room' => $room, 'action' => 'mute', 'target' => $student->id]); // студента — можно
+    expect($s->last('mod')['action'])->toBe('mute');
 });
 
 it('мусорные кадры игнорируются: не JSON, не объект, без комнаты, слишком длинные, неизвестный тип', function () {
@@ -408,7 +453,8 @@ it('мусорные кадры игнорируются: не JSON, не объ
 
 it('повторный join в другую комнату выводит из прежней', function () {
     [$teacher, , $student, $webinar] = webinarSetup();
-    [, , , $other] = webinarSetup();
+    [, $otherCourse, , $other] = webinarSetup();
+    enrollUser($student, $otherCourse);
     $hub = newHub();
     $t = joined($hub, $webinar->room_name, $teacher);
     $s = joined($hub, $webinar->room_name, $student);
@@ -611,7 +657,8 @@ it('баны и мьюты переживают перезапуск проце�
 
 it('флаги чата привязаны к своему вебинару и удаляются вместе с ним', function () {
     [$teacher, , $student, $webinar] = webinarSetup();
-    [, , , $other] = webinarSetup();
+    [, $otherCourse, , $other] = webinarSetup();
+    enrollUser($student, $otherCourse);
     $hub = newHub();
     $t = joined($hub, $webinar->room_name, $teacher);
     say($hub, $t, ['type' => 'mod', 'room' => $webinar->room_name, 'action' => 'ban', 'target' => $student->id]);

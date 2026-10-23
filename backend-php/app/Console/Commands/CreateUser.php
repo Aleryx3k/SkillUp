@@ -6,7 +6,6 @@ use App\Http\Controllers\Api\AuthController;
 use App\Models\User;
 use App\Support\Passwords;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Validator;
 
 /**
  * Создание пользователя из консоли: единственный способ завести первого администратора или преподавателя на чистой
@@ -39,13 +38,13 @@ class CreateUser extends Command
 
             return self::FAILURE;
         }
-        if (Validator::make(['email' => $email], ['email' => 'required|email|max:255'])->fails()) {
-            $this->error('Некорректный адрес почты.');
+        if ($error = AuthController::emailError($email)) {
+            $this->error($error.'.');
 
             return self::FAILURE;
         }
-        if ($name === '' || mb_strlen($name) > 255) {
-            $this->error('Имя обязательно, не длиннее 255 символов.');
+        if ($name === '' || mb_strlen($name) > 255 || ($error = AuthController::nameError($name))) {
+            $this->error($error ?? 'Имя обязательно, не длиннее 255 символов.');
 
             return self::FAILURE;
         }

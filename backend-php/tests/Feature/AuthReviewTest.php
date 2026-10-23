@@ -40,7 +40,8 @@ it('слишком длинные и нестроковые значения —
 });
 
 it('вход только по точному адресу: «jose» не открывает «josé», невидимые символы тоже', function () {
-    registerUser(['email' => 'josé@test.local']);
+    // Такие адреса при регистрации теперь отклоняются (только ASCII), но учётные записи с ними могли быть созданы раньше: вход остаётся точным.
+    \App\Models\User::factory()->create(['email' => 'josé@test.local', 'password_hash' => \App\Support\Passwords::hash('secret123')]);
     $this->postJson('/v1/auth/login', ['email' => 'jose@test.local', 'password' => 'secret123'])->assertStatus(401);
     $this->postJson('/v1/auth/login', ['email' => "josé\u{200B}@test.local", 'password' => 'secret123'])->assertStatus(401);
     $this->postJson('/v1/auth/login', ['email' => 'JOSÉ@test.local', 'password' => 'secret123'])->assertOk();
@@ -65,4 +66,47 @@ it('ФИО: Unicode-пробелы по краям обрезаются, как 
 it('пароль из пробелов допустим, как в Node', function () {
     $this->postJson('/v1/auth/register', ['email' => 'sp@test.local', 'password' => '      ', 'fullName' => 'П'])->assertOk();
     $this->postJson('/v1/auth/login', ['email' => 'sp@test.local', 'password' => '      '])->assertOk();
+});
+
+// ---------------------------------------------------------------- находки тестировщиков (23.10.2026)
+
+it('регистрация: формат почты, управляющие и невидимые символы, длина пароля в байтах (bcrypt учитывает только 72)', function () {
+    // Лимит регистрации (10 в минуту с одного адреса) здесь не предмет проверки: сбрасываем его перед каждым запросом.
+    $reg = function (array $over = []) {
+        Cache::flush(); // лимитер хранится в кэше
+
+        return test()->postJson('/v1/auth/register', $over + ['email' => 'ok'.bin2hex(random_bytes(3)).'@test.local', 'password' => 'secret123', 'fullName' => 'Имя']);
+    };
+
+    foreach (['nomail', 'a@b', '@test.local', 'a b@test.local', "x\0y@test.local", "zw\u{200B}@test.local", 'кириллица@test.local'] as $bad) {
+        $reg(['email' => $bad])->assertStatus(400)->assertExactJson(['error' => 'Некорректный адрес почты']);
+    }
+    foreach (["A\0B", "Имя\u{200B}Двойник", "Строка\nвторая"] as $name) {
+        $reg(['fullName' => $name])->assertStatus(400)->assertExactJson(['error' => 'ФИО содержит недопустимый символ']);
+    }
+    // 72 байта можно, 73 нельзя; кириллица — по два байта: 36 букв можно, 37 нельзя.
+    $reg(['password' => str_repeat('b', 72)])->assertOk();
+    $reg(['password' => str_repeat('b', 73)])->assertStatus(400);
+    $reg(['password' => str_repeat('я', 36)])->assertOk();
+    $reg(['password' => str_repeat('я', 37)])->assertStatus(400);
+    expect(\App\Models\User::query()->where('email', 'like', 'nomail%')->count())->toBe(0);
+});
+
+it('смена пароля и имя профиля: те же правила (72 байта, невидимые символы)', function () {
+    $u = registerUser();
+    $h = tokenHeader($u['token']);
+    $this->postJson('/v1/auth/change-password', ['oldPassword' => 'secret123', 'newPassword' => str_repeat('n', 73)], $h)->assertStatus(400);
+    $this->patchJson('/v1/auth/me', ['fullName' => "Имя\u{200B}Х"], $h)->assertStatus(400);
+    $this->patchJson('/v1/auth/me', ['fullName' => "Ни\0кто"], $h)->assertStatus(400);
+    $this->patchJson('/v1/auth/me', ['fullName' => "\u{00A0}Нормальное имя "], $h)->assertOk()->assertJsonPath('fullName', 'Нормальное имя');
+});
+
+it('создание пользователя админом: те же проверки почты, имени и пароля, что при регистрации', function () {
+    $admin = \App\Models\User::factory()->admin()->create();
+    $post = fn (array $over) => test()->postJson('/v1/admin/users', $over + ['email' => 'adm'.bin2hex(random_bytes(3)).'@test.local', 'password' => 'secret123', 'fullName' => 'Имя'], bearer($admin));
+    $post(['email' => 'not-an-email'])->assertStatus(400)->assertExactJson(['error' => 'Некорректный адрес почты']);
+    $post(['fullName' => "A\0B"])->assertStatus(400);
+    $post(['password' => str_repeat('p', 73)])->assertStatus(400);
+    $post([])->assertOk();
+    expect(\App\Models\User::query()->where('email', 'not-an-email')->exists())->toBeFalse();
 });

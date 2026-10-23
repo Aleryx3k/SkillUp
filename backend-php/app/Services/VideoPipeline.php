@@ -21,6 +21,25 @@ final class VideoPipeline
     /** Форматы-контейнеры, которые принимаются (имена демультиплексоров ffprobe). */
     private const ALLOWED_FORMATS = ['matroska', 'webm', 'mov', 'mp4', 'm4a', '3gp', '3g2', 'avi', 'mpegts', 'mpeg', 'flv', 'asf', 'ogg', 'm4v', 'mpegvideo', 'mj2'];
 
+    /** Контейнеры, допустимые для записи вебинара: видео-контейнеры плюс отдельные аудиоформаты. */
+    public const RECORDING_FORMATS = [...self::ALLOWED_FORMATS, 'mp3', 'wav', 'flac', 'aac', 'ac3', 'amr', 'aiff'];
+
+    /**
+     * Форматы файла по содержимому (имена демультиплексоров ffprobe): [] — не медиафайл; null — ffprobe не установлен и
+     * проверить нельзя (вызывающий тогда полагается на расширение).
+     *
+     * @return list<string>|null
+     */
+    public static function containerFormats(string $path): ?array
+    {
+        if (! self::available('ffprobe')) {
+            return null;
+        }
+        $probe = self::run([...self::command('ffprobe'), '-v', 'error', '-protocol_whitelist', 'file', '-show_entries', 'format=format_name', '-of', 'default=nw=1:nk=1', $path], 120);
+
+        return $probe->isSuccessful() ? array_values(array_filter(explode(',', strtolower(trim($probe->getOutput()))))) : [];
+    }
+
     /** @return list<string> команда + аргументы из настройки (строка или массив) */
     public static function command(string $tool): array
     {

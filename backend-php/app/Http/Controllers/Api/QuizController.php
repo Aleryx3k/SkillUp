@@ -192,7 +192,8 @@ class QuizController extends Controller
             return ['selectedOptionIds' => [null]]; // не список — заведомо неверный ответ
         }
 
-        return ['selectedOptionIds' => array_map(fn ($id) => is_string($id) && mb_strlen($id) <= self::MAX_STRING ? $id : null, array_slice($ids, 0, $options + 1))];
+        // Выбранные варианты — множество: повтор одного и того же id раньше считался лишним выбором и снижал балл.
+        return ['selectedOptionIds' => array_values(array_unique(array_map(fn ($id) => is_string($id) && mb_strlen($id) <= self::MAX_STRING ? $id : null, array_slice($ids, 0, $options + 1))))];
     }
 
     private static function normalizeMatching(\stdClass $given, int $pairs): array

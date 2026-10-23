@@ -117,12 +117,14 @@ it('Jitsi-токен: участник получает комнату, подп
     $this->getJson('/v1/webinars/00000000-0000-4000-8000-000000000000/token', bearer($student))->assertStatus(404);
 });
 
-it('эфир: ведущий и админ включают, true только строго булевым; студент, чужой преподаватель 403; нет вебинара 404', function () {
+it('эфир: ведущий и админ включают и выключают, не-булево значение — 400 без изменения эфира; студент, чужой преподаватель 403; нет вебинара 404', function () {
     [$teacher, , $student, $webinar] = webinarSetup();
     $url = "/v1/webinars/{$webinar->id}/live";
 
     $this->postJson($url, ['isLive' => true], bearer($teacher))->assertOk()->assertJsonPath('isLive', true);
-    $this->postJson($url, ['isLive' => 'true'], bearer($teacher))->assertOk()->assertJsonPath('isLive', false);
+    $this->postJson($url, ['isLive' => 'true'], bearer($teacher))->assertStatus(400); // раньше молча выключало эфир
+    expect($webinar->fresh()->is_live)->toBeTrue();
+    $this->postJson($url, ['isLive' => false], bearer($teacher))->assertOk()->assertJsonPath('isLive', false);
     $this->postJson($url, ['isLive' => true], bearer(User::factory()->admin()->create()))->assertOk()->assertJsonPath('isLive', true);
     $this->postJson($url, ['isLive' => false], bearer($student))->assertStatus(403);
     $this->postJson($url, ['isLive' => false], bearer(User::factory()->teacher()->create()))->assertStatus(403);
@@ -282,6 +284,7 @@ it('история чата: участникам с текстом, удалё�
 // ---------------------------------------------------------------- запись
 
 it('запись: ведущий загружает (только видео и аудио), участник получает подписанную ссылку, замена удаляет старый файл; студент и чужой 403', function () {
+    config(['skillup.media.ffprobe' => 'нет-такого-ffprobe']); // здесь файлы-заглушки: проверка содержимого отключена (она в отдельном тесте ниже)
     [$teacher, , $student, $webinar] = webinarSetup();
     $up = fn (User $u, string $name, string $content = 'видео') => $this->post("/v1/webinars/{$webinar->id}/recording", ['file' => UploadedFile::fake()->createWithContent($name, $content)], bearer($u) + ['Accept' => 'application/json']);
 
@@ -312,6 +315,7 @@ it('запись: ведущий загружает (только видео и 
 });
 
 it('запись: удаление — ведущий и админ; ссылка исчезает, файл удалён; студент и чужой 403', function () {
+    config(['skillup.media.ffprobe' => 'нет-такого-ffprobe']);
     [$teacher, , $student, $webinar] = webinarSetup();
     $this->post("/v1/webinars/{$webinar->id}/recording", ['file' => UploadedFile::fake()->createWithContent('a.mp3', 'x')], bearer($teacher) + ['Accept' => 'application/json'])->assertOk();
 
@@ -352,6 +356,7 @@ it('после выхода heartbeat не прибавляет время от�
 });
 
 it('параллельные замены записи не оставляют файлов-сирот: остаётся только текущий', function () {
+    config(['skillup.media.ffprobe' => 'нет-такого-ffprobe']); // файлы-заглушки: проверка содержимого здесь не предмет теста
     [$teacher, , , $webinar] = webinarSetup();
     foreach (['a.mp4', 'b.webm', 'c.m4a', 'd.mp3'] as $name) {
         $this->post("/v1/webinars/{$webinar->id}/recording", ['file' => UploadedFile::fake()->createWithContent($name, 'x')], bearer($teacher) + ['Accept' => 'application/json'])->assertOk();
@@ -365,4 +370,44 @@ it('параллельные замены записи не оставляют �
     Storage::disk('skillup')->put("recordings/{$webinar->id}.mp3", 'сирота');
     $this->deleteJson("/v1/webinars/{$webinar->id}/recording", [], bearer($teacher))->assertOk();
     expect(Storage::disk('skillup')->allFiles())->toBe([]);
+});
+
+it('безопасность (находка тестировщика): запись проверяется по содержимому — текст под именем .mp4 отклоняется, настоящее видео и аудио принимаются', function () {
+    if (! \App\Services\VideoPipeline::available('ffmpeg') || ! \App\Services\VideoPipeline::available('ffprobe')) {
+        $this->markTestSkipped('нужны ffmpeg и ffprobe');
+    }
+    [$teacher, , , $webinar] = webinarSetup();
+    $send = fn (UploadedFile $f) => $this->post("/v1/webinars/{$webinar->id}/recording", ['file' => $f], bearer($teacher) + ['Accept' => 'application/json']);
+    $tmp = sys_get_temp_dir().DIRECTORY_SEPARATOR.'skillup-rec-'.getmypid();
+    @mkdir($tmp);
+    $make = function (string $name, array $args) use ($tmp): string {
+        $path = $tmp.DIRECTORY_SEPARATOR.$name;
+        (new \Symfony\Component\Process\Process(['ffmpeg', '-nostdin', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1', ...$args, $path], null, null, null, 60))->run();
+
+        return $path;
+    };
+
+    $send(UploadedFile::fake()->createWithContent('fake.mp4', 'это просто текст, а не видео'))->assertStatus(400)->assertExactJson(['error' => 'Файл не распознан как видео или аудио']);
+    $send(UploadedFile::fake()->createWithContent('lecture', "\x89PNG\r\n\x1a\nнет"))->assertStatus(400);
+    expect($webinar->fresh()->recording_s3_key)->toBeNull();
+
+    $mp3 = $make('ok.mp3', ['-c:a', 'libmp3lame']);
+    $send(new UploadedFile($mp3, 'ok.mp3', 'audio/mpeg', null, true))->assertOk();
+    $wav = $make('ok.wav', []);
+    $send(new UploadedFile($wav, 'ok.wav', 'audio/wav', null, true))->assertOk();
+    expect($webinar->fresh()->recording_s3_key)->toBe("recordings/{$webinar->id}.wav");
+    array_map('unlink', glob($tmp.DIRECTORY_SEPARATOR.'*'));
+    @rmdir($tmp);
+});
+
+it('находка тестировщика: эфир принимает только true или false — иначе 400, а не молчаливое выключение', function () {
+    [$teacher, , , $webinar] = webinarSetup();
+    $webinar->forceFill(['is_live' => true])->save();
+    foreach (['true', 1, null, 'yes'] as $bad) {
+        $this->postJson("/v1/webinars/{$webinar->id}/live", ['isLive' => $bad], bearer($teacher))->assertStatus(400);
+    }
+    $this->postJson("/v1/webinars/{$webinar->id}/live", [], bearer($teacher))->assertStatus(400);
+    expect($webinar->fresh()->is_live)->toBeTrue(); // эфир не выключился от кривого запроса
+    $this->postJson("/v1/webinars/{$webinar->id}/live", ['isLive' => false], bearer($teacher))->assertOk();
+    expect($webinar->fresh()->is_live)->toBeFalse();
 });
