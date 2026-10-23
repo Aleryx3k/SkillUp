@@ -10,8 +10,9 @@ x-php: &php
     dockerfile: Dockerfile.backend
   image: skillup-php
   environment: &php-env
-    APP_ENV: production
-    APP_DEBUG: "false"
+    # Для пробного запуска с демо-данными в .env задают APP_ENV=local (в production сид с общеизвестными паролями отказывается работать).
+    APP_ENV: ${APP_ENV:-production}
+    APP_DEBUG: ${APP_DEBUG:-false}
     APP_KEY: ${APP_KEY:?задайте APP_KEY в .env (php artisan key:generate --show)}
     LOG_CHANNEL: stderr
     JWT_SECRET: ${JWT_SECRET:?задайте JWT_SECRET в .env (не короче 32 символов)}
