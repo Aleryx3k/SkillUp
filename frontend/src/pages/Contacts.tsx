@@ -3,11 +3,13 @@ import { Clock, Mail, MapPin, Phone } from "lucide-react";
 import { api } from "../api";
 import PublicShell from "../components/PublicShell";
 import SupportChat from "../components/SupportChat";
+import { usePageMeta } from "../hooks/usePageMeta";
 
 type ContactInfo = { name: string; email: string; phone: string; address: string; hours: string };
 
 /** «Контакты» (ТЗ FR-34): данные центра и окно онлайн-поддержки (FR-32). Данные берутся с сервера (настройки CONTACT_*). */
 export default function Contacts() {
+  usePageMeta("Контакты", "Контакты образовательного центра SkillUp и онлайн-поддержка.");
   const [info, setInfo] = useState<ContactInfo | null>(null);
   useEffect(() => {
     api<ContactInfo>("/public/contacts").then(setInfo).catch(() => {});

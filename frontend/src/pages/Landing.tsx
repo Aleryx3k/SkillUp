@@ -19,6 +19,7 @@ import Logo from "../components/Logo";
 import ReviewsList from "../components/ReviewsList";
 import ThemeToggle from "../components/ThemeToggle";
 import { useActiveSection, useCountOnView, useScrollProgress } from "../hooks/useMotion";
+import { usePageMeta } from "../hooks/usePageMeta";
 
 /* ------------------------------------------------------------------ данные */
 
@@ -41,7 +42,7 @@ const STEPS: { icon: typeof UserPlus; title: string; text: string }[] = [
 /** Факты о платформе (из требований проекта): отсчитываются при появлении на экране. */
 const FACTS: { value: number; suffix: string; label: string }[] = [
   { value: 4, suffix: "", label: "типа тестов с автопроверкой" },
-  { value: 500, suffix: "", label: "участников на одном вебинаре" },
+  { value: 255, suffix: "", label: "участников на одном вебинаре" },
   { value: 6, suffix: "", label: "разделов обучения в одном месте" },
 ];
 
@@ -169,6 +170,7 @@ function useStartAtTop() {
 }
 
 export default function Landing() {
+  usePageMeta("SkillUp", "Платформа онлайн-обучения: курсы, вебинары, тесты и задания, сертификаты. Запишитесь на курс без регистрации.");
   useStartAtTop();
   const progress = useScrollProgress<HTMLDivElement>();
   const active = useActiveSection(["features", "how"]);

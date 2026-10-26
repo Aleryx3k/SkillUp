@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
+import { usePageMeta } from "../hooks/usePageMeta";
 
 export default function Verify() {
+  usePageMeta("Проверка сертификата", "Проверьте подлинность сертификата SkillUp по коду.");
   // QR в PDF сертификата ведёт сюда с ?code=…: код подставляется и проверяется сразу.
   const [params] = useSearchParams();
   const [code, setCode] = useState(params.get("code") || "");

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Menu, X } from "lucide-react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { api, clearSession, getUser, setStoredUser } from "../api";
+import { usePageMeta } from "../hooks/usePageMeta";
 import Logo from "./Logo";
 import NotificationBell from "./NotificationBell";
 import SearchBar from "./SearchBar";
@@ -16,6 +17,7 @@ const roleLabel: Record<string, string> = {
 };
 
 export default function Layout() {
+  usePageMeta("Личный кабинет", undefined, false);
   const navigate = useNavigate();
   const [user, setUser] = useState<UserInfo | null>(getUser<UserInfo>());
   // Уже lg меню раскрывается кнопкой: 14 пунктов в одной прокручиваемой строке уходили за край экрана.

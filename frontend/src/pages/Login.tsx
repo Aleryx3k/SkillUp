@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { api, setSession } from "../api";
 import Captcha, { type CaptchaValue } from "../components/Captcha";
 import Logo from "../components/Logo";
+import { usePageMeta } from "../hooks/usePageMeta";
 
 /** Демо-аккаунты из backend/src/seed.ts — выбор роли заполняет email. */
 const DEMO: [string, string, string][] = [
@@ -12,6 +13,7 @@ const DEMO: [string, string, string][] = [
 ];
 
 export default function Login() {
+  usePageMeta("Вход и регистрация", "Вход на платформу SkillUp и регистрация студента.", false);
   const navigate = useNavigate();
   // С лендинга «Начать учиться» ведёт на /login?mode=register — сразу открываем регистрацию.
   const [params] = useSearchParams();

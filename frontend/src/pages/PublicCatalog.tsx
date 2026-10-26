@@ -4,6 +4,7 @@ import { BookOpen, Search } from "lucide-react";
 import { api } from "../api";
 import PublicShell from "../components/PublicShell";
 import Stars from "../components/Stars";
+import { usePageMeta } from "../hooks/usePageMeta";
 
 export type PublicCourseCard = {
   id: string;
@@ -18,6 +19,7 @@ export type PublicCourseCard = {
 
 /** Каталог курсов без входа с поиском по названию (ТЗ FR-29). Содержимое уроков здесь не показывается. */
 export default function PublicCatalog() {
+  usePageMeta("Курсы", "Каталог курсов SkillUp: программа, преподаватель, отзывы. Поиск по названию.");
   const [query, setQuery] = useState("");
   const [courses, setCourses] = useState<PublicCourseCard[] | null>(null);
   const [error, setError] = useState("");

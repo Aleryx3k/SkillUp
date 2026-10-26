@@ -2,11 +2,13 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import PublicShell from "../components/PublicShell";
+import { usePageMeta } from "../hooks/usePageMeta";
 
 type Teacher = { id: string; fullName: string; bio: string | null; courses: { id: string; title: string }[] };
 
 /** Портфолио преподавателей (ТЗ FR-31): имя, описание опыта и курсы. Почта и контакты не показываются. */
 export default function Teachers() {
+  usePageMeta("Преподаватели", "Преподаватели SkillUp: опыт и курсы.");
   const [teachers, setTeachers] = useState<Teacher[] | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {

@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { getToken } from "../api";
 import { api } from "../api";
 import ApplyForm from "../components/ApplyForm";
+import { usePageMeta } from "../hooks/usePageMeta";
 import PublicShell from "../components/PublicShell";
 import { ReviewCard, type PublicReview } from "../components/ReviewsList";
 import Stars from "../components/Stars";
@@ -19,6 +20,7 @@ export default function PublicCourse() {
   const { id } = useParams();
   const [course, setCourse] = useState<PublicCourseDetail | null>(null);
   const [error, setError] = useState("");
+  usePageMeta(course?.title ?? "Курс", course?.description?.slice(0, 160) || "Страница курса SkillUp.");
 
   useEffect(() => {
     setCourse(null);
