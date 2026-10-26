@@ -64,7 +64,7 @@ class ImportData extends Command
     private const DERIVED = ['questions' => ['order_num']];
 
     /** Колонки, которых нет в выгрузке из Node и которые остаются пустыми (NULL): снимок ФИО и названия курса в сертификате. */
-    private const OPTIONAL = ['certificates' => ['student_name', 'course_title']];
+    private const OPTIONAL = ['certificates' => ['student_name', 'course_title'], 'users' => ['bio']];
 
     private const CHUNK = 200;
 

@@ -40,6 +40,7 @@ function installServer() {
     if (failNext[key]) throw new Error(failNext[key]);
     if (path === "/admin/users" && method === "GET") return users as never;
     if (path === "/admin/audit") return audit as never;
+    if (path === "/admin/applications") return [] as never; // вкладка «Публичная часть»: свои тесты в PublicPart.test.tsx
     if (path === "/admin/users" && method === "POST") {
       const created = user("u-new", body.fullName, body.email, body.role);
       return created as never;

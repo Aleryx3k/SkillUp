@@ -10,6 +10,7 @@ use App\Http\Resources\UserPayload;
 use App\Models\User;
 use App\Services\Activity;
 use App\Services\Audit;
+use App\Services\Captcha;
 use App\Services\Totp;
 use App\Support\JwtTokens;
 use App\Support\Passwords;
@@ -33,15 +34,22 @@ class AuthController extends Controller
 {
     public const MAX_LENGTH = 255;
 
+    public const MAX_BIO = 2000;
+
     public function __construct(
         private readonly JwtTokens $tokens,
         private readonly Audit $audit,
         private readonly Activity $activity,
         private readonly Totp $totp,
+        private readonly Captcha $captcha,
     ) {}
 
     public function register(RegisterRequest $request): JsonResponse
     {
+        if (! $this->captcha->passes($request)) {
+            return response()->json(['error' => 'Неверный ответ на проверочный вопрос'], 400);
+        }
+
         $email = self::normalizeEmail($request->input('email'));
         $password = (string) $request->input('password');
 
@@ -112,7 +120,7 @@ class AuthController extends Controller
 
     public function me(Request $request): JsonResponse
     {
-        return response()->json(UserPayload::profile($request->user()));
+        return response()->json(UserPayload::mine($request->user()));
     }
 
     public function updateMe(Request $request): JsonResponse
@@ -129,9 +137,21 @@ class AuthController extends Controller
         }
 
         $user = $request->user();
-        $user->forceFill(['full_name' => Text::trim($fullName)])->save();
+        $changes = ['full_name' => Text::trim($fullName)];
+        // Портфолио преподавателя (ТЗ FR-31): «О себе» — только у преподавателя и администратора; пустая строка очищает.
+        if ($request->has('bio')) {
+            $bio = $request->input('bio');
+            if (! in_array($user->role, ['TEACHER', 'ADMIN'], true)) {
+                return response()->json(['error' => 'Описание опыта доступно преподавателям'], 403);
+            }
+            if ($bio !== null && (! is_string($bio) || mb_strlen($bio) > self::MAX_BIO || ! Text::valid($bio))) {
+                return response()->json(['error' => 'Описание опыта — текст до '.self::MAX_BIO.' символов'], 400);
+            }
+            $changes['bio'] = $bio === null || Text::trim($bio) === '' ? null : Text::trim($bio);
+        }
+        $user->forceFill($changes)->save();
 
-        return response()->json(UserPayload::profile($user));
+        return response()->json(UserPayload::mine($user));
     }
 
     public function changePassword(ChangePasswordRequest $request): JsonResponse

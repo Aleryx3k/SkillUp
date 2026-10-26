@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { api, setSession } from "../api";
+import Captcha, { type CaptchaValue } from "../components/Captcha";
 import Logo from "../components/Logo";
 
 /** Демо-аккаунты из backend/src/seed.ts — выбор роли заполняет email. */
@@ -21,6 +22,9 @@ export default function Login() {
   const [error, setError] = useState("");
   const [pending, setPending] = useState<string | null>(null);
   const [code, setCode] = useState("");
+  // Капча только при регистрации; токен одноразовый, поэтому после ошибки меняем вопрос.
+  const [captcha, setCaptcha] = useState<CaptchaValue>({ captchaToken: "", captchaAnswer: "" });
+  const [captchaKey, setCaptchaKey] = useState(0);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,7 +43,7 @@ export default function Login() {
         const data = await api<{ token: string; user: unknown }>("/auth/register", {
           method: "POST",
           // Регистрация создаёт студента; роль преподавателя выдаёт администратор (решение D7).
-          body: JSON.stringify({ email, password, fullName }),
+          body: JSON.stringify({ email, password, fullName, ...captcha }),
         });
         setSession(data.token, data.user);
         navigate("/");
@@ -57,6 +61,7 @@ export default function Login() {
       navigate("/");
     } catch (err) {
       setError((err as Error).message);
+      setCaptchaKey((k) => k + 1);
     }
   };
 
@@ -125,6 +130,7 @@ export default function Login() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
+              {mode === "register" && <Captcha onChange={setCaptcha} resetKey={captchaKey} />}
             </>
           )}
         </div>

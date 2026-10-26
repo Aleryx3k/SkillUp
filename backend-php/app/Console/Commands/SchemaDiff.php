@@ -41,6 +41,11 @@ class SchemaDiff extends Command
         'extra-column:questions.order_num' => ['int NOT NULL', 'порядок вопросов в тесте'],
         'extra-table:webinar_chat_flags' => [null, 'баны и мьюты чата вебинара хранятся в базе и переживают перезапуск (в Node жили в памяти)'],
         'extra-column:certificates.student_name' => ['varchar(255) NULL', 'ФИО на момент выдачи сертификата'],
+        'extra-column:users.bio' => ['text NULL', 'описание опыта преподавателя для публичной страницы (в Node не было)'],
+        'extra-table:reviews' => [null, 'отзывы студентов о курсах (публичная часть из брифа; в Node не было)'],
+        'extra-table:course_applications' => [null, 'заявки на курс с главной страницы (в Node не было)'],
+        'extra-table:support_tickets' => [null, 'обращения в онлайн-поддержку (в Node не было)'],
+        'extra-table:support_messages' => [null, 'сообщения обращений в поддержку (в Node не было)'],
         'extra-column:certificates.course_title' => ['varchar(255) NULL', 'название курса на момент выдачи сертификата'],
     ];
 

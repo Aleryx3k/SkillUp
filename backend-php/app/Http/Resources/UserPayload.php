@@ -28,4 +28,10 @@ final class UserPayload
     {
         return self::session($user) + ['createdAt' => ApiDate::format($user->created_at)];
     }
+
+    /** Собственный профиль (GET/PATCH /auth/me): то же плюс «О себе» для страницы преподавателя (ТЗ FR-31). */
+    public static function mine(User $user): array
+    {
+        return self::profile($user) + ['bio' => $user->bio];
+    }
 }

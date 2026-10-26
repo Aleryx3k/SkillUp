@@ -155,4 +155,10 @@ class User extends Authenticatable
     {
         return $this->hasMany(WebinarPollVote::class, 'user_id');
     }
+
+    /** Курсы, которые ведёт преподаватель (портфолио, ТЗ FR-31). */
+    public function taughtCourses(): HasMany
+    {
+        return $this->hasMany(Course::class, 'teacher_id');
+    }
 }

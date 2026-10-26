@@ -70,6 +70,7 @@ export default function Layout() {
         ] as [string, string][])
       : []),
     ...(user?.role === "ADMIN" ? ([["/admin", "Администрирование"]] as [string, string][]) : []),
+    ["/contacts", "Поддержка"],
     ["/profile", "Профиль"],
     ["/security", "Безопасность"],
   ];

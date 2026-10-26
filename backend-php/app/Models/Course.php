@@ -57,6 +57,11 @@ class Course extends Model
         return $this->hasMany(Certificate::class, 'course_id');
     }
 
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(Review::class, 'course_id');
+    }
+
     public function enrollments(): HasMany
     {
         return $this->hasMany(Enrollment::class, 'course_id');

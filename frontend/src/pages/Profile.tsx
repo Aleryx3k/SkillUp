@@ -8,11 +8,13 @@ type Profile = {
   role: string;
   is2faEnabled: boolean;
   createdAt: string;
+  bio?: string | null;
 };
 
 export default function Profile() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [fullName, setFullName] = useState("");
+  const [bio, setBio] = useState("");
   const [curPwd, setCurPwd] = useState("");
   const [newPwd, setNewPwd] = useState("");
   const [msg, setMsg] = useState("");
@@ -22,6 +24,7 @@ export default function Profile() {
     api<Profile>("/auth/me").then((p) => {
       setProfile(p);
       setFullName(p.fullName);
+      setBio(p.bio ?? "");
     });
   }, []);
 
@@ -30,7 +33,7 @@ export default function Profile() {
     setMsg("");
     setErr("");
     try {
-      const updated = await api<Profile>("/auth/me", { method: "PATCH", body: JSON.stringify({ fullName }) });
+      const updated = await api<Profile>("/auth/me", { method: "PATCH", body: JSON.stringify(canBio ? { fullName, bio } : { fullName }) });
       setProfile(updated);
       setStoredUser({
         id: updated.id,
@@ -63,6 +66,7 @@ export default function Profile() {
   };
 
   if (!profile) return <div>Загрузка...</div>;
+  const canBio = profile.role === "TEACHER" || profile.role === "ADMIN";
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -91,16 +95,24 @@ export default function Profile() {
             <div className="font-semibold">{new Date(profile.createdAt).toLocaleDateString("ru-RU")}</div>
           </div>
         </div>
-        <form onSubmit={saveName} className="flex gap-2 items-end">
-          <label className="flex-1">
-            <span className="text-sm text-slate-500">ФИО</span>
-            <input
-              className="input mt-1"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-            />
-          </label>
-          <button className="btn btn-primary">Сохранить</button>
+        <form onSubmit={saveName} className="space-y-3">
+          <div className="flex gap-2 items-end">
+            <label className="flex-1">
+              <span className="text-sm text-slate-500">ФИО</span>
+              <input
+                className="input mt-1"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+              />
+            </label>
+            <button className="btn btn-primary">Сохранить</button>
+          </div>
+          {canBio && (
+            <label className="block">
+              <span className="text-sm text-slate-500">О себе: опыт и достижения (видно на странице «Преподаватели»)</span>
+              <textarea className="input mt-1 min-h-[96px]" maxLength={2000} value={bio} onChange={(e) => setBio(e.target.value)} />
+            </label>
+          )}
         </form>
       </section>
 

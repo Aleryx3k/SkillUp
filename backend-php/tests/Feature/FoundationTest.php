@@ -285,6 +285,7 @@ it('ревью: production не запускается с APP_DEBUG, без APP_
         'app.key' => 'base64:'.base64_encode(random_bytes(32)),
         'skillup.jwt.secret' => str_repeat('k', 40),
         'skillup.jitsi.app_secret' => str_repeat('j', 40),
+        'skillup.captcha.enabled' => true, // в тестах капча выключена (phpunit.xml), в production обязана быть включена
     ], $config));
 
     $guard = new ReflectionMethod(AppServiceProvider::class, 'guardConfiguration');
@@ -294,6 +295,7 @@ it('ревью: production не запускается с APP_DEBUG, без APP_
     'нет APP_KEY' => [['app.key' => ''], 'APP_KEY'],
     'короткий секрет' => [['skillup.jwt.secret' => 'short'], '32 символов'],
     'учебный секрет из .env.example Node' => [['skillup.jwt.secret' => 'change_me_in_production'], '32 символов'],
+    'капча отключена' => [['skillup.captcha.enabled' => false], 'капч'],
     'секрет Jitsi по умолчанию' => [['skillup.jitsi.app_secret' => 'jitsi_secret_key'], 'JITSI_APP_SECRET'],
     'короткий секрет Jitsi' => [['skillup.jitsi.app_secret' => 'short'], 'JITSI_APP_SECRET'],
 ])->after(fn () => app()->detectEnvironment(fn () => 'testing'));

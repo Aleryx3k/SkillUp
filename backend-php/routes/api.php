@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AdminController;
+use App\Http\Controllers\Api\AdminPublicController;
 use App\Http\Controllers\Api\AnalyticsController;
 use App\Http\Controllers\Api\AssignmentController;
 use App\Http\Controllers\Api\AuthController;
@@ -13,9 +14,11 @@ use App\Http\Controllers\Api\LabController;
 use App\Http\Controllers\Api\LessonController;
 use App\Http\Controllers\Api\MaterialController;
 use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\PublicController;
 use App\Http\Controllers\Api\QuizCatalogController;
 use App\Http\Controllers\Api\QuizController;
 use App\Http\Controllers\Api\RatingController;
+use App\Http\Controllers\Api\ReviewController;
 use App\Http\Controllers\Api\ScheduleController;
 use App\Http\Controllers\Api\VideoController;
 use App\Http\Controllers\Api\WebinarController;
@@ -51,6 +54,38 @@ Route::prefix('v1')->group(function (): void {
         });
     });
 
+    // Публичная часть без входа (ТЗ FR-29…FR-34): каталог, преподаватели, отзывы, контакты, капча; формы — с капчей и лимитом.
+    Route::prefix('public')->controller(PublicController::class)->group(function (): void {
+        Route::middleware('throttle:public-read')->group(function (): void {
+            Route::get('captcha', 'captcha');
+            Route::get('contacts', 'contacts');
+            Route::get('courses', 'courses');
+            Route::get('courses/{id}', 'course')->whereUuid('id');
+            Route::get('teachers', 'teachers');
+            Route::get('teachers/{id}', 'teacher')->whereUuid('id');
+            Route::get('reviews', 'reviews');
+        });
+        Route::post('applications', 'apply')->middleware(['json-only', 'throttle:public-form']);
+        Route::post('support/tickets', 'createTicket')->middleware(['json-only', 'throttle:public-form']);
+        Route::get('support/tickets/{token}', 'ticket')->where('token', '[0-9a-f]{40}')->middleware('throttle:public-read');
+        Route::post('support/tickets/{token}/messages', 'ticketMessage')->where('token', '[0-9a-f]{40}')->middleware(['json-only', 'throttle:support-message']);
+    });
+
+    // Администратор и публичная часть (ТЗ FR-29, FR-30, FR-32): GET читает ?status из строки запроса, поэтому json-only только на записи.
+    Route::prefix('admin')->middleware(['jwt', 'role:ADMIN'])->controller(AdminPublicController::class)->group(function (): void {
+        Route::get('applications', 'applications');
+        Route::get('reviews', 'reviews');
+        Route::get('support/tickets', 'tickets');
+        Route::get('support/tickets/{id}', 'ticket')->whereUuid('id');
+        Route::middleware('json-only')->group(function (): void {
+            Route::patch('applications/{id}', 'setApplicationStatus')->whereUuid('id');
+            Route::patch('reviews/{id}', 'setReviewStatus')->whereUuid('id');
+            Route::delete('reviews/{id}', 'deleteReview')->whereUuid('id');
+            Route::post('support/tickets/{id}/messages', 'reply')->whereUuid('id');
+            Route::patch('support/tickets/{id}', 'setTicketStatus')->whereUuid('id');
+        });
+    });
+
     // Блок 2.2: администрирование (backend/src/routes/admin.ts). Весь раздел — только ADMIN.
     Route::prefix('admin')->middleware(['json-only', 'jwt', 'role:ADMIN'])->controller(AdminController::class)->group(function (): void {
         Route::get('users', 'users');
@@ -65,6 +100,7 @@ Route::prefix('v1')->group(function (): void {
         Route::get('courses', [CourseController::class, 'index']);
         Route::get('courses/{id}', [CourseController::class, 'show']);
         Route::post('courses/{id}/enroll', [CourseController::class, 'enroll']);
+        Route::post('courses/{id}/reviews', [ReviewController::class, 'store'])->middleware('throttle:public-form');
         Route::get('me/enrollments', [CourseController::class, 'myEnrollments']);
         Route::get('lessons/{id}', [LessonController::class, 'show']);
 

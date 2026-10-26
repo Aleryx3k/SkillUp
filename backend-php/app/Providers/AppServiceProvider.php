@@ -65,6 +65,10 @@ class AppServiceProvider extends ServiceProvider
         // Публичная проверка сертификатов: код — 64 бита, но перебор без ограничения не нужен никому.
         RateLimiter::for('verify', fn (Request $request) => Limit::perMinute($limits['verify_per_ip'])->by('verify:'.$request->ip()));
         RateLimiter::for('register', fn (Request $request) => Limit::perMinute($limits['register_per_ip'])->by('register:'.$request->ip()));
+        // Публичная часть без входа: чтение каталога, отправка форм (заявка, обращение), сообщения в обращении.
+        RateLimiter::for('public-read', fn (Request $request) => Limit::perMinute($limits['public_read_per_ip'])->by('public-read:'.$request->ip()));
+        RateLimiter::for('public-form', fn (Request $request) => Limit::perMinute($limits['public_form_per_ip'])->by('public-form:'.$request->ip()));
+        RateLimiter::for('support-message', fn (Request $request) => Limit::perMinute($limits['support_message_per_ip'])->by('support-message:'.$request->ip()));
     }
 
     /**
@@ -94,6 +98,9 @@ class AppServiceProvider extends ServiceProvider
         }
         if (config('app.debug')) {
             throw new RuntimeException('В production нельзя включать APP_DEBUG: ошибки раскрыли бы SQL и пути к файлам.');
+        }
+        if (! config('skillup.captcha.enabled')) {
+            throw new RuntimeException('В production нельзя отключать капчу (CAPTCHA_ENABLED=false): публичные формы остались бы без защиты от ботов.');
         }
         if ((string) config('app.key') === '') {
             throw new RuntimeException('Не задан APP_KEY: без него не расшифровать секреты 2FA. Выполните php artisan key:generate.');

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import ReviewForm from "../components/ReviewForm";
 import { api, getUser } from "../api";
 
 type Lesson = { id: string; title: string; orderNum: number; quizzes: { id: string }[] };
@@ -101,6 +102,7 @@ export default function CoursePage() {
       {isTeacher && (
         <TeacherTools courseId={course.id} onDone={load} />
       )}
+      {enrolled && !isTeacher && <ReviewForm courseId={course.id} />}
       {enrolled && <CourseProgress percent={course.enrollments[0].progress} done={doneLessons?.size} total={totalLessons} />}
       <section className="card p-6 space-y-4">
         <h2 className="font-bold text-lg">Программа</h2>

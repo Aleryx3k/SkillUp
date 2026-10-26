@@ -14,7 +14,9 @@ import {
   UserPlus,
   Video,
 } from "lucide-react";
+import ApplyForm from "../components/ApplyForm";
 import Logo from "../components/Logo";
+import ReviewsList from "../components/ReviewsList";
 import ThemeToggle from "../components/ThemeToggle";
 import { useActiveSection, useCountOnView, useScrollProgress } from "../hooks/useMotion";
 
@@ -185,6 +187,9 @@ export default function Landing() {
           <nav className="hidden items-center gap-1 md:flex">
             <a href="#features" className={navCls("features")}>Возможности</a>
             <a href="#how" className={navCls("how")}>Как это работает</a>
+            <Link to="/catalog" className="btn btn-ghost btn-sm">Курсы</Link>
+            <Link to="/teachers" className="btn btn-ghost btn-sm">Преподаватели</Link>
+            <Link to="/contacts" className="btn btn-ghost btn-sm">Контакты</Link>
           </nav>
           <div className="flex items-center gap-2">
             <ThemeToggle />
@@ -277,6 +282,18 @@ export default function Landing() {
         </ol>
       </section>
 
+      <ReviewsList />
+
+      {/* заявка на курс без регистрации */}
+      <section id="apply" className="mx-auto grid max-w-[1160px] scroll-mt-20 gap-8 px-5 py-16 md:grid-cols-[1fr_1.1fr] md:py-20">
+        <div>
+          <h2 className="font-display text-[clamp(1.6rem,3.4vw,2.3rem)] font-bold leading-tight">Записаться на курс</h2>
+          <p className="mt-2 max-w-[460px] text-slate-500">Оставьте заявку — мы подскажем подходящий курс и свяжемся с вами. Регистрироваться для этого не нужно.</p>
+          <Link to="/catalog" className="lnk mt-4 inline-block">Посмотреть все курсы</Link>
+        </div>
+        <ApplyForm />
+      </section>
+
       {/* призыв */}
       <section className="mx-auto max-w-[1160px] px-5 pb-16 pt-6 md:pb-24">
                   <div className="relative overflow-hidden bg-neon-600 px-7 py-12 text-white md:px-12 md:py-16" style={{ borderRadius: "28px 28px 6px 28px" }}>
@@ -303,7 +320,12 @@ export default function Landing() {
       <footer className="border-t border-slate-200">
         <div className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-4 px-5 py-8 text-sm text-slate-500">
           <Logo size={28} />
-          <Link to="/verify" className="lnk">Проверить подлинность сертификата</Link>
+          <nav className="flex flex-wrap items-center gap-x-5 gap-y-2" aria-label="Ссылки">
+            <Link to="/catalog" className="lnk">Курсы</Link>
+            <Link to="/teachers" className="lnk">Преподаватели</Link>
+            <Link to="/contacts" className="lnk">Контакты</Link>
+            <Link to="/verify" className="lnk">Проверить подлинность сертификата</Link>
+          </nav>
           <span>© {new Date().getFullYear()} SkillUp</span>
         </div>
       </footer>

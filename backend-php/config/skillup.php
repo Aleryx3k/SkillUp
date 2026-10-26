@@ -27,6 +27,21 @@ return [
         'video_playlist' => (int) env('RATE_LIMIT_VIDEO_PLAYLIST', 120),
         'video_key' => (int) env('RATE_LIMIT_VIDEO_KEY', 120),
         'verify_per_ip' => (int) env('RATE_LIMIT_VERIFY_PER_IP', 30),
+        'public_read_per_ip' => (int) env('RATE_LIMIT_PUBLIC_READ_PER_IP', 120),
+        'public_form_per_ip' => (int) env('RATE_LIMIT_PUBLIC_FORM_PER_IP', 5),
+        'support_message_per_ip' => (int) env('RATE_LIMIT_SUPPORT_MESSAGE_PER_IP', 20),
+    ],
+
+    // Публичная часть (ТЗ FR-29…FR-34). Капча включена всегда, кроме явного CAPTCHA_ENABLED=false (разработка, тесты).
+    'captcha' => ['enabled' => filter_var(env('CAPTCHA_ENABLED', true), FILTER_VALIDATE_BOOLEAN)],
+
+    // Контакты на странице «Контакты»: значения-заглушки заменяются в .env данными центра.
+    'contacts' => [
+        'name' => env('CONTACT_NAME') ?: 'Образовательный центр «SkillUp»',
+        'email' => env('CONTACT_EMAIL') ?: 'info@skillup.ru',
+        'phone' => env('CONTACT_PHONE') ?: '+7 (000) 000-00-00',
+        'address' => env('CONTACT_ADDRESS') ?: 'Адрес уточняется',
+        'hours' => env('CONTACT_HOURS') ?: 'Пн–Пт, 10:00–19:00 (МСК)',
     ],
 
     // Новый секрет 2FA ждёт подтверждения кодом столько секунд; действующая 2FA до этого не меняется (R2).

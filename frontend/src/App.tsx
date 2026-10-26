@@ -23,6 +23,10 @@ import Events from "./pages/Events";
 import Admin from "./pages/Admin";
 import Practice from "./pages/Practice";
 import MyAssignments from "./pages/MyAssignments";
+import PublicCatalog from "./pages/PublicCatalog";
+import PublicCourse from "./pages/PublicCourse";
+import Teachers from "./pages/Teachers";
+import Contacts from "./pages/Contacts";
 
 function Private({ children }: { children: ReactElement }) {
   const { pathname } = useLocation();
@@ -36,6 +40,10 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/verify" element={<Verify />} />
+      <Route path="/catalog" element={<PublicCatalog />} />
+      <Route path="/catalog/:id" element={<PublicCourse />} />
+      <Route path="/teachers" element={<Teachers />} />
+      <Route path="/contacts" element={<Contacts />} />
       <Route
         path="/"
         element={

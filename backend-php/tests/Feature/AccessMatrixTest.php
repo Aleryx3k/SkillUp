@@ -16,6 +16,17 @@ const PUBLIC_ROUTES = [
     'POST v1/auth/login',
     'POST v1/auth/2fa/verify-login',
     'GET v1/certificates/verify/{code}',
+    'GET v1/public/captcha',
+    'GET v1/public/contacts',
+    'GET v1/public/courses',
+    'GET v1/public/courses/{id}',
+    'GET v1/public/teachers',
+    'GET v1/public/teachers/{id}',
+    'GET v1/public/reviews',
+    'POST v1/public/applications',
+    'POST v1/public/support/tickets',
+    'GET v1/public/support/tickets/{token}',
+    'POST v1/public/support/tickets/{token}/messages',
     'GET v1/videos/key-signed/{lessonId}',
 ];
 
@@ -29,6 +40,7 @@ const SIGNED_IN_ROUTES = [
     'GET v1/courses',
     'GET v1/courses/{id}',
     'POST v1/courses/{id}/enroll',
+    'POST v1/courses/{id}/reviews',
     'GET v1/me/enrollments',
     'GET v1/lessons/{id}',
     'GET v1/lessons/{id}/video',
@@ -114,6 +126,15 @@ const ADMIN_ROUTES = [
     'PATCH v1/admin/users/{id}/role',
     'PATCH v1/admin/users/{id}/2fa',
     'GET v1/admin/audit',
+    'GET v1/admin/applications',
+    'PATCH v1/admin/applications/{id}',
+    'GET v1/admin/reviews',
+    'PATCH v1/admin/reviews/{id}',
+    'DELETE v1/admin/reviews/{id}',
+    'GET v1/admin/support/tickets',
+    'GET v1/admin/support/tickets/{id}',
+    'POST v1/admin/support/tickets/{id}/messages',
+    'PATCH v1/admin/support/tickets/{id}',
 ];
 
 /** Запрос по записи «МЕТОД путь»; параметры пути заменяются несуществующим id. */

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshCw, ShieldCheck, UserPlus } from "lucide-react";
 import { api, getUser } from "../api";
+import AdminPublic from "../components/AdminPublic";
 
 // Поля ровно те, что отдаёт GET /admin/users (профиль и число записей на курсы).
 type AdminUser = {
@@ -284,6 +285,8 @@ function AdminPanel({ meId }: { meId: string }) {
           </div>
         )}
       </section>
+
+      <AdminPublic />
 
       <section className="card p-5">
         <h2 className="section-title">Журнал безопасности</h2>
