@@ -27,6 +27,7 @@ import PublicCatalog from "./pages/PublicCatalog";
 import PublicCourse from "./pages/PublicCourse";
 import Teachers from "./pages/Teachers";
 import Contacts from "./pages/Contacts";
+import UiKit from "./pages/UiKit";
 
 function Private({ children }: { children: ReactElement }) {
   const { pathname } = useLocation();
@@ -44,6 +45,7 @@ export default function App() {
       <Route path="/catalog/:id" element={<PublicCourse />} />
       <Route path="/teachers" element={<Teachers />} />
       <Route path="/contacts" element={<Contacts />} />
+      <Route path="/ui-kit" element={<UiKit />} />
       <Route
         path="/"
         element={

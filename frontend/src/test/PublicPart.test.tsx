@@ -67,7 +67,7 @@ describe("ApplyForm: заявка на курс", () => {
     await u.type(screen.getByLabelText("Ответ на проверочный вопрос"), "7");
     await u.click(screen.getByRole("button", { name: "Записаться на курс" }));
     expect(await screen.findByText("Заявка отправлена")).toBeInTheDocument();
-    expect(calls.filter((c) => c.path === "/public/applications").at(-1)!.body.captchaToken).toBe("t2");
+    expect((() => { const sent = calls.filter((c) => c.path === "/public/applications"); return sent[sent.length - 1].body.captchaToken; })()).toBe("t2");
   });
 });
 

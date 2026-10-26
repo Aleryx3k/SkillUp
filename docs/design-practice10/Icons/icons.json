@@ -1,0 +1,227 @@
+[
+ {
+  "cat": "Навигация",
+  "name": "ArrowLeft",
+  "file": "arrow-left.svg"
+ },
+ {
+  "cat": "Навигация",
+  "name": "ArrowRight",
+  "file": "arrow-right.svg"
+ },
+ {
+  "cat": "Навигация",
+  "name": "Menu",
+  "file": "menu.svg"
+ },
+ {
+  "cat": "Навигация",
+  "name": "ExternalLink",
+  "file": "external-link.svg"
+ },
+ {
+  "cat": "Навигация",
+  "name": "MapPin",
+  "file": "map-pin.svg"
+ },
+ {
+  "cat": "Действия",
+  "name": "Search",
+  "file": "search.svg"
+ },
+ {
+  "cat": "Действия",
+  "name": "Plus",
+  "file": "plus.svg"
+ },
+ {
+  "cat": "Действия",
+  "name": "Copy",
+  "file": "copy.svg"
+ },
+ {
+  "cat": "Действия",
+  "name": "Download",
+  "file": "download.svg"
+ },
+ {
+  "cat": "Действия",
+  "name": "Share2",
+  "file": "share-2.svg"
+ },
+ {
+  "cat": "Действия",
+  "name": "Send",
+  "file": "send.svg"
+ },
+ {
+  "cat": "Действия",
+  "name": "RefreshCw",
+  "file": "refresh-cw.svg"
+ },
+ {
+  "cat": "Действия",
+  "name": "RotateCcw",
+  "file": "rotate-ccw.svg"
+ },
+ {
+  "cat": "Действия",
+  "name": "X",
+  "file": "x.svg"
+ },
+ {
+  "cat": "Действия",
+  "name": "Check",
+  "file": "check.svg"
+ },
+ {
+  "cat": "Действия",
+  "name": "Lock",
+  "file": "lock.svg"
+ },
+ {
+  "cat": "Действия",
+  "name": "QrCode",
+  "file": "qr-code.svg"
+ },
+ {
+  "cat": "Статусы",
+  "name": "CheckCircle2",
+  "file": "check-circle-2.svg"
+ },
+ {
+  "cat": "Статусы",
+  "name": "AlertTriangle",
+  "file": "alert-triangle.svg"
+ },
+ {
+  "cat": "Статусы",
+  "name": "ShieldCheck",
+  "file": "shield-check.svg"
+ },
+ {
+  "cat": "Статусы",
+  "name": "Bell",
+  "file": "bell.svg"
+ },
+ {
+  "cat": "Статусы",
+  "name": "Clock",
+  "file": "clock.svg"
+ },
+ {
+  "cat": "Статусы",
+  "name": "Flame",
+  "file": "flame.svg"
+ },
+ {
+  "cat": "Статусы",
+  "name": "Zap",
+  "file": "zap.svg"
+ },
+ {
+  "cat": "Статусы",
+  "name": "Star",
+  "file": "star.svg"
+ },
+ {
+  "cat": "Обучение (отраслевые)",
+  "name": "BookOpen",
+  "file": "book-open.svg"
+ },
+ {
+  "cat": "Обучение (отраслевые)",
+  "name": "GraduationCap",
+  "file": "graduation-cap.svg"
+ },
+ {
+  "cat": "Обучение (отраслевые)",
+  "name": "ClipboardCheck",
+  "file": "clipboard-check.svg"
+ },
+ {
+  "cat": "Обучение (отраслевые)",
+  "name": "ClipboardList",
+  "file": "clipboard-list.svg"
+ },
+ {
+  "cat": "Обучение (отраслевые)",
+  "name": "ListChecks",
+  "file": "list-checks.svg"
+ },
+ {
+  "cat": "Обучение (отраслевые)",
+  "name": "Award",
+  "file": "award.svg"
+ },
+ {
+  "cat": "Обучение (отраслевые)",
+  "name": "Trophy",
+  "file": "trophy.svg"
+ },
+ {
+  "cat": "Обучение (отраслевые)",
+  "name": "Video",
+  "file": "video.svg"
+ },
+ {
+  "cat": "Обучение (отраслевые)",
+  "name": "Play",
+  "file": "play.svg"
+ },
+ {
+  "cat": "Обучение (отраслевые)",
+  "name": "PlayCircle",
+  "file": "play-circle.svg"
+ },
+ {
+  "cat": "Обучение (отраслевые)",
+  "name": "CalendarDays",
+  "file": "calendar-days.svg"
+ },
+ {
+  "cat": "Обучение (отраслевые)",
+  "name": "CalendarCheck",
+  "file": "calendar-check.svg"
+ },
+ {
+  "cat": "Обучение (отраслевые)",
+  "name": "BarChart3",
+  "file": "bar-chart-3.svg"
+ },
+ {
+  "cat": "Обучение (отраслевые)",
+  "name": "FlaskConical",
+  "file": "flask-conical.svg"
+ },
+ {
+  "cat": "Обучение (отраслевые)",
+  "name": "Users",
+  "file": "users.svg"
+ },
+ {
+  "cat": "Обучение (отраслевые)",
+  "name": "UserPlus",
+  "file": "user-plus.svg"
+ },
+ {
+  "cat": "Контакты и тема",
+  "name": "Mail",
+  "file": "mail.svg"
+ },
+ {
+  "cat": "Контакты и тема",
+  "name": "Phone",
+  "file": "phone.svg"
+ },
+ {
+  "cat": "Контакты и тема",
+  "name": "Sun",
+  "file": "sun.svg"
+ },
+ {
+  "cat": "Контакты и тема",
+  "name": "Moon",
+  "file": "moon.svg"
+ }
+]
