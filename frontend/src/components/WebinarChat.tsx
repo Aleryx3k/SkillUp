@@ -23,6 +23,9 @@ type Incoming = {
 };
 type HistoryRow = { id: string; from: string; role: string; text: string | null; at: string; deleted: boolean };
 
+// Без обратного прокси (Open Server) сборка получает VITE_WS_PORT: чат подключается напрямую к порту процесса skillup:ws.
+const WS_PORT = import.meta.env.VITE_WS_PORT as string | undefined;
+
 // Чат вебинара поверх WebSocket (/ws): присутствие, история, модерация и лимиты.
 export default function WebinarChat({
   roomName,
@@ -81,7 +84,7 @@ export default function WebinarChat({
     };
 
     const connect = () => {
-      const sock = new WebSocket(`${proto}://${window.location.host}/ws`);
+      const sock = new WebSocket(WS_PORT ? `${proto}://${window.location.hostname}:${WS_PORT}/ws` : `${proto}://${window.location.host}/ws`);
       ws = sock;
       wsRef.current = sock;
       sock.onopen = () => {

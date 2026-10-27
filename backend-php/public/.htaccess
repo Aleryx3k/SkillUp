@@ -1,21 +1,36 @@
-<IfModule mod_rewrite.c>
-    <IfModule mod_negotiation.c>
-        Options -MultiViews -Indexes
-    </IfModule>
+# SkillUp на Apache (Open Server): один каталог отдаёт и сайт, и API.
+#   /v1/*, /storage/*, /health  -> Laravel (index.php)
+#   существующие файлы          -> как есть (сборка фронтенда: assets, картинки)
+#   остальное                   -> index.html (маршруты React-приложения)
+DirectoryIndex index.html
+Options -Indexes -MultiViews
 
+<IfModule mod_rewrite.c>
     RewriteEngine On
 
-    # Handle Authorization Header
+    # Заголовок Authorization (JWT) доходит до PHP и при работе через CGI/FastCGI.
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 
-    # Redirect Trailing Slashes If Not A Folder...
-    RewriteCond %{REQUEST_FILENAME} !-d
-    RewriteCond %{REQUEST_URI} (.+)/$
-    RewriteRule ^ %1 [L,R=301]
+    RewriteRule ^(v1|storage)(/|$) index.php [L]
+    RewriteRule ^health$ index.php [L]
 
-    # Send Requests To Front Controller...
-    RewriteCond %{REQUEST_FILENAME} !-d
-    RewriteCond %{REQUEST_FILENAME} !-f
-    RewriteRule ^ index.php [L]
+    RewriteCond %{REQUEST_FILENAME} -f [OR]
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteRule ^ - [L]
+
+    RewriteRule ^ index.html [L]
+</IfModule>
+
+# Видео и записи вебинаров загружаются одним запросом (лимит приложения — 2 ГБ). Работает, если PHP подключён модулем Apache;
+# при FastCGI те же значения задаются в php.ini (см. README-OPENSERVER.md).
+<IfModule php7_module>
+    php_value upload_max_filesize 2100M
+    php_value post_max_size 2150M
+    php_value max_execution_time 900
+    php_value memory_limit 512M
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
 </IfModule>
