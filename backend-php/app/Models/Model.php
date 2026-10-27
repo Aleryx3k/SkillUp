@@ -3,7 +3,7 @@
 namespace App\Models;
 
 use DateTimeInterface;
-use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use App\Models\Concerns\HasUuid7;
 use Illuminate\Database\Eloquent\Model as EloquentModel;
 
 /**
@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Model as EloquentModel;
  */
 abstract class Model extends EloquentModel
 {
-    use HasUuids;
+    use HasUuid7;
 
     /** Колонки DATETIME(3): миллисекунды сохраняются, как у Prisma (иначе обрезались бы до секунд). */
     protected $dateFormat = 'Y-m-d H:i:s.v';

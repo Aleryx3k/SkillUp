@@ -18,7 +18,7 @@ class HealthController extends Controller
 
         try {
             DB::select('select 1');
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
             return response()->json(['status' => 'error', 'error' => 'База данных недоступна'], 503);
         }
 

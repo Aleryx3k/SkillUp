@@ -17,16 +17,24 @@ use Illuminate\Support\Facades\DB;
  */
 final class Xp
 {
+    /**
+     * @readonly
+     */
+    private Activity $activity;
     public const LESSON = 10;
     public const QUIZ_POINT = 4;
     private const EVENT = 5;
     private const MAX_LEVEL = 5;
     public const LEVELS = ['Новичок', 'Ученик', 'Практик', 'Мастер', 'Эксперт', 'Легенда'];
 
-    public function __construct(private readonly Activity $activity) {}
+    public function __construct(Activity $activity)
+    {
+        $this->activity = $activity;
+    }
 
-    /** XP за результат теста: набранные баллы (процент переводится обратно в баллы) × вес балла. */
-    public static function quizPoints(float|int $percent, int $maxPoints): int
+    /** XP за результат теста: набранные баллы (процент переводится обратно в баллы) × вес балла.
+     * @param float|int $percent */
+    public static function quizPoints($percent, int $maxPoints): int
     {
         return (int) round($percent / 100 * $maxPoints) * self::QUIZ_POINT;
     }
@@ -188,7 +196,7 @@ final class Xp
         $ttl = (int) config('skillup.rating_cache_ttl');
         $compute = function (): array {
             $students = DB::table('users')->where('role', 'STUDENT')->get(['id', 'nick', 'full_name']);
-            $xp = $this->breakdowns($students->pluck('id')->all() ?: [''], all: true);
+            $xp = $this->breakdowns($students->pluck('id')->all() ?: [''], true);
 
             $rows = $students->map(function ($s) use ($xp) {
                 $nick = $s->nick === null ? '' : Text::trim($s->nick);

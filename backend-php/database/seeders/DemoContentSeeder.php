@@ -274,7 +274,7 @@ class DemoContentSeeder extends Seeder
             $this->bump('записей журнала', count($rows));
         }
 
-        $this->command?->info('Контент добавлен: '.json_encode($this->report, JSON_UNESCAPED_UNICODE));
+        ($nullsafeVariable1 = $this->command) ? $nullsafeVariable1->info('Контент добавлен: '.json_encode($this->report, JSON_UNESCAPED_UNICODE)) : null;
     }
 
     private function user(string $email, string $name, string $role, string $hash): User

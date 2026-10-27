@@ -8,8 +8,9 @@ final class Input
     /**
      * Порядковый номер: `orderNum || 1` в Node (0, "", null, false и отсутствие дают 1).
      * Возвращает null, если значение не целое число (вызывающий отвечает 400).
+     * @param mixed $value
      */
-    public static function orderNum(mixed $value): ?int
+    public static function orderNum($value): ?int
     {
         if (! $value) {
             return 1;
@@ -24,8 +25,9 @@ final class Input
         return is_int($value) && abs($value) <= 2147483647 ? $value : null;
     }
 
-    /** Number(value) из JS: null → 0, булево → 0/1, пустая строка → 0, число или число в строке → оно же, остальное → NAN. */
-    public static function jsNumber(mixed $value): float
+    /** Number(value) из JS: null → 0, булево → 0/1, пустая строка → 0, число или число в строке → оно же, остальное → NAN.
+     * @param mixed $value */
+    public static function jsNumber($value): float
     {
         if ($value === null) {
             return 0.0;
@@ -45,8 +47,9 @@ final class Input
         return NAN;
     }
 
-    /** Истинность по правилам JS: ложны только null, false, 0, пустая строка (строка "0" — истинна). */
-    public static function jsTruthy(mixed $value): bool
+    /** Истинность по правилам JS: ложны только null, false, 0, пустая строка (строка "0" — истинна).
+     * @param mixed $value */
+    public static function jsTruthy($value): bool
     {
         return ! ($value === null || $value === false || $value === 0 || $value === 0.0 || $value === '');
     }
@@ -54,8 +57,9 @@ final class Input
     /**
      * Срок сдачи: только ISO-8601 (дата, дата со временем, смещение или Z), реальная дата, год 1970–9999.
      * Дата без времени — UTC (как в JS), время без смещения — в skillup.display_timezone. Возвращает null для чего угодно другого (вызывающий отвечает 400).
+     * @param mixed $value
      */
-    public static function isoDate(mixed $value): ?\Illuminate\Support\Carbon
+    public static function isoDate($value): ?\Illuminate\Support\Carbon
     {
         if (! is_string($value) || preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/', $value, $m) !== 1) {
             return null;
@@ -68,7 +72,7 @@ final class Input
             // местное, то есть в часовом поясе отображения.
             $zone = preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) === 1 ? 'UTC' : (string) config('skillup.display_timezone');
             $date = \Illuminate\Support\Carbon::parse($value, $zone);
-        } catch (\Throwable) {
+        } catch (\Throwable $exception) {
             return null;
         }
         // Диапазон проверяется по UTC: MySQL хранит годы 1000–9999, а API — с 1970.
@@ -77,8 +81,9 @@ final class Input
         return $utcYear >= 1970 && $utcYear <= 9999 ? $date : null;
     }
 
-    /** `Number(track) === 1 ? 1 : 0`. */
-    public static function track(mixed $value): int
+    /** `Number(track) === 1 ? 1 : 0`.
+     * @param mixed $value */
+    public static function track($value): int
     {
         $v = $value === true ? 1 : $value;
 

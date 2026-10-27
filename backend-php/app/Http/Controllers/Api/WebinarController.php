@@ -34,6 +34,14 @@ use Illuminate\Support\Str;
  */
 class WebinarController extends Controller
 {
+    /**
+     * @readonly
+     */
+    private Notifications $notifications;
+    /**
+     * @readonly
+     */
+    private JitsiTokens $jitsi;
     private const MAX_ATTENDEES = 500;
     public const POLL_OPTIONS = ['Да, понятно', 'Частично', 'Нужен разбор'];
     private const HEARTBEAT_CAP_SEC = 120;
@@ -45,7 +53,11 @@ class WebinarController extends Controller
     private const MAX_RECORDING = 4 * 1024 * 1024 * 1024;
     private const RECORDING_EXT = ['mp4', 'webm', 'mkv', 'mov', 'm4v', 'ogv', 'ogg', 'mp3', 'm4a', 'wav', 'aac', 'flac', 'mpeg', 'mpg', 'avi', '3gp', 'wmv', 'ts', 'mts', 'opus', 'oga', 'weba'];
 
-    public function __construct(private readonly Notifications $notifications, private readonly JitsiTokens $jitsi) {}
+    public function __construct(Notifications $notifications, JitsiTokens $jitsi)
+    {
+        $this->notifications = $notifications;
+        $this->jitsi = $jitsi;
+    }
 
     // ------------------------------------------------------------------ вебинары
 
@@ -267,7 +279,7 @@ class WebinarController extends Controller
         }
         $userId = $request->user()->id;
         DB::table('webinar_poll_votes')->upsert(
-            [['id' => (string) Str::uuid7(), 'webinar_id' => $id, 'user_id' => $userId, 'option_index' => (int) $number, 'created_at' => Carbon::now('UTC')->format('Y-m-d H:i:s.v')]],
+            [['id' => (string) \App\Support\Uuid7::make(), 'webinar_id' => $id, 'user_id' => $userId, 'option_index' => (int) $number, 'created_at' => Carbon::now('UTC')->format('Y-m-d H:i:s.v')]],
             ['webinar_id', 'user_id'],
             ['option_index'],
         );
@@ -331,7 +343,7 @@ class WebinarController extends Controller
             Webinar::query()->whereKey($webinar->id)->lockForUpdate()->first();
             FileStorage::disk()->putFileAs('recordings', $file, "{$webinar->id}.{$ext}");
             $webinar->forceFill(['recording_s3_key' => $key])->save();
-            self::purgeRecordings($webinar->id, except: $key);
+            self::purgeRecordings($webinar->id, $key);
         });
 
         return response()->json(['ok' => true, 'recordingUrl' => FileLinks::sign(FileStorage::url($key)), 'key' => $key]);
@@ -368,7 +380,7 @@ class WebinarController extends Controller
     private static function purgeRecordings(string $webinarId, ?string $except = null): void
     {
         foreach (FileStorage::disk()->files('recordings') as $path) {
-            if (str_starts_with(basename($path), $webinarId.'.') && $path !== $except) {
+            if (strncmp(basename($path), $webinarId.'.', strlen($webinarId.'.')) === 0 && $path !== $except) {
                 FileStorage::disk()->delete($path);
             }
         }
@@ -440,7 +452,7 @@ class WebinarController extends Controller
             'counts' => $counts,
             'total' => $total,
             'percentages' => array_map(fn ($c) => $total ? (int) round($c / $total * 100) : 0, $counts),
-            'myVote' => $votes->firstWhere('user_id', $userId)?->option_index,
+            'myVote' => ($nullsafeVariable1 = $votes->firstWhere('user_id', $userId)) ? $nullsafeVariable1->option_index : null,
         ];
     }
 }

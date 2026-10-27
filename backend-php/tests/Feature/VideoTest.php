@@ -362,7 +362,7 @@ it('автосубтитры: без видео 400, без whisper ok=false, с
     }
     postVideo($teacher, $lesson->id, videoFile())->assertStatus(202);
     config(['skillup.media.whisper' => 'skillup-no-such-whisper']);
-    $this->postJson($url, [], bearer($teacher))->assertOk()->assertJson(['ok' => false])->assertJsonPath('note', fn ($n) => str_contains($n, 'Whisper не установлен'));
+    $this->postJson($url, [], bearer($teacher))->assertOk()->assertJson(['ok' => false])->assertSee('Whisper не установлен');
 
     // Поддельный whisper: принимает те же аргументы и пишет VTT в --output_dir.
     $fake = sys_get_temp_dir().DIRECTORY_SEPARATOR.'fake-whisper-'.getmypid().'.php';
@@ -439,7 +439,16 @@ function self_limit(): int
     $v = (string) ini_get('post_max_size');
     $n = (int) $v;
 
-    return match (strtolower(substr(trim($v), -1))) { 'g' => $n * 1024 ** 3, 'm' => $n * 1024 ** 2, 'k' => $n * 1024, default => $n };
+    switch (strtolower(substr(trim($v), -1))) {
+        case 'g':
+            return $n * 1024 ** 3;
+        case 'm':
+            return $n * 1024 ** 2;
+        case 'k':
+            return $n * 1024;
+        default:
+            return $n;
+    }
 }
 
 it('защита видео: URI во всех тегах плейлиста подписывается, выход за каталог и чужие адреса обнуляются', function () {

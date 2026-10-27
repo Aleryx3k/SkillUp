@@ -15,7 +15,7 @@ class AtomicThrottle extends ThrottleRequests
     protected function handleRequest($request, Closure $next, array $limits)
     {
         foreach ($limits as $limit) {
-            $hits = $this->limiter->hit($limit->key, $limit->decaySeconds);
+            $hits = $this->limiter->hit($limit->key, (int) round($limit->decayMinutes * 60));
             if ($hits > $limit->maxAttempts) {
                 throw $this->buildException($request, $limit->key, $limit->maxAttempts, $limit->responseCallback);
             }

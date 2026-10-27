@@ -25,11 +25,18 @@ use Illuminate\Support\Str;
  */
 class DashboardController extends Controller
 {
+    /**
+     * @readonly
+     */
+    private Xp $xp;
     private const THEMES = ['auto', 'light', 'dark'];
     private const DEFAULT_WIDGETS = ['wx' => 1, 'st' => 1, 'top' => 1, 'ev' => 1];
     private const NOTE_MAX = 5000;
 
-    public function __construct(private readonly Xp $xp) {}
+    public function __construct(Xp $xp)
+    {
+        $this->xp = $xp;
+    }
 
     public function dashboard(Request $request): JsonResponse
     {
@@ -85,7 +92,7 @@ class DashboardController extends Controller
         $now = Carbon::now('UTC');
 
         DB::table('lesson_notes')->upsert(
-            [['id' => (string) Str::uuid7(), 'lesson_id' => $id, 'user_id' => $request->user()->id, 'content' => $content, 'updated_at' => $now->format('Y-m-d H:i:s.v')]],
+            [['id' => (string) \App\Support\Uuid7::make(), 'lesson_id' => $id, 'user_id' => $request->user()->id, 'content' => $content, 'updated_at' => $now->format('Y-m-d H:i:s.v')]],
             ['lesson_id', 'user_id'],
             ['content', 'updated_at'],
         );
@@ -154,15 +161,21 @@ class DashboardController extends Controller
         ];
     }
 
-    /** String(value) для строк, чисел и булевых; null — по умолчанию; всё остальное (массив, объект) — false. */
-    private static function scalarText(mixed $value, string $default): string|false
+    /** String(value) для строк, чисел и булевых; null — по умолчанию; всё остальное (массив, объект) — false.
+     * @return string|false
+     * @param mixed $value */
+    private static function scalarText($value, string $default)
     {
-        return match (true) {
-            $value === null => $default,
-            is_bool($value) => $value ? 'true' : 'false',
-            is_scalar($value) => (string) $value,
-            default => false,
-        };
+        switch (true) {
+            case $value === null:
+                return $default;
+            case is_bool($value):
+                return $value ? 'true' : 'false';
+            case is_scalar($value):
+                return (string) $value;
+            default:
+                return false;
+        }
     }
 
     /** Все курсы (новые первыми) с прогрессом пользователя; уроки плоским списком в порядке модулей. */

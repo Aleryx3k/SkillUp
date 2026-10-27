@@ -50,7 +50,23 @@ class QuizController extends Controller
             return response()->json(['error' => 'Проходной балл — целое число от 1 до 100'], 400);
         }
         $list = $request->input('questions');
-        $list = is_array($list) && array_is_list($list) ? $list : [];
+        $arrayIsListFunction = function (array $array): bool {
+            if (function_exists('array_is_list')) {
+                return array_is_list($array);
+            }
+            if ($array === []) {
+                return true;
+            }
+            $current_key = 0;
+            foreach ($array as $key => $noop) {
+                if ($key !== $current_key) {
+                    return false;
+                }
+                ++$current_key;
+            }
+            return true;
+        };
+        $list = is_array($list) && $arrayIsListFunction($list) ? $list : [];
         if (count($list) > self::MAX_QUESTIONS) {
             return response()->json(['error' => 'В тесте не больше '.self::MAX_QUESTIONS.' вопросов'], 400);
         }
@@ -175,11 +191,18 @@ class QuizController extends Controller
             if (! $given instanceof \stdClass) {
                 continue;
             }
-            $out[$q['id']] = match ($q['type']) {
-                'SINGLE_CHOICE', 'MULTIPLE_CHOICE' => self::normalizeChoice($given, count((array) ($q['payload']['options'] ?? []))),
-                'MATCHING' => self::normalizeMatching($given, count((array) ($q['payload']['matchingPairs'] ?? []))),
-                default => is_string($given->textAnswer ?? null) ? ['textAnswer' => mb_substr($given->textAnswer, 0, self::MAX_STRING)] : [],
-            };
+            switch ($q['type']) {
+                case 'SINGLE_CHOICE':
+                case 'MULTIPLE_CHOICE':
+                    $out[$q['id']] = self::normalizeChoice($given, count((array) ($q['payload']['options'] ?? [])));
+                    break;
+                case 'MATCHING':
+                    $out[$q['id']] = self::normalizeMatching($given, count((array) ($q['payload']['matchingPairs'] ?? [])));
+                    break;
+                default:
+                    $out[$q['id']] = is_string($given->textAnswer ?? null) ? ['textAnswer' => mb_substr($given->textAnswer, 0, self::MAX_STRING)] : [];
+                    break;
+            }
         }
 
         return $out;
@@ -213,14 +236,31 @@ class QuizController extends Controller
     /**
      * Проверка и очистка payload вопроса: остаются только известные ключи нужной формы.
      * Возвращает null и текст ошибки в $error, если форма неверна.
+     * @param mixed $payload
      */
-    private static function payload(string $type, mixed $payload, int $n, ?string &$error): ?array
+    private static function payload(string $type, $payload, int $n, ?string &$error): ?array
     {
         $error = null;
         if ($payload === null) {
             $payload = [];
         }
-        if (! is_array($payload) || ($payload !== [] && array_is_list($payload))) {
+        $arrayIsListFunction = function (array $array): bool {
+            if (function_exists('array_is_list')) {
+                return array_is_list($array);
+            }
+            if ($array === []) {
+                return true;
+            }
+            $current_key = 0;
+            foreach ($array as $key => $noop) {
+                if ($key !== $current_key) {
+                    return false;
+                }
+                ++$current_key;
+            }
+            return true;
+        };
+        if (! is_array($payload) || ($payload !== [] && $arrayIsListFunction($payload))) {
             $error = "Вопрос {$n}: payload должен быть объектом";
 
             return null;
@@ -229,7 +269,23 @@ class QuizController extends Controller
 
         if ($type === 'SINGLE_CHOICE' || $type === 'MULTIPLE_CHOICE') {
             $options = $payload['options'] ?? null;
-            if (! is_array($options) || ! array_is_list($options) || count($options) < 2 || count($options) > self::MAX_ITEMS) {
+            $arrayIsListFunction = function (array $array): bool {
+                if (function_exists('array_is_list')) {
+                    return array_is_list($array);
+                }
+                if ($array === []) {
+                    return true;
+                }
+                $current_key = 0;
+                foreach ($array as $key => $noop) {
+                    if ($key !== $current_key) {
+                        return false;
+                    }
+                    ++$current_key;
+                }
+                return true;
+            };
+            if (! is_array($options) || ! $arrayIsListFunction($options) || count($options) < 2 || count($options) > self::MAX_ITEMS) {
                 $error = "Вопрос {$n}: нужно от 2 до ".self::MAX_ITEMS.' вариантов ответа';
 
                 return null;
@@ -264,7 +320,23 @@ class QuizController extends Controller
 
         if ($type === 'MATCHING') {
             $pairs = $payload['matchingPairs'] ?? null;
-            if (! is_array($pairs) || ! array_is_list($pairs) || count($pairs) < 1 || count($pairs) > self::MAX_ITEMS) {
+            $arrayIsListFunction = function (array $array): bool {
+                if (function_exists('array_is_list')) {
+                    return array_is_list($array);
+                }
+                if ($array === []) {
+                    return true;
+                }
+                $current_key = 0;
+                foreach ($array as $key => $noop) {
+                    if ($key !== $current_key) {
+                        return false;
+                    }
+                    ++$current_key;
+                }
+                return true;
+            };
+            if (! is_array($pairs) || ! $arrayIsListFunction($pairs) || count($pairs) < 1 || count($pairs) > self::MAX_ITEMS) {
                 $error = "Вопрос {$n}: нужно от 1 до ".self::MAX_ITEMS.' пар';
 
                 return null;
@@ -294,7 +366,23 @@ class QuizController extends Controller
 
         // OPEN_ANSWER
         $answers = $payload['correctAnswers'] ?? null;
-        if (! is_array($answers) || ! array_is_list($answers) || count($answers) < 1 || count($answers) > self::MAX_ITEMS) {
+        $arrayIsListFunction = function (array $array): bool {
+            if (function_exists('array_is_list')) {
+                return array_is_list($array);
+            }
+            if ($array === []) {
+                return true;
+            }
+            $current_key = 0;
+            foreach ($array as $key => $noop) {
+                if ($key !== $current_key) {
+                    return false;
+                }
+                ++$current_key;
+            }
+            return true;
+        };
+        if (! is_array($answers) || ! $arrayIsListFunction($answers) || count($answers) < 1 || count($answers) > self::MAX_ITEMS) {
             $error = "Вопрос {$n}: укажите хотя бы один верный ответ (correctAnswers)";
 
             return null;

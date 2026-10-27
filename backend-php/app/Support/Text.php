@@ -26,11 +26,11 @@ final class Text
         if (strlen($utf16) <= $units * 2) {
             return $value;
         }
-        $cut = substr($utf16, 0, $units * 2);
+        $cut = (string) substr($utf16, 0, $units * 2);
         // Разрезанная пополам суррогатная пара (верхняя половина в конце) не должна остаться.
         $last = ord($cut[strlen($cut) - 1]) << 8 | ord($cut[strlen($cut) - 2]);
         if ($last >= 0xD800 && $last <= 0xDBFF) {
-            $cut = substr($cut, 0, -2);
+            $cut = (string) substr($cut, 0, -2);
         }
 
         return mb_convert_encoding($cut, 'UTF-8', 'UTF-16LE');

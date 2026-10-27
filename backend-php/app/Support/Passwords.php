@@ -35,7 +35,7 @@ final class Passwords
     /** NUL ломает password_hash (ValueError), поэтому такой пароль отклоняется до хэширования. */
     public static function hasNul(string $password): bool
     {
-        return str_contains($password, "\0");
+        return strpos($password, "\0") !== false;
     }
 
     /** Длина как у String.length в JS (в единицах UTF-16): правило «не короче 6» совпадает с Node. */

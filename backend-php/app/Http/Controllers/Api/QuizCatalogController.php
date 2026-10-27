@@ -35,11 +35,17 @@ class QuizCatalogController extends Controller
             ->withCount('questions')
             ->with('lesson.module.course:id,title')
             ->whereHas('lesson.module.course', function ($course) use ($user) {
-                match ($user->role) {
-                    'ADMIN' => $course,
-                    'TEACHER' => $course->where('teacher_id', $user->id),
-                    default => $course->whereIn('id', DB::table('enrollments')->where('user_id', $user->id)->select('course_id')),
-                };
+                switch ($user->role) {
+                    case 'ADMIN':
+                        $course;
+                        break;
+                    case 'TEACHER':
+                        $course->where('teacher_id', $user->id);
+                        break;
+                    default:
+                        $course->whereIn('id', DB::table('enrollments')->where('user_id', $user->id)->select('course_id'));
+                        break;
+                }
             })
             ->get();
 
@@ -132,11 +138,28 @@ class QuizCatalogController extends Controller
         ])->all());
     }
 
-    /** String(value) из JS: список склеивается запятыми, объект даёт «[object Object]», отсутствие — пустую строку. */
-    private static function jsString(mixed $value): string
+    /** String(value) из JS: список склеивается запятыми, объект даёт «[object Object]», отсутствие — пустую строку.
+     * @param mixed $value */
+    private static function jsString($value): string
     {
         if (is_array($value)) {
-            return array_is_list($value) ? implode(',', array_map(fn ($v) => is_array($v) ? self::jsString($v) : (string) $v, $value)) : '[object Object]';
+            $arrayIsListFunction = function (array $array): bool {
+                if (function_exists('array_is_list')) {
+                    return array_is_list($array);
+                }
+                if ($array === []) {
+                    return true;
+                }
+                $current_key = 0;
+                foreach ($array as $key => $noop) {
+                    if ($key !== $current_key) {
+                        return false;
+                    }
+                    ++$current_key;
+                }
+                return true;
+            };
+            return $arrayIsListFunction($value) ? implode(',', array_map(fn ($v) => is_array($v) ? self::jsString($v) : (string) $v, $value)) : '[object Object]';
         }
 
         return (string) $value;

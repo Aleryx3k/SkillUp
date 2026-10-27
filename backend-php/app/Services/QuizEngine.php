@@ -34,12 +34,21 @@ final class QuizEngine
                 continue;
             }
 
-            $isCorrect = match ($q['type']) {
-                'SINGLE_CHOICE', 'MULTIPLE_CHOICE' => self::choiceCorrect($q['payload'], $answer),
-                'MATCHING' => self::matchingCorrect($q['payload'], $answer),
-                'OPEN_ANSWER' => self::openCorrect($q['payload'], $answer),
-                default => false,
-            };
+            switch ($q['type']) {
+                case 'SINGLE_CHOICE':
+                case 'MULTIPLE_CHOICE':
+                    $isCorrect = self::choiceCorrect($q['payload'], $answer);
+                    break;
+                case 'MATCHING':
+                    $isCorrect = self::matchingCorrect($q['payload'], $answer);
+                    break;
+                case 'OPEN_ANSWER':
+                    $isCorrect = self::openCorrect($q['payload'], $answer);
+                    break;
+                default:
+                    $isCorrect = false;
+                    break;
+            }
             $earned = $isCorrect ? $q['points'] : 0;
             $earnedTotal += $earned;
             $details[] = ['questionId' => $q['id'], 'isCorrect' => $isCorrect, 'points' => $earned];
@@ -62,7 +71,23 @@ final class QuizEngine
             }
         }
         $selected = $answer['selectedOptionIds'] ?? [];
-        if (! is_array($selected) || ! array_is_list($selected)) {
+        $arrayIsListFunction = function (array $array): bool {
+            if (function_exists('array_is_list')) {
+                return array_is_list($array);
+            }
+            if ($array === []) {
+                return true;
+            }
+            $current_key = 0;
+            foreach ($array as $key => $noop) {
+                if ($key !== $current_key) {
+                    return false;
+                }
+                ++$current_key;
+            }
+            return true;
+        };
+        if (! is_array($selected) || ! $arrayIsListFunction($selected)) {
             return false;
         }
         foreach ($selected as $id) {
@@ -80,7 +105,23 @@ final class QuizEngine
     {
         $pairs = (array) ($payload['matchingPairs'] ?? []);
         $given = $answer['matchingAnswers'] ?? [];
-        if (! is_array($given) || ! array_is_list($given) || count($pairs) !== count($given)) {
+        $arrayIsListFunction = function (array $array): bool {
+            if (function_exists('array_is_list')) {
+                return array_is_list($array);
+            }
+            if ($array === []) {
+                return true;
+            }
+            $current_key = 0;
+            foreach ($array as $key => $noop) {
+                if ($key !== $current_key) {
+                    return false;
+                }
+                ++$current_key;
+            }
+            return true;
+        };
+        if (! is_array($given) || ! $arrayIsListFunction($given) || count($pairs) !== count($given)) {
             return false;
         }
         foreach ($pairs as $pair) {

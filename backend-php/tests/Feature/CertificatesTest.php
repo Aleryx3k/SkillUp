@@ -199,7 +199,7 @@ it('сводка аналитики работает при очень боль�
     $teacher = User::factory()->teacher()->create();
     $rows = [];
     for ($i = 0; $i < 70000; $i++) {
-        $rows[] = ['id' => (string) Illuminate\Support\Str::uuid7(), 'title' => 'К', 'teacher_id' => $teacher->id, 'track' => 0, 'created_at' => now()->format('Y-m-d H:i:s.v')];
+        $rows[] = ['id' => (string) \App\Support\Uuid7::make(), 'title' => 'К', 'teacher_id' => $teacher->id, 'track' => 0, 'created_at' => now()->format('Y-m-d H:i:s.v')];
     }
     foreach (array_chunk($rows, 5000) as $chunk) {
         DB::table('courses')->insert($chunk);

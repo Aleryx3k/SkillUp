@@ -17,6 +17,14 @@ use Throwable;
  */
 class ProcessVideo implements ShouldQueue
 {
+    /**
+     * @readonly
+     */
+    public string $lessonId;
+    /**
+     * @readonly
+     */
+    public string $sourceKey;
     use Dispatchable, InteractsWithQueue, Queueable;
 
     public int $tries = 1;
@@ -25,7 +33,11 @@ class ProcessVideo implements ShouldQueue
 
     public int $timeout = 3700;
 
-    public function __construct(public readonly string $lessonId, public readonly string $sourceKey) {}
+    public function __construct(string $lessonId, string $sourceKey)
+    {
+        $this->lessonId = $lessonId;
+        $this->sourceKey = $sourceKey;
+    }
 
     public function handle(VideoPipeline $pipeline): void
     {

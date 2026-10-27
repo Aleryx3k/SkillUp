@@ -2,7 +2,7 @@
 
 use App\Models\User;
 use App\Support\JwtTokens;
-use Firebase\JWT\JWT;
+use App\Support\Hs256 as JWT;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -201,10 +201,10 @@ it('публичные маршруты не требуют токена', funct
 
 it('каждый маршрут /v1 внесён в матрицу прав', function () {
     $registered = collect(Route::getRoutes()->getRoutes())
-        ->filter(fn ($r) => str_starts_with($r->uri(), 'v1/'))
+        ->filter(fn ($r) => strncmp($r->uri(), 'v1/', strlen('v1/')) === 0)
         ->flatMap(fn ($r) => collect($r->methods())->reject(fn ($m) => $m === 'HEAD')->map(fn ($m) => "{$m} {$r->uri()}"))
         ->sort()->values()->all();
-    $listed = collect([...PUBLIC_ROUTES, ...SIGNED_IN_ROUTES, ...STAFF_ROUTES, ...ADMIN_ROUTES])->sort()->values()->all();
+    $listed = collect(array_merge(PUBLIC_ROUTES, SIGNED_IN_ROUTES, STAFF_ROUTES, ADMIN_ROUTES))->sort()->values()->all();
 
     expect($registered)->toBe($listed);
 });

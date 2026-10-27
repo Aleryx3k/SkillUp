@@ -10,7 +10,14 @@ use Illuminate\Http\Request;
 /** Рейтинг (backend/src/routes/rating.ts): сводка пользователя, таблица лидеров, отметка активности. */
 class RatingController extends Controller
 {
-    public function __construct(private readonly Xp $xp) {}
+    /**
+     * @readonly
+     */
+    private Xp $xp;
+    public function __construct(Xp $xp)
+    {
+        $this->xp = $xp;
+    }
 
     public function me(Request $request): JsonResponse
     {

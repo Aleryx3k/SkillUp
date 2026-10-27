@@ -23,7 +23,19 @@ use Throwable;
  */
 class CertificateController extends Controller
 {
-    public function __construct(private readonly Audit $audit, private readonly CertificatePdf $pdf) {}
+    /**
+     * @readonly
+     */
+    private Audit $audit;
+    /**
+     * @readonly
+     */
+    private CertificatePdf $pdf;
+    public function __construct(Audit $audit, CertificatePdf $pdf)
+    {
+        $this->audit = $audit;
+        $this->pdf = $pdf;
+    }
 
     public function issue(Request $request, string $id): JsonResponse
     {

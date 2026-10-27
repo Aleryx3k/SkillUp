@@ -31,28 +31,56 @@ final class LabAnswers
     /**
      * @param  bool  $final  true — решение целиком (засчитывается); false — промежуточная проверка (для mm достаточно одной пары)
      * @return array{correct: bool, message: string}
+     * @param mixed $answer
      */
-    public function verify(string $code, mixed $answer, bool $final = true): array
+    public function verify(string $code, $answer, bool $final = true): array
     {
-        return match ($code) {
-            'pz' => $this->order($answer),
-            'bg' => $this->bug($answer),
-            'ct' => $this->contrast($answer),
-            'mm' => $this->pairs($answer, $final),
-            default => ['correct' => false, 'message' => 'Задание не проверяется'],
-        };
+        switch ($code) {
+            case 'pz':
+                return $this->order($answer);
+            case 'bg':
+                return $this->bug($answer);
+            case 'ct':
+                return $this->contrast($answer);
+            case 'mm':
+                return $this->pairs($answer, $final);
+            default:
+                return ['correct' => false, 'message' => 'Задание не проверяется'];
+        }
     }
 
-    private function order(mixed $answer): array
+    /**
+     * @param mixed $answer
+     */
+    private function order($answer): array
     {
-        if (is_array($answer) && array_is_list($answer) && $answer === self::ORDER) {
+        $arrayIsListFunction = function (array $array): bool {
+            if (function_exists('array_is_list')) {
+                return array_is_list($array);
+            }
+            if ($array === []) {
+                return true;
+            }
+            $current_key = 0;
+            foreach ($array as $key => $noop) {
+                if ($key !== $current_key) {
+                    return false;
+                }
+                ++$current_key;
+            }
+            return true;
+        };
+        if (is_array($answer) && $arrayIsListFunction($answer) && $answer === self::ORDER) {
             return ['correct' => true, 'message' => 'Верно: определение, тело и вызов в нужном порядке.'];
         }
 
         return ['correct' => false, 'message' => 'Порядок неверный. Функцию сначала определяют, потом вызывают.'];
     }
 
-    private function bug(mixed $answer): array
+    /**
+     * @param mixed $answer
+     */
+    private function bug($answer): array
     {
         if ($answer === self::BUG_LINE) {
             return ['correct' => true, 'message' => 'Верно: return внутри цикла завершает функцию после первого элемента.'];
@@ -62,7 +90,10 @@ final class LabAnswers
         return ['correct' => false, 'message' => $line === null ? 'Ответ неверный.' : "Строка {$line} в порядке. Посмотрите, что происходит внутри цикла."];
     }
 
-    private function contrast(mixed $answer): array
+    /**
+     * @param mixed $answer
+     */
+    private function contrast($answer): array
     {
         if (! is_int($answer) || $answer < 0 || $answer > 100) {
             return ['correct' => false, 'message' => 'Ответ неверный.'];
@@ -76,9 +107,28 @@ final class LabAnswers
         return ['correct' => false, 'message' => "Контраст {$text}:1 ниже 4,5:1. Сделайте текст темнее или светлее."];
     }
 
-    private function pairs(mixed $answer, bool $final): array
+    /**
+     * @param mixed $answer
+     */
+    private function pairs($answer, bool $final): array
     {
-        $valid = is_array($answer) && $answer !== [] && ! array_is_list($answer)
+        $arrayIsListFunction = function (array $array): bool {
+            if (function_exists('array_is_list')) {
+                return array_is_list($array);
+            }
+            if ($array === []) {
+                return true;
+            }
+            $current_key = 0;
+            foreach ($array as $key => $noop) {
+                if ($key !== $current_key) {
+                    return false;
+                }
+                ++$current_key;
+            }
+            return true;
+        };
+        $valid = is_array($answer) && $answer !== [] && ! $arrayIsListFunction($answer)
             && count(array_diff_key($answer, self::PAIRS)) === 0;
         if (! $valid) {
             return ['correct' => false, 'message' => 'Ответ неверный.'];
@@ -107,7 +157,7 @@ final class LabAnswers
     /** Яркость цвета по WCAG 2.x (sRGB → линейная). */
     private function luminance(string $hex): float
     {
-        $n = hexdec(substr($hex, 1));
+        $n = hexdec((string) substr($hex, 1));
         $channels = array_map(function (int $v): float {
             $c = $v / 255;
 

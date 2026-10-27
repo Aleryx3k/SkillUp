@@ -94,10 +94,10 @@ class VideoController extends Controller
         // Прежний исходник и HLS не нужны (ручные субтитры остаются). Удаляются только известные по строке урока файлы:
         // перечисление каталога задело бы файл параллельной загрузки, ещё не записанный в базу.
         [$oldSource, $oldPlaylist] = $previous;
-        if ($oldSource !== null && $oldSource !== $key && str_starts_with($oldSource, 'videos/'.$lesson->id.'/')) {
+        if ($oldSource !== null && $oldSource !== $key && strncmp($oldSource, 'videos/'.$lesson->id.'/', strlen('videos/'.$lesson->id.'/')) === 0) {
             FileStorage::delete($oldSource);
         }
-        if ($oldPlaylist !== null && str_starts_with($oldPlaylist, 'videos/'.$lesson->id.'/hls-')) {
+        if ($oldPlaylist !== null && strncmp($oldPlaylist, 'videos/'.$lesson->id.'/hls-', strlen('videos/'.$lesson->id.'/hls-')) === 0) {
             FileStorage::disk()->deleteDirectory(dirname($oldPlaylist));
         }
 
@@ -194,8 +194,9 @@ class VideoController extends Controller
      * Плейлист HLS для плеера (защита видео): тот же файл, но сегменты — подписанные ссылки на config('skillup.video_segment_ttl')
      * секунд, а адрес ключа — подписанная ссылка на config('skillup.video_key_ttl') секунд, привязанная к пользователю.
      * Владелец ссылки на сегмент не может скачать видео с одним токеном: прямой доступ студентов к /storage/videos/…/hls закрыт.
+     * @return \Symfony\Component\HttpFoundation\Response|\Illuminate\Http\JsonResponse
      */
-    public function playlist(Request $request, string $lessonId): Response|JsonResponse
+    public function playlist(Request $request, string $lessonId)
     {
         $lesson = Lesson::query()->with('module.course')->find($lessonId);
         if ($lesson === null || $lesson->hls_playlist_url === null) {
@@ -211,12 +212,12 @@ class VideoController extends Controller
         }
 
         $dir = dirname($playlistKey);
-        $keyUrl = URL::temporarySignedRoute('video.key.signed', now()->addSeconds((int) config('skillup.video_key_ttl')), ['lessonId' => $lesson->id, 'u' => $request->user()->id], absolute: false);
+        $keyUrl = URL::temporarySignedRoute('video.key.signed', now()->addSeconds((int) config('skillup.video_key_ttl')), ['lessonId' => $lesson->id, 'u' => $request->user()->id], false);
         $lines = [];
         foreach (preg_split('/\r?\n/', (string) FileStorage::disk()->get($playlistKey)) as $line) {
-            if (str_starts_with($line, '#EXT-X-KEY')) {
+            if (strncmp($line, '#EXT-X-KEY', strlen('#EXT-X-KEY')) === 0) {
                 $line = preg_replace('/URI="[^"]*"/', 'URI="'.$keyUrl.'"', $line) ?? $line;
-            } elseif (str_starts_with($line, '#')) {
+            } elseif (strncmp($line, '#', strlen('#')) === 0) {
                 // Прочие теги с URI (EXT-X-MAP, EXT-X-MEDIA…) подписываются так же: иначе при fMP4 файл остался бы без подписи.
                 $line = preg_replace_callback('/URI="([^"]*)"/', fn (array $m) => 'URI="'.$this->signedAsset($dir, $m[1]).'"', $line) ?? $line;
             } elseif ($line !== '') {
@@ -236,8 +237,9 @@ class VideoController extends Controller
         return $key === null ? '' : FileLinks::signKey($key, (int) config('skillup.video_segment_ttl'));
     }
 
-    /** Подписанная ссылка на ключ из плейлиста: без токена в заголовке, подпись привязана к пользователю и недолговечна. */
-    public function signedKey(Request $request, string $lessonId): Response|JsonResponse
+    /** Подписанная ссылка на ключ из плейлиста: без токена в заголовке, подпись привязана к пользователю и недолговечна.
+     * @return \Symfony\Component\HttpFoundation\Response|\Illuminate\Http\JsonResponse */
+    public function signedKey(Request $request, string $lessonId)
     {
         if (! $request->hasValidRelativeSignature()) {
             return response()->json(['error' => 'Ссылка на ключ устарела: обновите страницу'], 403);
@@ -256,8 +258,9 @@ class VideoController extends Controller
         return $this->keyResponse($lesson);
     }
 
-    /** Ключ AES-128 для плеера: 16 байт, только записанным, владельцу курса и администратору. */
-    public function key(Request $request, string $lessonId): Response|JsonResponse
+    /** Ключ AES-128 для плеера: 16 байт, только записанным, владельцу курса и администратору.
+     * @return \Symfony\Component\HttpFoundation\Response|\Illuminate\Http\JsonResponse */
+    public function key(Request $request, string $lessonId)
     {
         $lesson = Lesson::query()->with('module.course')->find($lessonId);
         if ($lesson === null) {
@@ -271,10 +274,13 @@ class VideoController extends Controller
         return $this->keyResponse($lesson);
     }
 
-    private function keyResponse(Lesson $lesson): Response|JsonResponse
+    /**
+     * @return \Symfony\Component\HttpFoundation\Response|\Illuminate\Http\JsonResponse
+     */
+    private function keyResponse(Lesson $lesson)
     {
         $key = VideoKey::query()->where('lesson_id', $lesson->id)->orderByDesc('created_at')->orderByDesc('id')->first();
-        $hex = $key?->key_hex;
+        $hex = ($nullsafeVariable1 = $key) ? $nullsafeVariable1->key_hex : null;
         if ($hex === null || preg_match('/^[0-9a-f]{32}$/i', $hex) !== 1) {
             return response()->json(['error' => 'Ключ не найден'], 404);
         }
@@ -286,12 +292,16 @@ class VideoController extends Controller
     {
         $n = (int) $value;
 
-        return match (strtolower(substr(trim($value), -1))) {
-            'g' => $n * 1024 ** 3,
-            'm' => $n * 1024 ** 2,
-            'k' => $n * 1024,
-            default => $n,
-        };
+        switch (strtolower(substr(trim($value), -1))) {
+            case 'g':
+                return $n * 1024 ** 3;
+            case 'm':
+                return $n * 1024 ** 2;
+            case 'k':
+                return $n * 1024;
+            default:
+                return $n;
+        }
     }
 
     /** @return array{0: ?Lesson, 1: ?JsonResponse} */

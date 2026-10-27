@@ -15,6 +15,14 @@ use Throwable;
 /** Автосубтитры (Whisper): результат пишется в урок, если исходное видео урока не успели заменить или удалить. */
 class GenerateSubtitles implements ShouldQueue
 {
+    /**
+     * @readonly
+     */
+    public string $lessonId;
+    /**
+     * @readonly
+     */
+    public string $sourceKey;
     use Dispatchable, InteractsWithQueue, Queueable;
 
     public int $tries = 1;
@@ -23,7 +31,11 @@ class GenerateSubtitles implements ShouldQueue
 
     public int $timeout = 4 * 3600 + 3700;
 
-    public function __construct(public readonly string $lessonId, public readonly string $sourceKey) {}
+    public function __construct(string $lessonId, string $sourceKey)
+    {
+        $this->lessonId = $lessonId;
+        $this->sourceKey = $sourceKey;
+    }
 
     public function handle(VideoPipeline $pipeline): void
     {

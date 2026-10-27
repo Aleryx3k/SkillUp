@@ -23,10 +23,17 @@ use Illuminate\Http\Request;
  */
 class CourseController extends Controller
 {
+    /**
+     * @readonly
+     */
+    private Audit $audit;
     /** Предел длинных текстов: каталог отдаётся целиком, один огромный курс замедлил бы его для всех. */
     public const MAX_TEXT = 100000;
 
-    public function __construct(private readonly Audit $audit) {}
+    public function __construct(Audit $audit)
+    {
+        $this->audit = $audit;
+    }
 
     /** Каталог: все курсы, новые первыми, с преподавателем, модулями, уроками и числом записей. */
     public function index(Request $request): JsonResponse
@@ -67,7 +74,7 @@ class CourseController extends Controller
         $open = ['id', 'moduleId', 'title', 'orderNum', 'durationLabel'];
         foreach ($course['modules'] ?? [] as $i => $module) {
             foreach ($module['lessons'] ?? [] as $j => $lesson) {
-                $course['modules'][$i]['lessons'][$j] = array_intersect_key($lesson, array_flip([...$open, 'quizzes']));
+                $course['modules'][$i]['lessons'][$j] = array_intersect_key($lesson, array_flip(array_merge($open, ['quizzes'])));
             }
         }
         foreach ($course['webinars'] ?? [] as $i => $webinar) {
@@ -166,7 +173,7 @@ class CourseController extends Controller
             try {
                 $enrollment = (new Enrollment)->forceFill(['user_id' => $userId, 'course_id' => $id]);
                 $enrollment->save();
-            } catch (UniqueConstraintViolationException) {
+            } catch (UniqueConstraintViolationException $exception) {
                 // Две одновременные записи: вторая получает уже созданную (в Node она падала на уникальном индексе).
                 $enrollment = $find();
             }

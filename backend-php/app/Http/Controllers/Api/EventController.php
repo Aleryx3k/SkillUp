@@ -24,9 +24,21 @@ use Illuminate\Support\Facades\DB;
  */
 class EventController extends Controller
 {
+    /**
+     * @readonly
+     */
+    private Audit $audit;
+    /**
+     * @readonly
+     */
+    private Xp $xp;
     private const MAX_CAPACITY = 100000;
 
-    public function __construct(private readonly Audit $audit, private readonly Xp $xp) {}
+    public function __construct(Audit $audit, Xp $xp)
+    {
+        $this->audit = $audit;
+        $this->xp = $xp;
+    }
 
     public function index(Request $request): JsonResponse
     {
@@ -99,7 +111,7 @@ class EventController extends Controller
             }
             try {
                 (new EventRsvp)->forceFill(['event_id' => $id, 'user_id' => $userId])->save();
-            } catch (UniqueConstraintViolationException) {
+            } catch (UniqueConstraintViolationException $exception) {
                 // недостижимо под блокировкой; на случай ручных правок базы
             }
 

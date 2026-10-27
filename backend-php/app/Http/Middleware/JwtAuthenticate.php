@@ -19,7 +19,14 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class JwtAuthenticate
 {
-    public function __construct(private readonly JwtTokens $tokens) {}
+    /**
+     * @readonly
+     */
+    private JwtTokens $tokens;
+    public function __construct(JwtTokens $tokens)
+    {
+        $this->tokens = $tokens;
+    }
 
     public function handle(Request $request, Closure $next): Response
     {

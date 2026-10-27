@@ -21,17 +21,23 @@ use stdClass;
  */
 class JsonObject implements CastsAttributes, SerializesCastableAttributes
 {
-    public function get(Model $model, string $key, mixed $value, array $attributes): ?array
+    /**
+     * @param mixed $value
+     */
+    public function get($model, string $key, $value, array $attributes): ?array
     {
         if ($value === null) {
             return null;
         }
-        $decoded = json_decode((string) $value, true, flags: JSON_THROW_ON_ERROR);
+        $decoded = json_decode((string) $value, true, 512, JSON_THROW_ON_ERROR);
 
         return is_array($decoded) ? $decoded : null;
     }
 
-    public function set(Model $model, string $key, mixed $value, array $attributes): ?string
+    /**
+     * @param mixed $value
+     */
+    public function set($model, string $key, $value, array $attributes): ?string
     {
         if ($value === null) {
             return null;
@@ -48,8 +54,10 @@ class JsonObject implements CastsAttributes, SerializesCastableAttributes
             : json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
     }
 
-    /** В ответе API пустое значение — объект {}, как у Prisma. */
-    public function serialize(Model $model, string $key, mixed $value, array $attributes): mixed
+    /** В ответе API пустое значение — объект {}, как у Prisma.
+     * @param mixed $value
+     * @return mixed */
+    public function serialize($model, string $key, $value, array $attributes)
     {
         return $value === [] ? new stdClass : $value;
     }

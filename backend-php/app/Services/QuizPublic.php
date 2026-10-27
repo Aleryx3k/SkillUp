@@ -82,7 +82,7 @@ final class QuizPublic
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>|stdClass  пустой payload остаётся объектом {}
      */
-    public static function sanitizePayload(string $questionId, array $payload): array|\stdClass
+    public static function sanitizePayload(string $questionId, array $payload)
     {
         // Белый список: наружу идут только варианты {id, text} и пары сопоставления. Любой другой ключ
         // (пояснение, подсказка, правильные ответы) остаётся на сервере, даже если его добавят позже.

@@ -22,7 +22,7 @@ final class VideoPipeline
     private const ALLOWED_FORMATS = ['matroska', 'webm', 'mov', 'mp4', 'm4a', '3gp', '3g2', 'avi', 'mpegts', 'mpeg', 'flv', 'asf', 'ogg', 'm4v', 'mpegvideo', 'mj2'];
 
     /** Контейнеры, допустимые для записи вебинара: видео-контейнеры плюс отдельные аудиоформаты. */
-    public const RECORDING_FORMATS = [...self::ALLOWED_FORMATS, 'mp3', 'wav', 'flac', 'aac', 'ac3', 'amr', 'aiff'];
+    public const RECORDING_FORMATS = ['matroska', 'webm', 'mov', 'mp4', 'm4a', '3gp', '3g2', 'avi', 'mpegts', 'mpeg', 'flv', 'asf', 'ogg', 'm4v', 'mpegvideo', 'mj2', 'mp3', 'wav', 'flac', 'aac', 'ac3', 'amr', 'aiff'];
 
     /**
      * Форматы файла по содержимому (имена демультиплексоров ffprobe): [] — не медиафайл; null — ffprobe не установлен и
@@ -35,7 +35,7 @@ final class VideoPipeline
         if (! self::available('ffprobe')) {
             return null;
         }
-        $probe = self::run([...self::command('ffprobe'), '-v', 'error', '-protocol_whitelist', 'file', '-show_entries', 'format=format_name', '-of', 'default=nw=1:nk=1', $path], 120);
+        $probe = self::run(array_merge(self::command('ffprobe'), ['-v', 'error', '-protocol_whitelist', 'file', '-show_entries', 'format=format_name', '-of', 'default=nw=1:nk=1', $path]), 120);
 
         return $probe->isSuccessful() ? array_values(array_filter(explode(',', strtolower(trim($probe->getOutput()))))) : [];
     }
@@ -58,7 +58,7 @@ final class VideoPipeline
         $process = new Process($command, null, ['PYTHONUTF8' => '1', 'PYTHONIOENCODING' => 'utf-8'] + getenv(), null, $timeout);
         try {
             $process->run();
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
             // нет такой программы / превышено время: вызывающий смотрит на isSuccessful()
         }
 
@@ -70,7 +70,7 @@ final class VideoPipeline
         $args = $tool === 'whisper' ? ['--help'] : ['-version'];
 
         // Whisper при холодном старте импортирует torch десятки секунд: короткий таймаут давал бы ложное «не установлен».
-        return self::run([...self::command($tool), ...$args], $tool === 'whisper' ? 90 : 20)->isSuccessful();
+        return self::run(array_merge(self::command($tool), $args), $tool === 'whisper' ? 90 : 20)->isSuccessful();
     }
 
     /**
@@ -101,13 +101,7 @@ final class VideoPipeline
             $keyInfo = $out.DIRECTORY_SEPARATOR.'enc.keyinfo';
             file_put_contents($keyInfo, "$uri\n$keyPath\n$iv");
 
-            $run = self::run([
-                ...self::command('ffmpeg'), '-nostdin', '-y', '-protocol_whitelist', 'file', '-i', $source,
-                '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn',
-                '-c:v', 'libx264', '-crf', '21', '-preset', 'fast', '-c:a', 'aac', '-b:a', '128k',
-                '-hls_time', '4', '-hls_playlist_type', 'vod', '-hls_key_info_file', $keyInfo,
-                '-hls_segment_filename', $out.DIRECTORY_SEPARATOR.'segment_%03d.ts', $out.DIRECTORY_SEPARATOR.'index.m3u8',
-            ], 3600);
+            $run = self::run(array_merge(self::command('ffmpeg'), ['-nostdin', '-y', '-protocol_whitelist', 'file', '-i', $source, '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn', '-c:v', 'libx264', '-crf', '21', '-preset', 'fast', '-c:a', 'aac', '-b:a', '128k', '-hls_time', '4', '-hls_playlist_type', 'vod', '-hls_key_info_file', $keyInfo, '-hls_segment_filename', $out.DIRECTORY_SEPARATOR.'segment_%03d.ts', $out.DIRECTORY_SEPARATOR.'index.m3u8']), 3600);
 
             if (! $run->isSuccessful()) {
                 // Как в Node: транскодирование не удалось — видео остаётся в исходном формате, причина в заметке (без путей сервера).
@@ -136,7 +130,7 @@ final class VideoPipeline
         if (! self::available('ffprobe')) {
             throw new VideoException('ffprobe не найден: файл нельзя проверить перед обработкой.');
         }
-        $probe = self::run([...self::command('ffprobe'), '-v', 'error', '-protocol_whitelist', 'file', '-show_entries', 'format=format_name', '-of', 'default=nw=1:nk=1', $source], 120);
+        $probe = self::run(array_merge(self::command('ffprobe'), ['-v', 'error', '-protocol_whitelist', 'file', '-show_entries', 'format=format_name', '-of', 'default=nw=1:nk=1', $source]), 120);
         $names = array_filter(explode(',', strtolower(trim($probe->getOutput()))));
         if (! $probe->isSuccessful() || $names === [] || array_diff($names, self::ALLOWED_FORMATS) !== []) {
             throw new VideoException('Файл не распознан как видео (допустимы mp4, mov, mkv, webm, avi и подобные контейнеры).');
@@ -191,17 +185,17 @@ final class VideoPipeline
             $source = FileStorage::localPath($sourceKey, $work);
             $this->assertVideo($source);
             $audio = $work.DIRECTORY_SEPARATOR.'audio.mp3';
-            $conv = self::run([...self::command('ffmpeg'), '-nostdin', '-y', '-protocol_whitelist', 'file', '-i', $source, '-vn', '-acodec', 'libmp3lame', '-q:a', '4', $audio], 3600);
+            $conv = self::run(array_merge(self::command('ffmpeg'), ['-nostdin', '-y', '-protocol_whitelist', 'file', '-i', $source, '-vn', '-acodec', 'libmp3lame', '-q:a', '4', $audio]), 3600);
             if (! $conv->isSuccessful()) {
                 return [null, 'Не удалось извлечь аудио (нужен ffmpeg).'];
             }
             $outDir = $work.DIRECTORY_SEPARATOR.'subs';
             mkdir($outDir, 0700, true);
-            $run = self::run([...self::command('whisper'), $audio, '--model', (string) config('skillup.media.whisper_model'), '--language', 'Russian', '--output_format', 'vtt', '--output_dir', $outDir], 4 * 3600);
+            $run = self::run(array_merge(self::command('whisper'), [$audio, '--model', (string) config('skillup.media.whisper_model'), '--language', 'Russian', '--output_format', 'vtt', '--output_dir', $outDir]), 4 * 3600);
             if (! $run->isSuccessful()) {
                 return [null, 'Ошибка Whisper при распознавании.'];
             }
-            $vtt = collect(scandir($outDir))->first(fn ($f) => str_ends_with(strtolower($f), '.vtt'));
+            $vtt = collect(scandir($outDir))->first(fn ($f) => substr_compare(strtolower($f), '.vtt', -strlen('.vtt')) === 0);
             if ($vtt === null) {
                 return [null, 'VTT-файл не создан.'];
             }

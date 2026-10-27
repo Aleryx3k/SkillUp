@@ -45,7 +45,7 @@ final class Notifications
             $now = Carbon::now('UTC')->format('Y-m-d H:i:s.v');
             foreach (array_chunk($userIds, 500) as $chunk) {
                 DB::table('notifications')->insert(array_map(fn ($id) => [
-                    'id' => (string) Str::uuid7(),
+                    'id' => (string) \App\Support\Uuid7::make(),
                     'user_id' => $id,
                     'type' => $type,
                     'title' => mb_substr($title, 0, 255),

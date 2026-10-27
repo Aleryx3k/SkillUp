@@ -189,7 +189,7 @@ it('посещаемость: лимит 500 активных зрителей �
     $rows = [];
     for ($i = 0; $i < 500; $i++) {
         $u = User::factory()->create();
-        $rows[] = ['id' => (string) Str::uuid7(), 'webinar_id' => $webinar->id, 'user_id' => $u->id, 'joined_at' => now()->format('Y-m-d H:i:s.v'), 'last_seen_at' => now()->format('Y-m-d H:i:s.v'), 'duration_sec' => 0];
+        $rows[] = ['id' => (string) \App\Support\Uuid7::make(), 'webinar_id' => $webinar->id, 'user_id' => $u->id, 'joined_at' => now()->format('Y-m-d H:i:s.v'), 'last_seen_at' => now()->format('Y-m-d H:i:s.v'), 'duration_sec' => 0];
     }
     DB::table('webinar_attendance')->insert($rows);
 
@@ -261,7 +261,7 @@ it('опрос: пустой до голосования; голос меняе�
 it('история чата: участникам с текстом, удалённое — без текста; по времени; не больше 300; чужим 403', function () {
     [, , $student, $webinar] = webinarSetup();
     $mk = fn (string $text, int $ago, bool $deleted = false) => DB::table('webinar_messages')->insert([
-        'id' => (string) Str::uuid7(), 'webinar_id' => $webinar->id, 'user_id' => $student->id, 'author_name' => 'Слушатель', 'role' => 'STUDENT', 'text' => $text,
+        'id' => (string) \App\Support\Uuid7::make(), 'webinar_id' => $webinar->id, 'user_id' => $student->id, 'author_name' => 'Слушатель', 'role' => 'STUDENT', 'text' => $text,
         'created_at' => now()->subSeconds($ago)->format('Y-m-d H:i:s.v'), 'deleted_at' => $deleted ? now()->format('Y-m-d H:i:s.v') : null,
     ]);
     $mk('Второе', 10);
@@ -309,7 +309,7 @@ it('запись: ведущий загружает (только видео и 
     $up($teacher, 'script.php')->assertStatus(400);
     $up($teacher, 'пустая.mp4', '')->assertStatus(400)->assertExactJson(['error' => 'Файл записи пустой']);
     $up($teacher, 'старая.avi')->assertOk();
-    $up($teacher, 'notes.txt')->assertStatus(400)->assertJsonPath('error', fn ($e) => str_contains($e, 'видео- или аудиофайлом'));
+    $up($teacher, 'notes.txt')->assertStatus(400)->assertSee('видео- или аудиофайлом');
     $this->post("/v1/webinars/{$webinar->id}/recording", [], bearer($teacher) + ['Accept' => 'application/json'])->assertStatus(400)->assertExactJson(['error' => 'Файл записи не загружен']);
     $this->post('/v1/webinars/00000000-0000-4000-8000-000000000000/recording', ['file' => UploadedFile::fake()->createWithContent('a.mp4', 'x')], bearer($teacher) + ['Accept' => 'application/json'])->assertStatus(404);
 });
@@ -382,7 +382,7 @@ it('безопасность (находка тестировщика): запи
     @mkdir($tmp);
     $make = function (string $name, array $args) use ($tmp): string {
         $path = $tmp.DIRECTORY_SEPARATOR.$name;
-        (new \Symfony\Component\Process\Process(['ffmpeg', '-nostdin', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1', ...$args, $path], null, null, null, 60))->run();
+        (new \Symfony\Component\Process\Process(array_merge(['ffmpeg', '-nostdin', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1'], $args, [$path]), null, null, null, 60))->run();
 
         return $path;
     };

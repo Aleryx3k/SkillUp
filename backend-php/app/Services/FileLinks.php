@@ -20,13 +20,13 @@ final class FileLinks
             return $url;
         }
 
-        return URL::temporarySignedRoute('storage.file', now()->addSeconds((int) config('skillup.file_link_ttl')), ['path' => $key], absolute: false);
+        return URL::temporarySignedRoute('storage.file', now()->addSeconds((int) config('skillup.file_link_ttl')), ['path' => $key], false);
     }
 
     /** Подписанная ссылка на файл хранилища с заданным сроком (сегменты HLS). */
     public static function signKey(string $key, int $ttlSeconds): string
     {
-        return URL::temporarySignedRoute('storage.file', now()->addSeconds($ttlSeconds), ['path' => $key], absolute: false);
+        return URL::temporarySignedRoute('storage.file', now()->addSeconds($ttlSeconds), ['path' => $key], false);
     }
 
     public static function hasValidSignature(Request $request): bool

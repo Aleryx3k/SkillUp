@@ -32,17 +32,38 @@ use Illuminate\Support\Facades\Cache;
  */
 class AuthController extends Controller
 {
+    /**
+     * @readonly
+     */
+    private JwtTokens $tokens;
+    /**
+     * @readonly
+     */
+    private Audit $audit;
+    /**
+     * @readonly
+     */
+    private Activity $activity;
+    /**
+     * @readonly
+     */
+    private Totp $totp;
+    /**
+     * @readonly
+     */
+    private Captcha $captcha;
     public const MAX_LENGTH = 255;
 
     public const MAX_BIO = 2000;
 
-    public function __construct(
-        private readonly JwtTokens $tokens,
-        private readonly Audit $audit,
-        private readonly Activity $activity,
-        private readonly Totp $totp,
-        private readonly Captcha $captcha,
-    ) {}
+    public function __construct(JwtTokens $tokens, Audit $audit, Activity $activity, Totp $totp, Captcha $captcha)
+    {
+        $this->tokens = $tokens;
+        $this->audit = $audit;
+        $this->activity = $activity;
+        $this->totp = $totp;
+        $this->captcha = $captcha;
+    }
 
     public function register(RegisterRequest $request): JsonResponse
     {
@@ -69,7 +90,7 @@ class AuthController extends Controller
                 'role' => 'STUDENT', // D7: роль преподавателя выдаёт администратор
             ]);
             $user->save();
-        } catch (UniqueConstraintViolationException) {
+        } catch (UniqueConstraintViolationException $exception) {
             // Две одновременные регистрации с одним email: вторая получает тот же ответ, что при проверке выше.
             return response()->json(['error' => 'Email уже зарегистрирован'], 409);
         }
@@ -86,7 +107,7 @@ class AuthController extends Controller
             $user = null;
         }
 
-        if (! Passwords::verify((string) $request->input('password'), $user?->password_hash)) {
+        if (! Passwords::verify((string) $request->input('password'), ($nullsafeVariable1 = $user) ? $nullsafeVariable1->password_hash : null)) {
             return response()->json(['error' => 'Неверный email или пароль'], 401);
         }
 
@@ -236,8 +257,9 @@ class AuthController extends Controller
         return response()->json(['token' => $this->tokens->issue($user), 'user' => UserPayload::session($user)]);
     }
 
-    /** D3: email без учёта регистра и краевых пробелов. */
-    public static function normalizeEmail(mixed $email): string
+    /** D3: email без учёта регистра и краевых пробелов.
+     * @param mixed $email */
+    public static function normalizeEmail($email): string
     {
         return mb_strtolower(Text::trim((string) $email));
     }

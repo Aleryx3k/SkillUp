@@ -127,7 +127,7 @@ class ImportFiles extends Command
 
             return;
         }
-        if (! str_starts_with($path, $root.DIRECTORY_SEPARATOR)) {
+        if (strncmp($path, $root.DIRECTORY_SEPARATOR, strlen($root.DIRECTORY_SEPARATOR)) !== 0) {
             $stats['skipped'][] = [$key, 'вне каталога'];
 
             return;
@@ -138,7 +138,7 @@ class ImportFiles extends Command
             return;
         }
         if (! $dry) {
-            if ($lessonId !== null && str_ends_with(strtolower($key), '.m3u8')) {
+            if ($lessonId !== null && substr_compare(strtolower($key), '.m3u8', -strlen('.m3u8')) === 0) {
                 $text = (string) file_get_contents($path);
                 $text = preg_replace('~URI="[^"]*?/v1/videos/key/([0-9a-fA-F-]{36})"~', 'URI="/v1/videos/key/$1"', $text) ?? $text;
                 FileStorage::disk()->put($key, $text);

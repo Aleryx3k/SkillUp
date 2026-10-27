@@ -28,7 +28,19 @@ use Illuminate\Support\Str;
  */
 class LessonController extends Controller
 {
-    public function __construct(private readonly Audit $audit, private readonly Activity $activity) {}
+    /**
+     * @readonly
+     */
+    private Audit $audit;
+    /**
+     * @readonly
+     */
+    private Activity $activity;
+    public function __construct(Audit $audit, Activity $activity)
+    {
+        $this->audit = $audit;
+        $this->activity = $activity;
+    }
 
     public function store(Request $request, string $id): JsonResponse
     {
@@ -114,7 +126,7 @@ class LessonController extends Controller
             $alreadyDone = DB::table('lesson_progress')->where('user_id', $user->id)->where('lesson_id', $lesson->id)->where('completed', true)->exists();
 
             DB::table('lesson_progress')->upsert(
-                [['id' => (string) Str::uuid7(), 'user_id' => $user->id, 'lesson_id' => $lesson->id, 'completed' => true, 'updated_at' => now('UTC')->format('Y-m-d H:i:s.v')]],
+                [['id' => (string) \App\Support\Uuid7::make(), 'user_id' => $user->id, 'lesson_id' => $lesson->id, 'completed' => true, 'updated_at' => now('UTC')->format('Y-m-d H:i:s.v')]],
                 ['user_id', 'lesson_id'],
                 ['completed', 'updated_at'],
             );

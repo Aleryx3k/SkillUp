@@ -32,10 +32,17 @@ use Throwable;
  */
 class AssignmentController extends Controller
 {
+    /**
+     * @readonly
+     */
+    private Notifications $notifications;
     private const MAX_SCORE = 1000000;
     private const MAX_FILE = 128 * 1024 * 1024;
 
-    public function __construct(private readonly Notifications $notifications) {}
+    public function __construct(Notifications $notifications)
+    {
+        $this->notifications = $notifications;
+    }
 
     public function forLesson(Request $request, string $id): JsonResponse
     {
@@ -133,7 +140,10 @@ class AssignmentController extends Controller
         return response()->json($items->map(fn (Assignment $a) => AssignmentPayload::assignment($a))->all());
     }
 
-    public function mySubmission(Request $request, string $id): Response|JsonResponse
+    /**
+     * @return \Illuminate\Http\Response|\Illuminate\Http\JsonResponse
+     */
+    public function mySubmission(Request $request, string $id)
     {
         $submission = AssignmentSubmission::query()->where('assignment_id', $id)->where('student_id', $request->user()->id)->first();
 
@@ -183,7 +193,7 @@ class AssignmentController extends Controller
         try {
             [$submission, $oldUrl] = DB::transaction(function () use ($assignment, $user, $content, $key) {
                 $row = AssignmentSubmission::query()->where('assignment_id', $assignment->id)->where('student_id', $user->id)->lockForUpdate()->first();
-                $old = $row?->file_url;
+                $old = ($nullsafeVariable1 = $row) ? $nullsafeVariable1->file_url : null;
                 $row ??= (new AssignmentSubmission)->forceFill(['assignment_id' => $assignment->id, 'student_id' => $user->id]);
                 $row->forceFill([
                     'content' => $content,
@@ -196,7 +206,7 @@ class AssignmentController extends Controller
 
                 return [$row->refresh(), $key !== null ? $old : null];
             });
-        } catch (UniqueConstraintViolationException) {
+        } catch (UniqueConstraintViolationException $exception) {
             // Две одновременные первые сдачи одного студента: файл второй не нужен.
             $key !== null && FileStorage::delete($key);
 
@@ -207,7 +217,7 @@ class AssignmentController extends Controller
         }
 
         // Заменённый файл больше никому не нужен (в Node он оставался сиротой).
-        if ($oldUrl !== null && ($oldKey = FileStorage::keyFromUrl($oldUrl)) !== null && str_starts_with($oldKey, 'submissions/')) {
+        if ($oldUrl !== null && ($oldKey = FileStorage::keyFromUrl($oldUrl)) !== null && strncmp($oldKey, 'submissions/', strlen('submissions/')) === 0) {
             FileStorage::delete($oldKey);
         }
 
@@ -277,7 +287,7 @@ class AssignmentController extends Controller
         }
 
         $keys = AssignmentSubmission::query()->where('assignment_id', $id)->whereNotNull('file_url')->pluck('file_url')
-            ->map(fn ($url) => FileStorage::keyFromUrl($url))->filter(fn ($k) => $k !== null && str_starts_with($k, 'submissions/'))->all();
+            ->map(fn ($url) => FileStorage::keyFromUrl($url))->filter(fn ($k) => $k !== null && strncmp($k, 'submissions/', strlen('submissions/')) === 0)->all();
         $assignment->delete(); // сдачи удаляются каскадом базы
         // Файлы — после того как строки удалены: при сбое удаления строк ничего не потеряно.
         foreach ($keys as $key) {

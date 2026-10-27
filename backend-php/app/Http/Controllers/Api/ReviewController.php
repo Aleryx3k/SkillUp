@@ -18,11 +18,18 @@ use Illuminate\Http\Request;
  */
 class ReviewController extends Controller
 {
+    /**
+     * @readonly
+     */
+    private Captcha $captcha;
     public const MIN_TEXT = 10;
 
     public const MAX_TEXT = 1000;
 
-    public function __construct(private readonly Captcha $captcha) {}
+    public function __construct(Captcha $captcha)
+    {
+        $this->captcha = $captcha;
+    }
 
     public function store(Request $request, string $id): JsonResponse
     {
@@ -52,7 +59,7 @@ class ReviewController extends Controller
 
         try {
             (new Review)->forceFill(['user_id' => $user->id, 'course_id' => $id, 'rating' => $rating, 'body' => $text, 'status' => 'PENDING'])->save();
-        } catch (UniqueConstraintViolationException) {
+        } catch (UniqueConstraintViolationException $exception) {
             return response()->json(['error' => 'Вы уже оставили отзыв об этом курсе'], 409);
         }
 

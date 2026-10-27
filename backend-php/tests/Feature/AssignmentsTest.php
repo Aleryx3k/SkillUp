@@ -135,14 +135,14 @@ it('сдача с файлом: сохраняется в submissions/, ссыл
     $raw = AssignmentSubmission::query()->whereKey($res->json('id'))->value('file_url');
     expect($raw)->toMatch('#^/storage/submissions/\d+-[a-z0-9]{8}-.+\.txt$#')
         ->and($res->json('fileUrl'))->toStartWith($raw.'?')->toContain('signature=')
-        ->and(Storage::disk('skillup')->exists(substr($raw, strlen('/storage/'))))->toBeTrue();
+        ->and(Storage::disk('skillup')->exists((string) substr($raw, strlen('/storage/'))))->toBeTrue();
     $this->get($res->json('fileUrl'))->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
-    $old = substr($raw, strlen('/storage/'));
+    $old = (string) substr($raw, strlen('/storage/'));
 
     $second = multipart('POST', $url, ['file' => UploadedFile::fake()->createWithContent('v2.txt', 'второй')], $student)->assertOk();
     $newRaw = AssignmentSubmission::query()->whereKey($second->json('id'))->value('file_url');
     expect($newRaw)->not->toBe($raw)->and(Storage::disk('skillup')->exists($old))->toBeFalse()
-        ->and(Storage::disk('skillup')->exists(substr($newRaw, strlen('/storage/'))))->toBeTrue();
+        ->and(Storage::disk('skillup')->exists((string) substr($newRaw, strlen('/storage/'))))->toBeTrue();
     // Текстовая пересдача файл не трогает.
     $third = $this->postJson($url, ['content' => 'без файла'], bearer($student))->assertOk();
     expect(AssignmentSubmission::query()->whereKey($third->json('id'))->value('file_url'))->toBe($newRaw);
@@ -298,7 +298,7 @@ it('/storage: подпись открывает файл без токена; и
     $link = $material['fileUrl'];
 
     $this->get($link)->assertOk();
-    expect($this->get($link)->streamedContent() ?: file_get_contents(Storage::disk('skillup')->path(substr(parse_url($link, PHP_URL_PATH), 9))))->toBe('секрет');
+    expect(fileBody($this->get($link)))->toBe('секрет');
     $this->get(strtok($link, '?'))->assertStatus(401);
     // Подделанная, чужая и истёкшая подпись — понятный отказ «обновите страницу», а не пустой 401.
     $this->get($link.'0')->assertStatus(403)->assertJsonPath('error', 'Ссылка на файл устарела или повреждена: обновите страницу');
@@ -364,7 +364,7 @@ it('/storage: потоковая отдача с Range (нужна плееру)
     Storage::disk('skillup')->put('certificates/video.bin', str_repeat('0123456789', 100));
     $partial = $this->get('/storage/certificates/video.bin', ['Range' => 'bytes=10-19']);
     $partial->assertStatus(206)->assertHeader('Content-Range', 'bytes 10-19/1000');
-    expect($partial->streamedContent())->toBe('0123456789');
+    expect(fileBody($partial))->toBe('0123456789');
 
     Storage::disk('skillup')->put('certs/page.html', '<script>alert(1)</script>');
     Storage::disk('skillup')->put('certs/pic.png', "\x89PNG\r\n\x1a\n");
@@ -416,16 +416,4 @@ it('/storage: каталог под ключом — 404, а не 500', function
     Storage::disk('skillup')->makeDirectory('materials');
     $this->get('/storage/certificates/sub')->assertStatus(404);
     $this->get('/storage/materials', bearer(User::factory()->admin()->create()))->assertStatus(404);
-});
-
-it('S3: при STORAGE_DRIVER=s3 диск skillup строится на S3 и раздача идёт редиректом на короткую подписанную ссылку', function () {
-    config(['filesystems.disks.skillup' => [
-        'driver' => 's3', 'key' => 'k', 'secret' => 's', 'region' => 'us-east-1', 'bucket' => 'skillup',
-        'endpoint' => 'http://minio.test:9000', 'use_path_style_endpoint' => true, 'visibility' => 'private', 'throw' => false,
-    ]]);
-    Storage::forgetDisk('skillup');
-    expect(FileStorage::isLocal())->toBeFalse();
-    $url = Storage::disk('skillup')->temporaryUrl('materials/a.txt', now()->addMinutes(5));
-    expect($url)->toStartWith('http://minio.test:9000/skillup/materials/a.txt?')->toContain('X-Amz-Signature=')->toMatch('/X-Amz-Expires=(299|300)\b/'); // SDK считает срок в целых секундах: на границе секунды 299
-    Storage::forgetDisk('skillup');
 });

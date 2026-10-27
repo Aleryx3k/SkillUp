@@ -27,6 +27,14 @@ use Throwable;
  */
 final class WebinarHub
 {
+    /**
+     * @readonly
+     */
+    private JwtTokens $tokens;
+    /**
+     * @readonly
+     */
+    private ?Closure $clock = null;
     public const MAX_ROOM = 500;
 
     public const MAX_TEXT = 2000;
@@ -92,7 +100,11 @@ final class WebinarHub
     /** @var array<string, true> комнаты, для которых баны и мьюты уже прочитаны из базы */
     private array $flagsLoaded = [];
 
-    public function __construct(private readonly JwtTokens $tokens, private readonly ?Closure $clock = null) {}
+    public function __construct(JwtTokens $tokens, ?Closure $clock = null)
+    {
+        $this->tokens = $tokens;
+        $this->clock = $clock;
+    }
 
     /**
      * Присутствие (полный список участников всем) при входе сотен людей дорого: n входов дают n² кадров. С планировщиком
@@ -146,7 +158,23 @@ final class WebinarHub
             return;
         }
         $msg = json_decode($raw, true, 8);
-        if (! is_array($msg) || array_is_list($msg)) {
+        $arrayIsListFunction = function (array $array): bool {
+            if (function_exists('array_is_list')) {
+                return array_is_list($array);
+            }
+            if ($array === []) {
+                return true;
+            }
+            $current_key = 0;
+            foreach ($array as $key => $noop) {
+                if ($key !== $current_key) {
+                    return false;
+                }
+                ++$current_key;
+            }
+            return true;
+        };
+        if (! is_array($msg) || $arrayIsListFunction($msg)) {
             return;
         }
         $room = isset($msg['room']) && is_string($msg['room']) ? Text::sliceUtf16($msg['room'], 255) : '';
@@ -175,15 +203,29 @@ final class WebinarHub
 
     private function dispatch(ChatConnection $conn, array $msg, string $room): void
     {
-        match ($msg['type'] ?? null) {
-            'join' => $this->join($conn, $msg, $room),
-            'message' => $this->chat($conn, $msg, $room),
-            'hand' => $this->hand($conn, $room),
-            'floor' => $this->floor($conn, $msg, $room),
-            'mod' => $this->mod($conn, $msg, $room),
-            'typing' => $conn->room === $room && $conn->userId !== null ? $this->deliver($room, ['type' => 'typing', 'room' => $room, 'from' => $conn->name], $conn->id) : null,
-            default => null,
-        };
+        switch ($msg['type'] ?? null) {
+            case 'join':
+                $this->join($conn, $msg, $room);
+                break;
+            case 'message':
+                $this->chat($conn, $msg, $room);
+                break;
+            case 'hand':
+                $this->hand($conn, $room);
+                break;
+            case 'floor':
+                $this->floor($conn, $msg, $room);
+                break;
+            case 'mod':
+                $this->mod($conn, $msg, $room);
+                break;
+            case 'typing':
+                $conn->room === $room && $conn->userId !== null ? $this->deliver($room, ['type' => 'typing', 'room' => $room, 'from' => $conn->name], $conn->id) : null;
+                break;
+            default:
+                null;
+                break;
+        }
     }
 
     // ------------------------------------------------------------------ вход и выход
@@ -577,7 +619,7 @@ final class WebinarHub
         $this->db(function () use ($webinar, $kind, $target, $on): void {
             $where = ['webinar_id' => $webinar['id'], 'kind' => $kind, 'target' => $target];
             if ($on) {
-                DB::table('webinar_chat_flags')->insertOrIgnore($where + ['id' => (string) \Illuminate\Support\Str::uuid7(), 'created_at' => Carbon::now('UTC')->format('Y-m-d H:i:s.v')]);
+                DB::table('webinar_chat_flags')->insertOrIgnore($where + ['id' => (string) \App\Support\Uuid7::make(), 'created_at' => Carbon::now('UTC')->format('Y-m-d H:i:s.v')]);
             } else {
                 DB::table('webinar_chat_flags')->where($where)->delete();
             }
@@ -669,13 +711,14 @@ final class WebinarHub
         return $this->clock !== null ? ($this->clock)() : microtime(true);
     }
 
-    /** Процесс живёт неделями: потерянное соединение с MySQL восстанавливается одной повторной попыткой. */
-    private function db(Closure $fn): mixed
+    /** Процесс живёт неделями: потерянное соединение с MySQL восстанавливается одной повторной попыткой.
+     * @return mixed */
+    private function db(Closure $fn)
     {
         try {
             return $fn();
         } catch (Throwable $e) {
-            if (! str_contains(strtolower($e->getMessage()), 'gone away') && ! str_contains(strtolower($e->getMessage()), 'lost connection')) {
+            if (strpos(strtolower($e->getMessage()), 'gone away') === false && strpos(strtolower($e->getMessage()), 'lost connection') === false) {
                 throw $e;
             }
             DB::reconnect();

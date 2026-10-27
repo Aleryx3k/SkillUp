@@ -22,11 +22,17 @@ final class Captcha
     {
         $a = random_int(3, 19);
         $b = random_int(2, 9);
-        [$text, $answer] = match (random_int(0, 2)) {
-            0 => ["{$a} + {$b}", $a + $b],
-            1 => ["{$a} − {$b}", $a - $b],
-            default => ["{$b} × {$a}", $b * $a],
-        };
+        switch (random_int(0, 2)) {
+            case 0:
+                [$text, $answer] = ["{$a} + {$b}", $a + $b];
+                break;
+            case 1:
+                [$text, $answer] = ["{$a} − {$b}", $a - $b];
+                break;
+            default:
+                [$text, $answer] = ["{$b} × {$a}", $b * $a];
+                break;
+        }
         $nonce = bin2hex(random_bytes(8));
         $exp = now()->timestamp + self::TTL;
 

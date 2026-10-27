@@ -39,7 +39,7 @@ final class CertificatePdf
 
         // QR ведёт на страницу проверки фронтенда, она читает ?code= и сама спрашивает публичный API (/v1/certificates/verify/<код>).
         $verifyUrl = rtrim((string) config('skillup.cors_origin'), '/').'/verify?code='.rawurlencode($code);
-        $qr = (new Builder(data: $verifyUrl, size: 150, margin: 4))->build()->getDataUri();
+        $qr = Builder::create()->data($verifyUrl)->size(150)->margin(4)->build()->getDataUri();
         $date = $issuedAt->copy()->setTimezone((string) config('skillup.display_timezone'))->format('d.m.Y');
         $e = fn (string $v) => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         // Размер шрифта уменьшается с длиной строки: максимальные 255 символов в ФИО и названии умещаются на одной странице.

@@ -5,7 +5,7 @@ use App\Models\User;
 use App\Services\Totp;
 use App\Support\JwtTokens;
 use App\Support\Passwords;
-use Firebase\JWT\JWT;
+use App\Support\Hs256 as JWT;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -189,7 +189,7 @@ it('R2: повторная настройка 2FA не отключает её �
     expect($pending)->not->toBeNull();
     // Код текущего шага старого секрета уже потрачен при включении 2FA (коды одноразовые), поэтому берутся коды соседних шагов
     // (допуск ±1 шаг). Кэш не сбрасывается: в нём лежит ожидающий новый секрет.
-    $this->postJson('/v1/auth/2fa/verify-login', ['pendingToken' => $pending, 'code' => \OTPHP\TOTP::createFromSecret($oldSecret)->at(time() + 30)])->assertOk();
+    $this->postJson('/v1/auth/2fa/verify-login', ['pendingToken' => $pending, 'code' => app(\App\Services\Totp::class)->codeAt($oldSecret, time() + 30)])->assertOk();
 
     // Один токен подмену не делает: нужен и код текущего секрета (иначе утёкший токен запирает владельца).
     $this->postJson('/v1/auth/2fa/enable', ['code' => app(Totp::class)->now($newSecret)], tokenHeader($u['token']))->assertStatus(400);
@@ -197,7 +197,7 @@ it('R2: повторная настройка 2FA не отключает её �
     $this->postJson('/v1/auth/2fa/enable', ['code' => app(Totp::class)->now($newSecret), 'currentCode' => '000000'], tokenHeader($u['token']))->assertStatus(400);
 
     // С кодом текущего секрета и кодом нового действует новый секрет (код предыдущего шага: текущий и следующий уже потрачены).
-    $this->postJson('/v1/auth/2fa/enable', ['code' => app(Totp::class)->now($newSecret), 'currentCode' => \OTPHP\TOTP::createFromSecret($oldSecret)->at(time() - 30)], tokenHeader($u['token']))->assertOk();
+    $this->postJson('/v1/auth/2fa/enable', ['code' => app(Totp::class)->now($newSecret), 'currentCode' => app(\App\Services\Totp::class)->codeAt($oldSecret, time() - 30)], tokenHeader($u['token']))->assertOk();
     expect(User::find($u['id'])->totp_secret)->toBe($newSecret);
 });
 
@@ -270,6 +270,6 @@ it('ревью: код TOTP одноразовый — повтор того ж�
 
     // Totp берёт время из time(), а travel() двигает только Carbon, поэтому код следующего шага (+30 с) считаем явно.
     $this->travel(31)->seconds();
-    $next = \OTPHP\TOTP::createFromSecret($secret)->at(time() + 30);
+    $next = app(\App\Services\Totp::class)->codeAt($secret, time() + 30);
     $this->postJson('/v1/auth/2fa/verify-login', ['pendingToken' => $second, 'code' => $next])->assertOk();
 });

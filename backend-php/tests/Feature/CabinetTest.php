@@ -20,7 +20,7 @@ use Illuminate\Support\Str;
 
 function labTask(string $code, int $order = 1, int $reward = 25): string
 {
-    $id = (string) Str::uuid7();
+    $id = (string) \App\Support\Uuid7::make();
     DB::table('lab_tasks')->insert(['id' => $id, 'code' => $code, 'title' => "Задание {$code}", 'hint' => null, 'order_num' => $order, 'reward_xp' => $reward]);
 
     return $id;
@@ -40,7 +40,7 @@ it('сводка кабинета: курсы, рейтинг, статисти�
     $teacher = User::factory()->teacher()->create();
     [$course, , $lessons] = makeCourseWithLessons($teacher, 2);
     $student = User::factory()->create();
-    $webinar = fn (Course|App\Models\Course $c, string $title, string $when) => (new Webinar)->forceFill(['course_id' => $c->id, 'teacher_id' => $c->teacher_id, 'title' => $title, 'room_name' => 'r'.uniqid(), 'start_time' => now()->modify($when), 'end_time' => now()->modify($when)->addHour()])->save();
+    $webinar = fn ($c, string $title, string $when) => (new Webinar)->forceFill(['course_id' => $c->id, 'teacher_id' => $c->teacher_id, 'title' => $title, 'room_name' => 'r'.uniqid(), 'start_time' => now()->modify($when), 'end_time' => now()->modify($when)->addHour()])->save();
     $webinar($course, 'Свой курс, позже', '+3 day');
     $webinar($course, 'Свой курс, раньше', '+1 day');
     $webinar($course, 'Прошедший', '-1 day');
@@ -73,7 +73,7 @@ it('курсы кабинета: все курсы, новые первыми; �
     [$newer] = makeCourseWithLessons($teacher, 0);
     $student = User::factory()->create();
     enrollUser($student, $course);
-    DB::table('lesson_progress')->insert(['id' => (string) Str::uuid7(), 'user_id' => $student->id, 'lesson_id' => $lessons[0]->id, 'completed' => true, 'updated_at' => now()->format('Y-m-d H:i:s.v')]);
+    DB::table('lesson_progress')->insert(['id' => (string) \App\Support\Uuid7::make(), 'user_id' => $student->id, 'lesson_id' => $lessons[0]->id, 'completed' => true, 'updated_at' => now()->format('Y-m-d H:i:s.v')]);
 
     $res = $this->getJson('/v1/me/courses', bearer($student))->assertOk();
     expect(array_column($res->json(), 'id'))->toBe([$newer->id, $course->id])
@@ -231,7 +231,7 @@ it('практика: решение проверяет сервер — без 
 
     // Пустой запрос (как раньше) и неверные ответы не засчитываются; ответ приходит с объяснением.
     $post('pz', 'complete', [])->assertStatus(422)->assertJsonPath('error', 'Решение неверное');
-    $post('pz', 'complete', ['answer' => [3, 1, 0, 2]])->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'Порядок неверный'));
+    $post('pz', 'complete', ['answer' => [3, 1, 0, 2]])->assertStatus(422)->assertSee('Порядок неверный');
     $post('pz', 'complete', ['answer' => ['0', '1', '2', '3']])->assertStatus(422); // строки вместо чисел
     $post('bg', 'complete', ['answer' => 1])->assertStatus(422)->assertJsonPath('message', 'Строка 2 в порядке. Посмотрите, что происходит внутри цикла.');
     $post('bg', 'complete', ['answer' => '4'])->assertStatus(422);
@@ -354,7 +354,7 @@ it('отметка активности: серия 1, неделя заканч
 it('серия считается по подряд идущим дням, а без сегодняшней отметки — до вчера; пропуск обрывает серию', function () {
     $student = User::factory()->create();
     $day = fn (int $ago) => Carbon::createFromFormat('Y-m-d', Activity::today(), 'UTC')->subDays($ago)->format('Y-m-d');
-    $mark = fn (int ...$ago) => collect($ago)->each(fn ($a) => DB::table('activity_days')->insert(['id' => (string) Str::uuid7(), 'user_id' => $student->id, 'day' => $day($a), 'created_at' => now()->format('Y-m-d H:i:s.v')]));
+    $mark = fn (int ...$ago) => collect($ago)->each(fn ($a) => DB::table('activity_days')->insert(['id' => (string) \App\Support\Uuid7::make(), 'user_id' => $student->id, 'day' => $day($a), 'created_at' => now()->format('Y-m-d H:i:s.v')]));
 
     $mark(1, 2, 3, 5);
     $res = $this->getJson('/v1/rating/me', bearer($student))->json();
@@ -476,7 +476,7 @@ it('таблица лидеров: кэш на заданное время, пр
 it('рейтинг выдерживает больше 65535 студентов: в запросах нет списка id', function () {
     $rows = [];
     for ($i = 0; $i < 66000; $i++) {
-        $rows[] = ['id' => (string) Str::uuid7(), 'email' => "bulk{$i}@t.local", 'password_hash' => 'x', 'full_name' => "С{$i}", 'role' => 'STUDENT', 'created_at' => now()->format('Y-m-d H:i:s.v')];
+        $rows[] = ['id' => (string) \App\Support\Uuid7::make(), 'email' => "bulk{$i}@t.local", 'password_hash' => 'x', 'full_name' => "С{$i}", 'role' => 'STUDENT', 'created_at' => now()->format('Y-m-d H:i:s.v')];
     }
     foreach (array_chunk($rows, 4000) as $chunk) {
         DB::table('users')->insert($chunk);

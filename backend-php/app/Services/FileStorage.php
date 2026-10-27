@@ -146,17 +146,17 @@ final class FileStorage
     /** Ключ из публичного пути (`/storage/materials/x.pdf` → `materials/x.pdf`) или null, если путь не наш или небезопасен. */
     public static function keyFromUrl(?string $url): ?string
     {
-        if ($url === null || ! str_starts_with($url, '/storage/')) {
+        if ($url === null || strncmp($url, '/storage/', strlen('/storage/')) !== 0) {
             return null;
         }
 
-        return self::safeKey(substr($url, strlen('/storage/')));
+        return self::safeKey((string) substr($url, strlen('/storage/')));
     }
 
     /** Ключ без выхода из каталога: никаких `..`, обратных слэшей, NUL и абсолютных путей. */
     public static function safeKey(string $key): ?string
     {
-        if ($key === '' || str_contains($key, "\0") || str_contains($key, '\\') || str_starts_with($key, '/')) {
+        if ($key === '' || strpos($key, "\0") !== false || strpos($key, '\\') !== false || strncmp($key, '/', strlen('/')) === 0) {
             return null;
         }
         foreach (explode('/', $key) as $part) {

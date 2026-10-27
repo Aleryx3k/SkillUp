@@ -100,7 +100,9 @@ class SchemaDiff extends Command
             ->map(fn (Collection $rows) => ['table' => $rows[0]->TABLE_NAME, 'name' => $rows[0]->INDEX_NAME, 'unique' => (int) $rows[0]->NON_UNIQUE === 0, 'columns' => $rows->pluck('COLUMN_NAME')->implode(',')])
             ->values();
         $myFks = collect(DB::select('SELECT k.TABLE_NAME, k.COLUMN_NAME, k.REFERENCED_TABLE_NAME, k.REFERENCED_COLUMN_NAME, r.DELETE_RULE, r.UPDATE_RULE FROM information_schema.KEY_COLUMN_USAGE k JOIN information_schema.REFERENTIAL_CONSTRAINTS r ON r.CONSTRAINT_SCHEMA = k.CONSTRAINT_SCHEMA AND r.CONSTRAINT_NAME = k.CONSTRAINT_NAME WHERE k.TABLE_SCHEMA = ? AND k.REFERENCED_TABLE_NAME IS NOT NULL', [$db]));
-        $myChecks = collect(DB::select('SELECT t.TABLE_NAME, c.CONSTRAINT_NAME, c.CHECK_CLAUSE FROM information_schema.TABLE_CONSTRAINTS t JOIN information_schema.CHECK_CONSTRAINTS c ON c.CONSTRAINT_SCHEMA = t.CONSTRAINT_SCHEMA AND c.CONSTRAINT_NAME = t.CONSTRAINT_NAME WHERE t.TABLE_SCHEMA = ? AND t.CONSTRAINT_TYPE = ?', [$db, 'CHECK']));
+        // В MySQL 5.7 нет information_schema.CHECK_CONSTRAINTS (и CHECK не исполняется): значения enum защищает проверка запросов в коде.
+        $hasChecks = (int) DB::selectOne("SELECT COUNT(*) AS c FROM information_schema.TABLES WHERE TABLE_SCHEMA = 'information_schema' AND TABLE_NAME = 'CHECK_CONSTRAINTS'")->c > 0;
+        $myChecks = ! $hasChecks ? collect() : collect(DB::select('SELECT t.TABLE_NAME, c.CONSTRAINT_NAME, c.CHECK_CLAUSE FROM information_schema.TABLE_CONSTRAINTS t JOIN information_schema.CHECK_CONSTRAINTS c ON c.CONSTRAINT_SCHEMA = t.CONSTRAINT_SCHEMA AND c.CONSTRAINT_NAME = t.CONSTRAINT_NAME WHERE t.TABLE_SCHEMA = ? AND t.CONSTRAINT_TYPE = ?', [$db, 'CHECK']));
 
         $diff = [];
         $add = function (string $key, string $message, ?string $actual = null) use (&$diff) {
@@ -177,10 +179,10 @@ class SchemaDiff extends Command
         }
 
         // ------------------------------------------------------------ индексы (сравнение по набору колонок)
-        $pgIndexSets = $pgIndexes->reject(fn ($i) => str_ends_with($i['indexname'], '_pkey'))->map(function ($i) {
+        $pgIndexSets = $pgIndexes->reject(fn ($i) => substr_compare($i['indexname'], '_pkey', -strlen('_pkey')) === 0)->map(function ($i) {
             preg_match('/\((.+)\)$/', $i['indexdef'], $m);
 
-            return ['table' => $i['table_name'], 'unique' => str_contains($i['indexdef'], 'UNIQUE'), 'columns' => implode(',', array_map(fn ($s) => trim($s, ' "'), explode(',', $m[1])))];
+            return ['table' => $i['table_name'], 'unique' => strpos($i['indexdef'], 'UNIQUE') !== false, 'columns' => implode(',', array_map(fn ($s) => trim($s, ' "'), explode(',', $m[1])))];
         });
         foreach ($pgIndexSets as $i) {
             if (! $myIndexes->contains(fn ($x) => $x['table'] === $i['table'] && $x['columns'] === $i['columns'] && $x['unique'] === $i['unique'])) {
@@ -206,8 +208,8 @@ class SchemaDiff extends Command
 
             return [
                 'table' => $c['table_name'], 'column' => $m[1], 'refTable' => $m[2], 'refColumn' => $m[3],
-                'delete' => str_contains($m[4], 'ON DELETE SET NULL') ? 'SET NULL' : (str_contains($m[4], 'ON DELETE CASCADE') ? 'CASCADE' : 'RESTRICT'),
-                'update' => str_contains($m[4], 'ON UPDATE CASCADE') ? 'CASCADE' : 'RESTRICT',
+                'delete' => strpos($m[4], 'ON DELETE SET NULL') !== false ? 'SET NULL' : (strpos($m[4], 'ON DELETE CASCADE') !== false ? 'CASCADE' : 'RESTRICT'),
+                'update' => strpos($m[4], 'ON UPDATE CASCADE') !== false ? 'CASCADE' : 'RESTRICT',
             ];
         });
         foreach ($pgFks as $f) {
@@ -228,11 +230,11 @@ class SchemaDiff extends Command
         foreach ($pgColumns as $table => $cols) {
             foreach ($cols as $pg) {
                 $labels = $pgEnums[$pg['udt_name']] ?? null;
-                if ($labels === null || ! $myColumns->has($table)) {
+                if (! $hasChecks || $labels === null || ! $myColumns->has($table)) {
                     continue;
                 }
                 $column = $pg['column_name'];
-                $check = $myChecks->first(fn ($c) => $c->TABLE_NAME === $table && str_contains($c->CHECK_CLAUSE, "`{$column}`"));
+                $check = $myChecks->first(fn ($c) => $c->TABLE_NAME === $table && strpos($c->CHECK_CLAUSE, "`{$column}`") !== false);
                 $allowed = $check ? $this->checkValues($check->CHECK_CLAUSE) : null;
                 $expected = $labels;
                 sort($expected);
@@ -257,30 +259,49 @@ class SchemaDiff extends Command
 
     private function expectedType(array $pg): string
     {
-        return match ($pg['udt_name']) {
-            'uuid' => 'char(36)',
-            'varchar' => "varchar({$pg['character_maximum_length']})",
-            // Postgres text без предела → MEDIUMTEXT (16 МБ); TEXT в MySQL — только 64 КБ.
-            'text' => 'mediumtext',
-            'int4' => 'int',
-            'bool' => 'tinyint(1)',
-            'timestamptz' => 'datetime(3)',
-            'date' => 'date',
-            'jsonb' => 'json',
-            'UserRole', 'QuestionType', 'VideoStatus' => 'varchar(20)',
-            default => 'unknown:'.$pg['udt_name'],
-        };
+        switch ($pg['udt_name']) {
+            case 'uuid':
+                return 'char(36)';
+            case 'varchar':
+                return "varchar({$pg['character_maximum_length']})";
+            case 'text':
+                return 'mediumtext';
+            case 'int4':
+                return 'int';
+            case 'bool':
+                return 'tinyint(1)';
+            case 'timestamptz':
+                return 'datetime(3)';
+            case 'date':
+                return 'date';
+            case 'jsonb':
+                return 'json';
+            case 'UserRole':
+            case 'QuestionType':
+            case 'VideoStatus':
+                return 'varchar(20)';
+            default:
+                return 'unknown:'.$pg['udt_name'];
+        }
     }
 
     private function actualType(object $my): string
     {
-        return match ($my->DATA_TYPE) {
-            'char', 'varchar' => "{$my->DATA_TYPE}({$my->CHARACTER_MAXIMUM_LENGTH})",
-            'datetime' => "datetime({$my->DATETIME_PRECISION})",
-            // COLUMN_TYPE целиком: отличает int от int unsigned и tinyint(1) от tinyint(4).
-            'tinyint', 'int', 'bigint', 'smallint' => $my->COLUMN_TYPE,
-            default => $my->DATA_TYPE,
-        };
+        switch ($my->DATA_TYPE) {
+            case 'char':
+            case 'varchar':
+                return "{$my->DATA_TYPE}({$my->CHARACTER_MAXIMUM_LENGTH})";
+            case 'datetime':
+                return "datetime({$my->DATETIME_PRECISION})";
+            case 'tinyint':
+            case 'int':
+            case 'bigint':
+            case 'smallint':
+                // MySQL 5.7 добавляет ширину вывода целых типов (int(11)), в 8.0 её нет.
+                return preg_replace('/^(tinyint(?!\(1\))|smallint|mediumint|int|bigint)\(\d+\)/', '$1', $my->COLUMN_TYPE);
+            default:
+                return $my->DATA_TYPE;
+        }
     }
 
     private function normalizePgDefault(?string $default): ?string
@@ -321,6 +342,6 @@ class SchemaDiff extends Command
     {
         $raw = (string) @file_get_contents($path);
 
-        return json_decode(preg_replace('/^\xEF\xBB\xBF/', '', $raw), true, flags: JSON_THROW_ON_ERROR);
+        return json_decode(preg_replace('/^\xEF\xBB\xBF/', '', $raw), true, 512, JSON_THROW_ON_ERROR);
     }
 }

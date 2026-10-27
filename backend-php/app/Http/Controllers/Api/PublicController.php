@@ -26,6 +26,14 @@ use Illuminate\Support\Facades\DB;
  */
 class PublicController extends Controller
 {
+    /**
+     * @readonly
+     */
+    private Captcha $captcha;
+    /**
+     * @readonly
+     */
+    private Notifications $notifications;
     public const MAX_SEARCH = 100;
 
     public const MAX_MESSAGE = 1000;
@@ -34,7 +42,11 @@ class PublicController extends Controller
 
     public const MAX_TICKET_MESSAGES = 200;
 
-    public function __construct(private readonly Captcha $captcha, private readonly Notifications $notifications) {}
+    public function __construct(Captcha $captcha, Notifications $notifications)
+    {
+        $this->captcha = $captcha;
+        $this->notifications = $notifications;
+    }
 
     public function captcha(): JsonResponse
     {
@@ -161,7 +173,7 @@ class PublicController extends Controller
     /** Публично — имя и первая буква фамилии («Анна К.»): полное имя студента без его согласия на сайт не выносится. */
     public static function presentReview(Review $r, ?Course $course): array
     {
-        $parts = preg_split('/\s+/u', Text::trim((string) $r->user?->full_name)) ?: [];
+        $parts = preg_split('/\s+/u', Text::trim((string) (($nullsafeVariable1 = $r->user) ? $nullsafeVariable1->full_name : null))) ?: [];
         $author = ($parts[0] ?? '') === '' ? 'Студент' : $parts[0].(isset($parts[1]) && $parts[1] !== '' ? ' '.mb_substr($parts[1], 0, 1).'.' : '');
 
         return [
@@ -300,7 +312,10 @@ class PublicController extends Controller
         return response()->json(self::presentTicket($ticket->refresh(), false));
     }
 
-    private static function textError(mixed $text): ?string
+    /**
+     * @param mixed $text
+     */
+    private static function textError($text): ?string
     {
         if (! is_string($text) || Text::trim($text) === '') {
             return 'Напишите сообщение';

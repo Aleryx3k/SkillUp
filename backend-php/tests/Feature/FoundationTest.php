@@ -2,7 +2,7 @@
 
 use App\Models\User;
 use App\Support\JwtTokens;
-use Firebase\JWT\JWT;
+use App\Support\Hs256 as JWT;
 use Illuminate\Http\Request;
 use App\Http\Middleware\LimitJsonBody;
 use App\Providers\AppServiceProvider;
@@ -28,7 +28,9 @@ beforeEach(function () {
 
         return response()->json(['ok' => true]);
     });
-    Route::middleware('api')->get('/v1/__boom', fn () => throw new RuntimeException('секретная деталь'));
+    Route::middleware('api')->get('/v1/__boom', function () {
+        throw new RuntimeException('секретная деталь');
+    });
     Route::middleware('api')->get('/v1/__abort', fn () => abort(404, 'Курс не найден'));
     // Маршруты с поиском модели по id из URL — для проверки порядка middleware.
     Route::middleware(['api', 'jwt'])->get('/v1/__user/{user}', fn (User $user) => response()->json(['id' => $user->id]));
@@ -273,10 +275,13 @@ it('ревью: роль, email, пароль и 2FA нельзя присвои
 });
 
 it('ревью: /storage раздаёт только свой контроллер с правами, встроенная раздача Laravel выключена', function () {
-    $routes = collect(Route::getRoutes()->getRoutes())->filter(fn ($r) => str_starts_with($r->uri(), 'storage'));
+    $routes = collect(Route::getRoutes()->getRoutes())->filter(fn ($r) => strncmp($r->uri(), 'storage', strlen('storage')) === 0);
     expect($routes)->toHaveCount(1)
         ->and($routes->first()->getActionName())->toBe(App\Http\Controllers\StorageController::class.'@show');
 });
+
+// Pest 1 без ->after(): после проверок production возвращаем окружение тестов.
+afterEach(fn () => app()->detectEnvironment(fn () => 'testing'));
 
 it('ревью: production не запускается с APP_DEBUG, без APP_KEY или со слабым секретом', function (array $config, string $message) {
     app()->detectEnvironment(fn () => 'production');
@@ -289,6 +294,9 @@ it('ревью: production не запускается с APP_DEBUG, без APP_
     ], $config));
 
     $guard = new ReflectionMethod(AppServiceProvider::class, 'guardConfiguration');
+    if (PHP_VERSION_ID < 80100) {
+        $guard->setAccessible(true);
+    }
     expect(fn () => $guard->invoke(new AppServiceProvider(app())))->toThrow(RuntimeException::class, $message);
 })->with([
     'APP_DEBUG' => [['app.debug' => true], 'APP_DEBUG'],
@@ -298,4 +306,4 @@ it('ревью: production не запускается с APP_DEBUG, без APP_
     'капча отключена' => [['skillup.captcha.enabled' => false], 'капч'],
     'секрет Jitsi по умолчанию' => [['skillup.jitsi.app_secret' => 'jitsi_secret_key'], 'JITSI_APP_SECRET'],
     'короткий секрет Jitsi' => [['skillup.jitsi.app_secret' => 'short'], 'JITSI_APP_SECRET'],
-])->after(fn () => app()->detectEnvironment(fn () => 'testing'));
+]);

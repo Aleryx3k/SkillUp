@@ -19,9 +19,16 @@ use Illuminate\Http\Request;
  */
 class AdminController extends Controller
 {
+    /**
+     * @readonly
+     */
+    private Audit $audit;
     private const ACTOR = 'Администратор';
 
-    public function __construct(private readonly Audit $audit) {}
+    public function __construct(Audit $audit)
+    {
+        $this->audit = $audit;
+    }
 
     /** Все пользователи по дате регистрации и число их записей на курсы (одним запросом, без N+1). */
     public function users(): JsonResponse
@@ -58,7 +65,7 @@ class AdminController extends Controller
                 'role' => $role,
             ]);
             $user->save();
-        } catch (UniqueConstraintViolationException) {
+        } catch (UniqueConstraintViolationException $exception) {
             return response()->json(['error' => 'Email уже зарегистрирован'], 409);
         }
 

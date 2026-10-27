@@ -3,10 +3,7 @@
 namespace App\Support;
 
 use App\Models\User;
-use Firebase\JWT\JWT;
-use Firebase\JWT\Key;
 use RuntimeException;
-use Throwable;
 
 /**
  * Выпуск и проверка JWT (HS256). Формат совпадает с Node-бэкендом:
@@ -14,15 +11,30 @@ use Throwable;
  */
 final class JwtTokens
 {
+    /**
+     * @readonly
+     */
+    private string $secret;
+    /**
+     * @readonly
+     */
+    private int $ttl;
+    /**
+     * @readonly
+     */
+    private int $pendingTtl;
     private const ALGORITHM = 'HS256';
 
     private const CLOCK_LEEWAY_SECONDS = 60;
 
     public function __construct(
-        private readonly string $secret,
-        private readonly int $ttl,
-        private readonly int $pendingTtl,
+        string $secret,
+        int $ttl,
+        int $pendingTtl
     ) {
+        $this->secret = $secret;
+        $this->ttl = $ttl;
+        $this->pendingTtl = $pendingTtl;
         if (strlen($secret) < 32) {
             throw new RuntimeException('JWT_SECRET должен быть не короче 32 символов (HS256).');
         }
@@ -42,7 +54,7 @@ final class JwtTokens
     {
         $now = time();
 
-        return JWT::encode([
+        return Hs256::encode([
             'id' => $user->id,
             'role' => $user->role,
             'email' => $user->email,
@@ -56,7 +68,7 @@ final class JwtTokens
     {
         $now = time();
 
-        return JWT::encode([
+        return Hs256::encode([
             'id' => $user->id,
             'pending2fa' => true,
             'iat' => $now,
@@ -70,13 +82,7 @@ final class JwtTokens
      */
     public function decode(string $token): ?object
     {
-        // Допуск на расхождение часов: php-jwt отвергает iat «из будущего», а Node его не проверял.
-        JWT::$leeway = self::CLOCK_LEEWAY_SECONDS;
-
-        try {
-            return JWT::decode($token, new Key($this->secret, self::ALGORITHM));
-        } catch (Throwable) {
-            return null;
-        }
+        // Допуск на расхождение часов: iat «из будущего» отвергается, а Node его не проверял.
+        return Hs256::decode($token, $this->secret, self::CLOCK_LEEWAY_SECONDS);
     }
 }

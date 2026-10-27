@@ -50,7 +50,7 @@ function joined(WebinarHub $hub, string $room, ?User $user = null, ?string $name
     $client = chatClient($hub);
     $join = ['type' => 'join', 'room' => $room];
     if ($user) {
-        $join['token'] = substr(bearer($user)['Authorization'], 7);
+        $join['token'] = (string) substr(bearer($user)['Authorization'], 7);
     }
     if ($name !== null) {
         $join['name'] = $name;
@@ -218,7 +218,7 @@ it('ограничение частоты: 6 сообщений за 10 секу
         say($hub, $s, ['type' => 'message', 'room' => $webinar->room_name, 'text' => "rl-$i"]);
     }
     expect($t->of('chat'))->toHaveCount(6)
-        ->and($s->of('error', fn ($m) => str_contains($m['text'], 'Слишком часто')))->toHaveCount(4);
+        ->and($s->of('error', fn ($m) => strpos($m['text'], 'Слишком часто') !== false))->toHaveCount(4);
 
     // Новое подключение того же пользователя в те же 10 секунд — лимит общий.
     $again = joined($hub, $webinar->room_name, $student);
@@ -378,7 +378,7 @@ it('лимит 500 мест действует для участников, ве
     [$teacher, $course, $student, $webinar] = webinarSetup();
     $filler = User::factory()->create();
     enrollUser($filler, $course);
-    $token = substr(bearer($filler)['Authorization'], 7);
+    $token = (string) substr(bearer($filler)['Authorization'], 7);
     $hub = newHub();
     $room = $webinar->room_name;
     for ($i = 0; $i < WebinarHub::MAX_ROOM; $i++) {
@@ -459,7 +459,7 @@ it('повторный join в другую комнату выводит из �
     $t = joined($hub, $webinar->room_name, $teacher);
     $s = joined($hub, $webinar->room_name, $student);
 
-    say($hub, $s, ['type' => 'join', 'room' => $other->room_name, 'token' => substr(bearer($student)['Authorization'], 7)]);
+    say($hub, $s, ['type' => 'join', 'room' => $other->room_name, 'token' => (string) substr(bearer($student)['Authorization'], 7)]);
 
     expect($t->last('presence')['count'])->toBe(1)->and($s->last('roster')['online'])->toBe(1);
 });
@@ -482,7 +482,7 @@ it('ревью: повторные входы не сбрасывают лими
     $room = $webinar->room_name;
     $t = joined($hub, $room, $teacher);
     $s = joined($hub, $room, $student);
-    $token = substr(bearer($student)['Authorization'], 7);
+    $token = (string) substr(bearer($student)['Authorization'], 7);
 
     // Студент шлёт 12 сообщений, каждые три — повторный вход (всего 3 переподключения: лимит входов 5 за 10 с не превышен).
     for ($i = 0; $i < 12; $i++) {
@@ -492,7 +492,7 @@ it('ревью: повторные входы не сбрасывают лими
         say($hub, $s, ['type' => 'message', 'room' => $room, 'text' => "спам-$i"]);
     }
 
-    expect($t->of('chat', fn ($m) => str_starts_with($m['text'], 'спам-')))->toHaveCount(6);
+    expect($t->of('chat', fn ($m) => strncmp($m['text'], 'спам-', strlen('спам-')) === 0))->toHaveCount(6);
 });
 
 it('ревью: флуд кадрами закрывает подключение, частые join отклоняются', function () {
@@ -586,7 +586,7 @@ it('задержка присутствия растёт с размером к�
     $hub->useScheduler(function (float $seconds, Closure $action) use (&$queue) {
         $queue[] = [$seconds, $action];
     });
-    $token = substr(bearer($student)['Authorization'], 7);
+    $token = (string) substr(bearer($student)['Authorization'], 7);
     $join = function () use ($hub, $webinar, $token) {
         $c = $hub->connect(fn () => null);
         $hub->onMessage($c, json_encode(['type' => 'join', 'room' => $webinar->room_name, 'token' => $token]));
@@ -610,7 +610,7 @@ it('в большой комнате присутствие перечисляе
         $queue[] = [$seconds, $action];
     });
     $room = $webinar->room_name;
-    $token = substr(bearer($student)['Authorization'], 7);
+    $token = (string) substr(bearer($student)['Authorization'], 7);
     for ($i = 0; $i < 149; $i++) {
         $c = $hub->connect(fn () => null);
         $hub->onMessage($c, json_encode(['type' => 'join', 'room' => $room, 'token' => $token]));

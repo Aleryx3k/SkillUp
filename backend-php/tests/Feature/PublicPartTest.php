@@ -27,7 +27,14 @@ function solveCaptcha(string $question): int
 {
     preg_match('/(\d+) ([+−×]) (\d+)/u', $question, $m);
 
-    return match ($m[2]) {'+' => $m[1] + $m[3], '−' => $m[1] - $m[3], default => $m[1] * $m[3]};
+    switch ($m[2]) {
+        case '+':
+            return $m[1] + $m[3];
+        case '−':
+            return $m[1] - $m[3];
+        default:
+            return $m[1] * $m[3];
+    }
 }
 
 it('каталог открыт без входа, ищет по названию и не отдаёт содержимое уроков и почту', function () {

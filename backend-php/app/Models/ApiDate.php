@@ -11,7 +11,8 @@ final class ApiDate
 {
     public static function format(DateTimeInterface $date): string
     {
-        return DateTimeImmutable::createFromInterface($date)
+        // DateTimeImmutable::createFromInterface есть только с PHP 8.0.
+        return (new DateTimeImmutable($date->format('Y-m-d H:i:s.u'), $date->getTimezone()))
             ->setTimezone(new DateTimeZone('UTC'))
             ->format('Y-m-d\TH:i:s.v\Z');
     }

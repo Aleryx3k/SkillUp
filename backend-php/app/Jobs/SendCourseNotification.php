@@ -14,20 +14,45 @@ use Illuminate\Queue\InteractsWithQueue;
  */
 class SendCourseNotification implements ShouldQueue
 {
+    /**
+     * @readonly
+     */
+    public string $courseId;
+    /**
+     * @readonly
+     */
+    public string $type;
+    /**
+     * @readonly
+     */
+    public string $title;
+    /**
+     * @readonly
+     */
+    public ?string $body = null;
+    /**
+     * @readonly
+     */
+    public ?string $link = null;
+    /**
+     * @readonly
+     */
+    public ?string $excludeUserId = null;
     use Dispatchable, InteractsWithQueue, Queueable;
 
     public int $tries = 1;
 
     public int $timeout = 600;
 
-    public function __construct(
-        public readonly string $courseId,
-        public readonly string $type,
-        public readonly string $title,
-        public readonly ?string $body = null,
-        public readonly ?string $link = null,
-        public readonly ?string $excludeUserId = null,
-    ) {}
+    public function __construct(string $courseId, string $type, string $title, ?string $body = null, ?string $link = null, ?string $excludeUserId = null)
+    {
+        $this->courseId = $courseId;
+        $this->type = $type;
+        $this->title = $title;
+        $this->body = $body;
+        $this->link = $link;
+        $this->excludeUserId = $excludeUserId;
+    }
 
     /** Воркер убит по времени или упал посреди вставки: рассылка могла дойти частично — это должно быть видно в логе. */
     public function failed(\Throwable $e): void

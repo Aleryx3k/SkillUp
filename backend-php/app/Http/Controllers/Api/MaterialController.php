@@ -101,7 +101,7 @@ class MaterialController extends Controller
         $key = FileStorage::keyFromUrl($material->file_url);
         $material->delete();
         // Файл — после того как строка удалена: при сбое ничего не потеряно.
-        if ($key !== null && str_starts_with($key, 'materials/')) {
+        if ($key !== null && strncmp($key, 'materials/', strlen('materials/')) === 0) {
             FileStorage::delete($key);
         }
 

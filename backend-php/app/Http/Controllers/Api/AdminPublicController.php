@@ -18,9 +18,16 @@ use Illuminate\Http\Request;
  */
 class AdminPublicController extends Controller
 {
+    /**
+     * @readonly
+     */
+    private Audit $audit;
     private const LIMIT = 200;
 
-    public function __construct(private readonly Audit $audit) {}
+    public function __construct(Audit $audit)
+    {
+        $this->audit = $audit;
+    }
 
     // ------------------------------------------------------------------ заявки
 

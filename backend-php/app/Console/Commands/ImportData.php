@@ -144,7 +144,7 @@ class ImportData extends Command
 
     private function readManifest(string $dir): array
     {
-        $manifest = json_decode($this->readFile("{$dir}/manifest.json"), true, flags: JSON_THROW_ON_ERROR);
+        $manifest = json_decode($this->readFile("{$dir}/manifest.json"), true, 512, JSON_THROW_ON_ERROR);
         foreach (self::TABLES as $table) {
             if (! isset($manifest['tables'][$table], $manifest['sha256'][$table])) {
                 throw new RuntimeException("в manifest.json нет числа строк или SHA-256 для таблицы {$table}");
@@ -164,7 +164,7 @@ class ImportData extends Command
                 throw new RuntimeException("{$table}.json не совпадает с manifest.json по SHA-256 (файл изменён или от другой выгрузки)");
             }
             // Объекты JSON декодируются как stdClass: так {} не превращается в [] (разница важна для JSON-колонок).
-            $rows = json_decode($raw, false, flags: JSON_THROW_ON_ERROR);
+            $rows = json_decode($raw, false, 512, JSON_THROW_ON_ERROR);
             if (! is_array($rows) || count($rows) !== (int) $manifest['tables'][$table]) {
                 throw new RuntimeException("{$table}.json: строк ".(is_array($rows) ? count($rows) : 0).", а в manifest.json {$manifest['tables'][$table]}");
             }
@@ -270,7 +270,11 @@ class ImportData extends Command
         }, $rows);
     }
 
-    private function toMysql(string $table, string $column, mixed $value): mixed
+    /**
+     * @param mixed $value
+     * @return mixed
+     */
+    private function toMysql(string $table, string $column, $value)
     {
         if ($value === null) {
             return null;
@@ -282,13 +286,18 @@ class ImportData extends Command
             return Crypt::encryptString((string) $value);
         }
 
-        return match ($this->types[$table][$column]) {
-            'datetime' => self::utc((string) $value)->format('Y-m-d H:i:s.v'),
-            'date' => self::utc((string) $value)->format('Y-m-d'),
-            'json' => json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR),
-            'tinyint' => $value ? 1 : 0,
-            default => $value,
-        };
+        switch ($this->types[$table][$column]) {
+            case 'datetime':
+                return self::utc((string) $value)->format('Y-m-d H:i:s.v');
+            case 'date':
+                return self::utc((string) $value)->format('Y-m-d');
+            case 'json':
+                return json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR);
+            case 'tinyint':
+                return $value ? 1 : 0;
+            default:
+                return $value;
+        }
     }
 
     /** ISO с «Z» из выгрузки и «Y-m-d H:i:s.v» из MySQL (без пояса — это UTC) → время в UTC. */
@@ -315,10 +324,13 @@ class ImportData extends Command
             $order = $table === 'questions' ? $this->questionOrder($source[$table]) : [];
             $verified = 0;
             foreach ($source[$table] as $i => $row) {
-                $loaded = $target->get($row['id']) ?? throw new RuntimeException("нет строки {$row['id']}");
+                if ($target->get($row['id']) === null) {
+                    throw new RuntimeException("нет строки {$row['id']}");
+                }
+                $loaded = $target->get($row['id']);
                 foreach ($row as $column => $value) {
-                    $expected = $this->comparable($table, $column, $value, fromSource: true);
-                    $actual = $this->comparable($table, $column, $loaded->{$column}, fromSource: false);
+                    $expected = $this->comparable($table, $column, $value, true);
+                    $actual = $this->comparable($table, $column, $loaded->{$column}, false);
                     if ($expected !== $actual) {
                         $shown = in_array($column, self::SECRET, true)
                             ? '(значения скрыты)'
@@ -337,8 +349,10 @@ class ImportData extends Command
         return $report;
     }
 
-    /** Приводит значение источника и значение из MySQL к одному виду для сравнения. */
-    private function comparable(string $table, string $column, mixed $value, bool $fromSource): mixed
+    /** Приводит значение источника и значение из MySQL к одному виду для сравнения.
+     * @param mixed $value
+     * @return mixed */
+    private function comparable(string $table, string $column, $value, bool $fromSource)
     {
         if ($value === null) {
             return null;
@@ -351,19 +365,26 @@ class ImportData extends Command
             return $fromSource ? (string) $value : Crypt::decryptString((string) $value);
         }
 
-        return match ($this->types[$table][$column]) {
-            'datetime' => self::utc((string) $value)->format('Y-m-d\TH:i:s.v\Z'),
-            'date' => self::utc((string) $value)->format('Y-m-d'),
-            // Каноническая строка: объекты с отсортированными ключами (MySQL меняет их порядок),
-            // при этом {} и [] остаются разными.
-            'json' => self::canonicalJson($fromSource ? $value : json_decode((string) $value, false, flags: JSON_THROW_ON_ERROR)),
-            'tinyint' => (bool) $value,
-            'int' => is_numeric($value) ? (int) $value : $value,
-            default => is_scalar($value) ? (string) $value : $value,
-        };
+        switch ($this->types[$table][$column]) {
+            case 'datetime':
+                return self::utc((string) $value)->format('Y-m-d\TH:i:s.v\Z');
+            case 'date':
+                return self::utc((string) $value)->format('Y-m-d');
+            case 'json':
+                return self::canonicalJson($fromSource ? $value : json_decode((string) $value, false, 512, JSON_THROW_ON_ERROR));
+            case 'tinyint':
+                return (bool) $value;
+            case 'int':
+                return is_numeric($value) ? (int) $value : $value;
+            default:
+                return is_scalar($value) ? (string) $value : $value;
+        }
     }
 
-    private static function canonicalJson(mixed $value): string
+    /**
+     * @param mixed $value
+     */
+    private static function canonicalJson($value): string
     {
         if ($value instanceof stdClass) {
             $props = get_object_vars($value);
@@ -376,7 +397,7 @@ class ImportData extends Command
             return '{'.implode(',', $parts).'}';
         }
         if (is_array($value)) {
-            return '['.implode(',', array_map(self::canonicalJson(...), $value)).']';
+            return '['.implode(',', array_map(\Closure::fromCallable([self::class, 'canonicalJson']), $value)).']';
         }
 
         return json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR);

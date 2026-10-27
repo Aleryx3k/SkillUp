@@ -10,6 +10,20 @@ use Closure;
  */
 final class ChatConnection
 {
+    /**
+     * @readonly
+     */
+    public string $id;
+    /**
+     * @var Closure(string):void
+     * @readonly
+     */
+    private Closure $sink;
+    /**
+     * @var ?Closure():void
+     * @readonly
+     */
+    private ?Closure $closer = null;
     public ?string $room = null;
 
     public ?string $name = null;
@@ -36,7 +50,12 @@ final class ChatConnection
      * @param  Closure(string): void  $sink
      * @param  ?Closure(): void  $closer  закрывает сокет (транспорт); в тестах не нужен
      */
-    public function __construct(public readonly string $id, private readonly Closure $sink, private readonly ?Closure $closer = null) {}
+    public function __construct(string $id, Closure $sink, ?Closure $closer = null)
+    {
+        $this->id = $id;
+        $this->sink = $sink;
+        $this->closer = $closer;
+    }
 
     public function disconnect(): void
     {

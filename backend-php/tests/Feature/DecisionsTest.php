@@ -94,7 +94,7 @@ it('замена секрета 2FA: неверный новый код не с�
     $u = registerUser();
     $oldSecret = enableTwoFactor($u['token']);
     $newSecret = $this->postJson('/v1/auth/2fa/setup', [], tokenHeader($u['token']))->json('secret');
-    $current = \OTPHP\TOTP::createFromSecret($oldSecret)->at(time() - 30); // текущий шаг потрачен при включении
+    $current = app(\App\Services\Totp::class)->codeAt($oldSecret, time() - 30); // текущий шаг потрачен при включении
 
     $this->postJson('/v1/auth/2fa/enable', ['code' => '000000', 'currentCode' => $current], tokenHeader($u['token']))->assertStatus(400);
     $this->postJson('/v1/auth/2fa/enable', ['code' => app(\App\Services\Totp::class)->now($newSecret), 'currentCode' => $current], tokenHeader($u['token']))->assertOk();

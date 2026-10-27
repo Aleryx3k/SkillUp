@@ -23,12 +23,18 @@ class UserFactory extends Factory
         ];
     }
 
-    public function teacher(): static
+    /**
+     * @return static
+     */
+    public function teacher()
     {
         return $this->state(fn () => ['role' => 'TEACHER']);
     }
 
-    public function admin(): static
+    /**
+     * @return static
+     */
+    public function admin()
     {
         return $this->state(fn () => ['role' => 'ADMIN']);
     }

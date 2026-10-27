@@ -52,15 +52,15 @@ class AppServiceProvider extends ServiceProvider
                 Limit::perMinute($limits['login_per_ip'])->by('login-ip:'.$request->ip()),
             ];
         });
-        RateLimiter::for('two-factor', fn (Request $request) => Limit::perMinute($limits['two_factor'])->by('2fa:'.($request->user()?->id ?? $request->ip())));
+        RateLimiter::for('two-factor', fn (Request $request) => Limit::perMinute($limits['two_factor'])->by('2fa:'.((($nullsafeVariable1 = $request->user()) ? $nullsafeVariable1->id : null) ?? $request->ip())));
         // Сдача теста: у ответа есть оракул «верно/неверно», безлимитные попытки позволяют подобрать ответ перебором.
-        RateLimiter::for('quiz-submit', fn (Request $request) => Limit::perMinute($limits['quiz_submit'])->by('quiz-submit:'.($request->user()?->id ?? $request->ip())));
+        RateLimiter::for('quiz-submit', fn (Request $request) => Limit::perMinute($limits['quiz_submit'])->by('quiz-submit:'.((($nullsafeVariable2 = $request->user()) ? $nullsafeVariable2->id : null) ?? $request->ip())));
         // Загрузка видео и запуск субтитров: каждый вызов — минуты работы ffmpeg/whisper на сервере.
-        RateLimiter::for('lab', fn (Request $request) => Limit::perMinute($limits['lab'])->by('lab:'.($request->user()?->id ?? $request->ip())));
+        RateLimiter::for('lab', fn (Request $request) => Limit::perMinute($limits['lab'])->by('lab:'.((($nullsafeVariable3 = $request->user()) ? $nullsafeVariable3->id : null) ?? $request->ip())));
 
-        RateLimiter::for('video-upload', fn (Request $request) => Limit::perMinute($limits['video_upload'])->by('video-upload:'.($request->user()?->id ?? $request->ip())));
+        RateLimiter::for('video-upload', fn (Request $request) => Limit::perMinute($limits['video_upload'])->by('video-upload:'.((($nullsafeVariable4 = $request->user()) ? $nullsafeVariable4->id : null) ?? $request->ip())));
         // Плейлист и подписанный ключ: каждый вызов читает хранилище и подписывает ссылки на сегменты.
-        RateLimiter::for('video-playlist', fn (Request $request) => Limit::perMinute((int) config('skillup.rate_limits.video_playlist'))->by('video-playlist:'.($request->user()?->id ?? $request->ip())));
+        RateLimiter::for('video-playlist', fn (Request $request) => Limit::perMinute((int) config('skillup.rate_limits.video_playlist'))->by('video-playlist:'.((($nullsafeVariable5 = $request->user()) ? $nullsafeVariable5->id : null) ?? $request->ip())));
         RateLimiter::for('video-key', fn (Request $request) => Limit::perMinute((int) config('skillup.rate_limits.video_key'))->by('video-key:'.$request->ip()));
         // Публичная проверка сертификатов: код — 64 бита, но перебор без ограничения не нужен никому.
         RateLimiter::for('verify', fn (Request $request) => Limit::perMinute($limits['verify_per_ip'])->by('verify:'.$request->ip()));

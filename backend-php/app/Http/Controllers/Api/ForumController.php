@@ -25,7 +25,10 @@ class ForumController extends Controller
 {
     private const MAX_CONTENT = 20000;
 
-    private static function contentError(mixed $content): ?string
+    /**
+     * @param mixed $content
+     */
+    private static function contentError($content): ?string
     {
         if (! is_string($content) || Text::trim($content) === '') {
             return 'Напишите текст сообщения';

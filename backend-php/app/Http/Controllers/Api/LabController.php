@@ -19,7 +19,19 @@ use Illuminate\Support\Str;
  */
 class LabController extends Controller
 {
-    public function __construct(private readonly Xp $xp, private readonly LabAnswers $answers) {}
+    /**
+     * @readonly
+     */
+    private Xp $xp;
+    /**
+     * @readonly
+     */
+    private LabAnswers $answers;
+    public function __construct(Xp $xp, LabAnswers $answers)
+    {
+        $this->xp = $xp;
+        $this->answers = $answers;
+    }
 
     public function tasks(Request $request): JsonResponse
     {
@@ -43,7 +55,7 @@ class LabController extends Controller
             return response()->json(['error' => 'Задание не найдено'], 404);
         }
 
-        return response()->json($this->answers->verify($code, $request->input('answer'), final: false));
+        return response()->json($this->answers->verify($code, $request->input('answer'), false));
     }
 
     public function complete(Request $request, string $code): JsonResponse
@@ -63,7 +75,7 @@ class LabController extends Controller
 
         // insertOrIgnore по уникальному (task_id, user_id): новая отметка — одна, XP не удваивается.
         $created = DB::table('lab_completions')->insertOrIgnore([
-            'id' => (string) Str::uuid7(), 'task_id' => $task->id, 'user_id' => $userId, 'completed_at' => Carbon::now('UTC')->format('Y-m-d H:i:s.v'),
+            'id' => (string) \App\Support\Uuid7::make(), 'task_id' => $task->id, 'user_id' => $userId, 'completed_at' => Carbon::now('UTC')->format('Y-m-d H:i:s.v'),
         ]) > 0;
         if ($created) {
             $this->xp->markToday($userId);
