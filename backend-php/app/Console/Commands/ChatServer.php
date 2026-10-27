@@ -7,7 +7,6 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Workerman\Connection\ConnectionInterface;
 use Workerman\Connection\TcpConnection;
-use Workerman\Protocols\Http\Request;
 use Workerman\Timer;
 use Workerman\Worker;
 
@@ -57,19 +56,20 @@ class ChatServer extends Command
                 $hub->dropIdle(30.0);
             });
         };
-        $worker->onWebSocketConnect = function (TcpConnection $connection, Request $request) {
-            if ($request->path() !== '/ws') {
+        $worker->onWebSocketConnect = function (TcpConnection $connection) {
+            // Workerman 4: заголовки рукопожатия уже разобраны в $_SERVER.
+            if (parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH) !== '/ws') {
                 $connection->close("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n", true);
             }
         };
         $worker->onConnect = function (TcpConnection $connection) use ($hub) {
-            $connection->context->chat = $hub->connect(fn (string $data) => $connection->send($data), fn () => $connection->close());
+            $connection->chat = $hub->connect(fn (string $data) => $connection->send($data), fn () => $connection->close());
         };
         $worker->onMessage = function (TcpConnection $connection, $data) use ($hub) {
-            $hub->onMessage($connection->context->chat, (string) $data);
+            $hub->onMessage($connection->chat, (string) $data);
         };
         $worker->onClose = function (ConnectionInterface $connection) use ($hub) {
-            $hub->close($connection->context->chat);
+            $hub->close($connection->chat);
         };
 
         $this->info("Чат вебинаров слушает ws://{$host}:{$port}/ws");
