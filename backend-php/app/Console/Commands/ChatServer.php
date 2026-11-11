@@ -37,11 +37,19 @@ class ChatServer extends Command
         global $argv;
         $argv = [$_SERVER['argv'][0] ?? 'artisan', 'start'];
 
-        TcpConnection::$defaultMaxPackageSize = 16384 * 2;
+        TcpConnection::$defaultMaxPackageSize = 131072;
         Worker::$pidFile = storage_path('app/skillup-ws.pid');
         Worker::$logFile = storage_path('logs/skillup-ws.log');
 
-        $worker = new Worker("websocket://{$host}:{$port}");
+        $cert = config('skillup.ws.ssl_cert');
+        $key = config('skillup.ws.ssl_key');
+        $useSsl = is_string($cert) && $cert !== '' && is_file($cert) && is_string($key) && $key !== '' && is_file($key);
+        $context = $useSsl ? ['ssl' => ['local_cert' => $cert, 'local_pk' => $key, 'verify_peer' => false]] : [];
+
+        $worker = new Worker("websocket://{$host}:{$port}", $context);
+        if ($useSsl) {
+            $worker->transport = 'ssl';
+        }
         $worker->name = 'skillup-ws';
         $worker->count = 1;
 
@@ -72,7 +80,8 @@ class ChatServer extends Command
             $hub->close($connection->chat);
         };
 
-        $this->info("Чат вебинаров слушает ws://{$host}:{$port}/ws");
+        $scheme = $useSsl ? 'wss' : 'ws';
+        $this->info("Чат и WebRTC вебинаров слушают {$scheme}://{$host}:{$port}/ws");
         Worker::runAll();
 
         return self::SUCCESS;

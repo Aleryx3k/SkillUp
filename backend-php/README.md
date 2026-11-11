@@ -1,12 +1,12 @@
-# SkillUp API на Laravel 13 + MySQL
+# SkillUp API на PHP 7.4 / Laravel 8 + MySQL
 
-Бэкенд SkillUp на Laravel 13 + MySQL 8.4 (перенос с Node завершён 18.10.2026; код Node — в истории git). Проект переноса и принятые решения: [../docs/PHP_DESIGN.md](../docs/PHP_DESIGN.md). Спецификация маршрутов прежнего бэкенда: [../docs/inventory/](../docs/inventory/).
+Бэкенд SkillUp на Laravel 8 + MySQL 5.7/8.x (порт с PHP 8.4/Laravel 13 под Open Server 5.4.3). Проект переноса и принятые решения: [../docs/PHP_DESIGN.md](../docs/PHP_DESIGN.md). Спецификация маршрутов прежнего бэкенда: [../docs/inventory/](../docs/inventory/). Сборка готовой папки для Open Server описана в [../tools/openserver/README-OPENSERVER.md](../tools/openserver/README-OPENSERVER.md).
 
 ## Требования
 
-- PHP 8.4 с расширениями `pdo_mysql`, `mbstring`, `openssl`, `fileinfo`, `gd`, `zip`, `intl`, `sodium`
+- PHP 7.4 с расширениями `pdo_mysql`, `mbstring`, `gd`, `bcmath`, `fileinfo`, `openssl`, `curl`, `dom`, `xmlwriter`, `tokenizer`, `ctype`, `json`
 - Composer 2
-- MySQL 8.4, базы `skillup` и `skillup_test` (utf8mb4, часовой пояс UTC)
+- MySQL 5.7 или 8.x, базы `skillup` и `skillup74_test` (utf8mb4, часовой пояс UTC)
 
 ## Запуск в разработке
 
@@ -45,13 +45,13 @@ php artisan queue:work --timeout=0
 
 Проверка: `GET http://localhost:8000/health` отвечает `{"status":"ok","latencyMs":…}`.
 
-Чат вебинаров — отдельный процесс (Workerman), его запускают рядом с API:
+Чат и автономный видеовебинар (встроенный WebRTC через `frontend/public/webinar-rtc.js` + российские STUN по умолчанию из `WEBRTC_STUN_URLS`, без зависимости от зарубежных серверов Jitsi) — отдельный процесс (Workerman), его запускают рядом с API:
 
 ```bash
-php artisan skillup:ws        # ws://127.0.0.1:5002/ws (WS_HOST, WS_PORT)
+php artisan skillup:ws        # ws://127.0.0.1:5002/ws (WS_HOST, WS_PORT; TLS — WS_SSL_CERT/WS_SSL_KEY)
 ```
 
-В разработке фронтенд направляется на него переменной `WS_PROXY=http://localhost:5002` (vite проксирует `/ws`); в production `/ws` проксирует nginx. Процесс держит состояние комнат в памяти, поэтому запускается в одном экземпляре (несколько — после Redis-fan-out, этап 4); следите за ним через systemd/supervisor (перезапуск при падении).
+В разработке фронтенд направляется на него переменной `WS_PROXY=http://localhost:5002` (vite проксирует `/ws`), либо подключается напрямую на порт `5002` в собранном пакете Open Server (`VITE_WS_PORT=5002`). Процесс держит состояние комнат в памяти, поэтому запускается в одном экземпляре (несколько — после Redis-fan-out, этап 4); следите за ним через systemd/supervisor (перезапуск при падении). Для работы за строгим мобильным NAT можно задать TURN-сервер (`WEBRTC_TURN_URL`, `WEBRTC_TURN_USER`, `WEBRTC_TURN_CREDENTIAL`).
 
 ## Перенос данных из PostgreSQL
 

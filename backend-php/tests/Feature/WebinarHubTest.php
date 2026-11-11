@@ -60,6 +60,21 @@ function joined(WebinarHub $hub, string $room, ?User $user = null, ?string $name
     return $client;
 }
 
+function rtcJoined(WebinarHub $hub, string $room, ?User $user = null, ?string $name = null): object
+{
+    $client = chatClient($hub);
+    $join = ['type' => 'join', 'room' => $room, 'kind' => 'rtc'];
+    if ($user) {
+        $join['token'] = (string) substr(bearer($user)['Authorization'], 7);
+    }
+    if ($name !== null) {
+        $join['name'] = $name;
+    }
+    say($hub, $client, $join);
+
+    return $client;
+}
+
 function newHub(?Closure $clock = null): WebinarHub
 {
     return new WebinarHub(app(JwtTokens::class), $clock);
@@ -310,7 +325,7 @@ it('поднятая рука: в presence, повторный сигнал оп
     $s = joined($hub, $room, $student);
 
     say($hub, $s, ['type' => 'hand', 'room' => $room]);
-    expect($t->last('hand'))->toBe(['type' => 'hand', 'room' => $room, 'from' => $student->id, 'raised' => true])
+    expect($t->last('hand'))->toBe(['type' => 'hand', 'room' => $room, 'from' => $student->id, 'userName' => 'Слушатель', 'raised' => true])
         ->and($t->last('presence')['hands'])->toBe([$student->id]);
     say($hub, $s, ['type' => 'hand', 'room' => $room]);
     expect($t->last('hand')['raised'])->toBeFalse()->and($t->last('presence')['hands'])->toBe([]);
@@ -320,8 +335,11 @@ it('поднятая рука: в presence, повторный сигнал оп
     expect($s->last('error')['text'])->toBe('Передавать слово может только ведущий.');
 
     say($hub, $t, ['type' => 'floor', 'room' => $room, 'target' => $student->id]);
-    expect($s->last('floor'))->toBe(['type' => 'floor', 'room' => $room, 'to' => $student->id, 'by' => 'Ведущий'])
+    expect($s->last('floor'))->toBe(['type' => 'floor', 'room' => $room, 'to' => $student->id, 'by' => 'Ведущий', 'granted' => true, 'speakers' => [$student->id]])
         ->and($s->last('presence')['hands'])->toBe([]);
+
+    say($hub, $t, ['type' => 'floor', 'room' => $room, 'target' => $student->id, 'grant' => false]);
+    expect($s->last('floor'))->toBe(['type' => 'floor', 'room' => $room, 'to' => $student->id, 'by' => 'Ведущий', 'granted' => false, 'speakers' => []]);
 });
 
 it('ушедший участник больше не «поднят рукой» и пропадает из presence', function () {
@@ -668,4 +686,59 @@ it('флаги чата привязаны к своему вебинару и �
 
     $webinar->delete();
     expect(DB::table('webinar_chat_flags')->count())->toBe(0);
+});
+
+it('webrtc сигналинг: вход с kind=rtc пускает участников с российским STUN и отвергает гостей; права слова и ретрансляция offer/answer/ice', function () {
+    [$teacher, $course, $student, $webinar] = webinarSetup();
+    $second = User::factory()->create(['full_name' => 'Второй']);
+    enrollUser($second, $course);
+    $hub = new WebinarHub(app(JwtTokens::class), null, [
+        'stun_urls' => ['stun:stun.sipnet.ru:3478', 'stun:stun.zadarma.com:3478'],
+    ]);
+    $room = $webinar->room_name;
+
+    // Гостю видеокомната недоступна.
+    $guest = rtcJoined($hub, $room, null, 'Гость');
+    expect($guest->last('error')['text'])->toBe('Для участия в видеовебинаре войдите в аккаунт.')
+        ->and($guest->of('rtc-welcome'))->toBe([]);
+
+    $t = rtcJoined($hub, $room, $teacher);
+    $s1 = rtcJoined($hub, $room, $student);
+    $s2 = rtcJoined($hub, $room, $second);
+
+    $tw = $t->last('rtc-welcome');
+    $s1w = $s1->last('rtc-welcome');
+    expect($tw['canPublish'])->toBeTrue()
+        ->and($tw['iceServers'][0]['urls'])->toBe(['stun:stun.sipnet.ru:3478', 'stun:stun.zadarma.com:3478'])
+        ->and($s1w['canPublish'])->toBeFalse()
+        ->and($s1w['peers'])->toHaveCount(1);
+
+    // Обычный слушатель не может слать rtc-offer другому слушателю без права слова.
+    $s2Id = $s2->last('rtc-welcome')['selfId'];
+    $s1Id = $s1w['selfId'];
+    $tId = $tw['selfId'];
+    say($hub, $s1, ['type' => 'rtc-offer', 'room' => $room, 'to' => $s2Id, 'sdp' => ['type' => 'offer', 'sdp' => 'v=0']]);
+    expect($s2->of('rtc-offer'))->toBe([]);
+
+    // Ведущий может слать rtc-offer и менять состояние медиа; статус рассылается rtc-пирам.
+    say($hub, $t, ['type' => 'rtc-media', 'room' => $room, 'cam' => true, 'mic' => true, 'screen' => false, 'camStreamId' => 'cam-1']);
+    expect($s1->last('rtc-media')['media'])->toMatchArray(['cam' => true, 'mic' => true, 'screen' => false, 'camStreamId' => 'cam-1']);
+
+    say($hub, $t, ['type' => 'rtc-offer', 'room' => $room, 'to' => $s1Id, 'sdp' => ['type' => 'offer', 'sdp' => 'v=0']]);
+    expect($s1->last('rtc-offer'))->toMatchArray(['from' => $tId, 'fromCanPublish' => true, 'sdp' => ['type' => 'offer', 'sdp' => 'v=0']]);
+
+    say($hub, $s1, ['type' => 'rtc-answer', 'room' => $room, 'to' => $tId, 'sdp' => ['type' => 'answer', 'sdp' => 'v=0']]);
+    expect($t->last('rtc-answer'))->toMatchArray(['from' => $s1Id, 'sdp' => ['type' => 'answer', 'sdp' => 'v=0']]);
+
+    say($hub, $t, ['type' => 'rtc-ice', 'room' => $room, 'to' => $s1Id, 'candidate' => ['candidate' => 'candidate:1 1 UDP 1 127.0.0.1 9 typ host', 'sdpMid' => '0', 'sdpMLineIndex' => 0]]);
+    expect($s1->last('rtc-ice')['candidate']['sdpMid'])->toBe('0');
+
+    // После передачи слова слушатель может отправлять offer другому слушателю; отзыв слова запрещает.
+    say($hub, $t, ['type' => 'floor', 'room' => $room, 'target' => $student->id, 'grant' => true]);
+    expect($s1->conn->canPublish)->toBeTrue();
+    say($hub, $s1, ['type' => 'rtc-offer', 'room' => $room, 'to' => $s2Id, 'sdp' => ['type' => 'offer', 'sdp' => 'v=0']]);
+    expect($s2->last('rtc-offer')['from'])->toBe($s1Id);
+
+    say($hub, $t, ['type' => 'floor', 'room' => $room, 'target' => $student->id, 'grant' => false]);
+    expect($s1->conn->canPublish)->toBeFalse();
 });

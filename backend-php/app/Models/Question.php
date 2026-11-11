@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use App\Casts\JsonObject;
-use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**

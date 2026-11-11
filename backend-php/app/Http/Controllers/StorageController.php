@@ -105,7 +105,11 @@ class StorageController extends Controller
         $url = FileStorage::url($key);
 
         if (strncmp($key, 'materials/', strlen('materials/')) === 0) {
-            $course = ($nullsafeVariable1 = ($nullsafeVariable2 = ($nullsafeVariable3 = Material::query()->where('file_url', $url)->first()) ? $nullsafeVariable3->lesson : null) ? $nullsafeVariable2->module : null) ? $nullsafeVariable1->course : null;
+            // Материал → урок → модуль → курс: связи грузятся одним запросом, а не тремя ленивыми.
+            $material = Material::query()->with('lesson.module.course')->where('file_url', $url)->first();
+            $lesson = $material === null ? null : $material->lesson;
+            $module = $lesson === null ? null : $lesson->module;
+            $course = $module === null ? null : $module->course;
 
             return $course !== null && (CourseAccess::canManage($user, $course) || CourseAccess::isEnrolled($user, $course->id));
         }

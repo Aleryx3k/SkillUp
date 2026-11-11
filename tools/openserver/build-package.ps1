@@ -64,7 +64,7 @@ Copy-Item (Join-Path $web 'dist\*') (Join-Path $dest 'public') -Recurse -Force
 
 Step 'Скрипты и документация'
 Copy-Item (Join-Path $kit 'root.htaccess') (Join-Path $dest '.htaccess') -Force
-foreach ($f in 'setup.cmd', 'setup.php', 'start-chat.cmd', 'README-OPENSERVER.md') { Copy-Item (Join-Path $kit $f) $dest -Force }
+foreach ($f in 'setup.cmd', 'setup.php', 'start-chat.cmd', 'start-worker.cmd', 'README-OPENSERVER.md') { Copy-Item (Join-Path $kit $f) $dest -Force }
 
 Step 'Готово'
 Write-Host "Пакет: $dest"

@@ -15,7 +15,41 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700;800&family=Unbounded:wght@500;700&display=swap" rel="stylesheet" />
-    <script src="https://meet.jit.si/external_api.js"></script>
+    <script src="/webinar-rtc.js?v=1"></script>
+    <!-- Раскладка для широких экранов и надёжное меню кабинета.
+         Правила встроены в страницу, поэтому применяются вместе с ней — отдельного CSS-файла и его кэша нет. -->
+    <style>
+      @media (min-width: 1600px) {
+        /* только оболочка кабинета: у неё есть и min-h-screen, и lg:grid */
+        .min-h-screen.lg\:grid { grid-template-columns: 260px minmax(0, 1fr); }
+        main[class*="max-w-[1120px]"] { max-width: 1400px; }
+        [class*="max-w-[1160px]"] { max-width: 1400px; }
+      }
+      @media (min-width: 1920px) {
+        .min-h-screen.lg\:grid { grid-template-columns: 280px minmax(0, 1fr); }
+        main[class*="max-w-[1120px]"] { max-width: 1620px; }
+        [class*="max-w-[1160px]"] { max-width: 1620px; }
+      }
+      @media (min-width: 2560px) {
+        main[class*="max-w-[1120px]"] { max-width: 2000px; }
+        [class*="max-w-[1160px]"] { max-width: 2000px; }
+      }
+      /* Профиль с ролью и кнопкой «Выйти» всегда виден внизу меню:
+         высота меню — окно, прокручивается только список пунктов. */
+      @media (min-width: 1024px) {
+        aside[class*="lg:h-dvh"] { height: 100vh; height: 100dvh; overflow: hidden; }
+        aside[class*="lg:h-dvh"] nav { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+        aside[class*="lg:h-dvh"] > div:last-child { flex: 0 0 auto; }
+      }
+      /* Шапка публичных страниц приложения (лендинг, каталог): на средней ширине пункты меню
+         и кнопки не помещались и «Начать учить» вылезала за правый край. Разрешаем перенос строки
+         и запрещаем блоку кнопок сжиматься меньше содержимого. */
+      @media (max-width: 1279px) {
+        header[class*="sticky"] > div[class*="max-w-[1160px]"] { flex-wrap: wrap; row-gap: 10px; }
+        header[class*="sticky"] > div[class*="max-w-[1160px]"] > nav { flex: 0 1 auto; min-width: 0; }
+        header[class*="sticky"] > div[class*="max-w-[1160px]"] > div:last-child { flex: 0 0 auto; margin-left: auto; }
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>

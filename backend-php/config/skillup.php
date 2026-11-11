@@ -58,14 +58,27 @@ return [
     'jitsi' => [
         'app_id' => env('JITSI_APP_ID') ?: 'skillup_edu',
         'app_secret' => env('JITSI_APP_SECRET') ?: 'jitsi_secret_key',
-        'domain' => env('JITSI_DOMAIN') ?: 'meet.jit.si',
+        'domain' => env('JITSI_DOMAIN') ?: 'meet.ffmuc.net',
+        // Токены комнат (JWT) нужны только своему Jitsi с проверкой токенов. Публичные инстансы
+        // (meet.ffmuc.net, meet.jit.si) пускают без токена: тогда API отдаёт пустую строку, фронтенд
+        // не передаёт jwt, а ведущим становится первый вошедший в комнату.
+        'token' => filter_var(env('JITSI_TOKEN', false), FILTER_VALIDATE_BOOLEAN),
     ],
 
-    // WebSocket-чат вебинаров (php artisan skillup:ws): по умолчанию слушает только локальный адрес, наружу его
-    // выставляет обратный прокси (путь /ws).
+    // WebSocket-чат и WebRTC-сигналинг вебинаров (php artisan skillup:ws): по умолчанию слушает локальный адрес/порт 5002.
     'ws' => [
         'host' => env('WS_HOST') ?: '127.0.0.1',
         'port' => (int) (env('WS_PORT') ?: 5002),
+        'ssl_cert' => env('WS_SSL_CERT') ?: null,
+        'ssl_key' => env('WS_SSL_KEY') ?: null,
+    ],
+
+    // Встроенный WebRTC-эфир (Вариант 1, работает в РФ поверх skillup:ws без зарубежных сервисов).
+    'webrtc' => [
+        'stun_urls' => array_values(array_filter(array_map('trim', explode(',', (string) env('WEBRTC_STUN_URLS', 'stun:stun.sipnet.ru:3478,stun:stun.zadarma.com:3478'))))),
+        'turn_url' => env('WEBRTC_TURN_URL') ?: null,
+        'turn_user' => env('WEBRTC_TURN_USER') ?: null,
+        'turn_credential' => env('WEBRTC_TURN_CREDENTIAL') ?: null,
     ],
 
     // Попыток сдачи одного теста на студента (решение владельца); 0 — без ограничения.

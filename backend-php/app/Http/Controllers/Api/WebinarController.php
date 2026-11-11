@@ -136,8 +136,12 @@ class WebinarController extends Controller
         $user = $request->user();
         $privileged = self::privileged($webinar, $user);
 
+        // Токен выдаётся только своему Jitsi с проверкой токенов: публичный инстанс пускает без него,
+        // а пустая строка сообщает фронтенду, что jwt передавать не нужно.
         return response()->json([
-            'token' => $this->jitsi->generate(['id' => $user->id, 'name' => $user->full_name, 'email' => $user->email], $webinar->room_name, $privileged),
+            'token' => config('skillup.jitsi.token')
+                ? $this->jitsi->generate(['id' => $user->id, 'name' => $user->full_name, 'email' => $user->email], $webinar->room_name, $privileged)
+                : '',
             'roomName' => $webinar->room_name,
             'domain' => (string) config('skillup.jitsi.domain'),
             'isTeacher' => $privileged,
@@ -446,13 +450,14 @@ class WebinarController extends Controller
         $votes = DB::table('webinar_poll_votes')->where('webinar_id', $webinarId)->get(['option_index', 'user_id']);
         $counts = array_map(fn ($i) => $votes->where('option_index', $i)->count(), array_keys(self::POLL_OPTIONS));
         $total = array_sum($counts);
+        $myVote = $votes->firstWhere('user_id', $userId);
 
         return [
             'options' => self::POLL_OPTIONS,
             'counts' => $counts,
             'total' => $total,
             'percentages' => array_map(fn ($c) => $total ? (int) round($c / $total * 100) : 0, $counts),
-            'myVote' => ($nullsafeVariable1 = $votes->firstWhere('user_id', $userId)) ? $nullsafeVariable1->option_index : null,
+            'myVote' => $myVote === null ? null : $myVote->option_index,
         ];
     }
 }

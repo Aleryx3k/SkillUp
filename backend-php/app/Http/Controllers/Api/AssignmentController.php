@@ -193,7 +193,7 @@ class AssignmentController extends Controller
         try {
             [$submission, $oldUrl] = DB::transaction(function () use ($assignment, $user, $content, $key) {
                 $row = AssignmentSubmission::query()->where('assignment_id', $assignment->id)->where('student_id', $user->id)->lockForUpdate()->first();
-                $old = ($nullsafeVariable1 = $row) ? $nullsafeVariable1->file_url : null;
+                $old = $row === null ? null : $row->file_url;
                 $row ??= (new AssignmentSubmission)->forceFill(['assignment_id' => $assignment->id, 'student_id' => $user->id]);
                 $row->forceFill([
                     'content' => $content,

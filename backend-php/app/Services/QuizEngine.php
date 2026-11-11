@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\Js;
 use App\Support\Text;
 
 /**
@@ -71,23 +72,7 @@ final class QuizEngine
             }
         }
         $selected = $answer['selectedOptionIds'] ?? [];
-        $arrayIsListFunction = function (array $array): bool {
-            if (function_exists('array_is_list')) {
-                return array_is_list($array);
-            }
-            if ($array === []) {
-                return true;
-            }
-            $current_key = 0;
-            foreach ($array as $key => $noop) {
-                if ($key !== $current_key) {
-                    return false;
-                }
-                ++$current_key;
-            }
-            return true;
-        };
-        if (! is_array($selected) || ! $arrayIsListFunction($selected)) {
+        if (! is_array($selected) || ! Js::isList($selected)) {
             return false;
         }
         foreach ($selected as $id) {
@@ -105,23 +90,7 @@ final class QuizEngine
     {
         $pairs = (array) ($payload['matchingPairs'] ?? []);
         $given = $answer['matchingAnswers'] ?? [];
-        $arrayIsListFunction = function (array $array): bool {
-            if (function_exists('array_is_list')) {
-                return array_is_list($array);
-            }
-            if ($array === []) {
-                return true;
-            }
-            $current_key = 0;
-            foreach ($array as $key => $noop) {
-                if ($key !== $current_key) {
-                    return false;
-                }
-                ++$current_key;
-            }
-            return true;
-        };
-        if (! is_array($given) || ! $arrayIsListFunction($given) || count($pairs) !== count($given)) {
+        if (! is_array($given) || ! Js::isList($given) || count($pairs) !== count($given)) {
             return false;
         }
         foreach ($pairs as $pair) {

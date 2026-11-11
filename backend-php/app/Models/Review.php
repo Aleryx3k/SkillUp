@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** Отзыв студента о курсе (ТЗ FR-30). Все поля задаёт сервер; на сайте виден только со статусом APPROVED. */

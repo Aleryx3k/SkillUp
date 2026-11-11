@@ -280,7 +280,7 @@ class VideoController extends Controller
     private function keyResponse(Lesson $lesson)
     {
         $key = VideoKey::query()->where('lesson_id', $lesson->id)->orderByDesc('created_at')->orderByDesc('id')->first();
-        $hex = ($nullsafeVariable1 = $key) ? $nullsafeVariable1->key_hex : null;
+        $hex = $key === null ? null : $key->key_hex;
         if ($hex === null || preg_match('/^[0-9a-f]{32}$/i', $hex) !== 1) {
             return response()->json(['error' => 'Ключ не найден'], 404);
         }

@@ -141,19 +141,25 @@ if (! is_file($envFile)) {
         'DB_USERNAME='.$q($dbUser),
         'DB_PASSWORD='.$q($dbPass),
         '',
-        // Без отдельного процесса-обработчика очереди: задачи выполняются сразу, внутри запроса.
-        'QUEUE_CONNECTION=sync',
+        // Очередь хранится в БД и обрабатывается отдельным процессом (start-worker.cmd): перекодирование видео
+        // длится минуты, а субтитры — часы, внутри HTTP-запроса такая работа обрывалась бы по max_execution_time.
+        'QUEUE_CONNECTION=database',
         'CACHE_STORE=database',
         'SESSION_DRIVER=array',
         '',
         'JWT_SECRET='.bin2hex(random_bytes(32)),
         'QUIZ_ID_SECRET='.bin2hex(random_bytes(32)),
+        'JITSI_APP_ID=skillup_edu',
         'JITSI_APP_SECRET='.bin2hex(random_bytes(16)),
+        // Публичный Jitsi работает без токенов: вебинары открываются сразу после установки.
+        'JITSI_DOMAIN=meet.ffmuc.net',
+        'JITSI_TOKEN=false',
         'CAPTCHA_ENABLED=true',
         'DISPLAY_TIMEZONE=Europe/Moscow',
         '',
         'WS_HOST=0.0.0.0',
         'WS_PORT=5002',
+        'WEBRTC_STUN_URLS=stun:stun.sipnet.ru:3478,stun:stun.zadarma.com:3478',
         'FFMPEG_BIN=ffmpeg',
         'FFPROBE_BIN=ffprobe',
         'WHISPER_BIN=whisper',
@@ -205,7 +211,8 @@ say();
 say('== Готово');
 say('1) В Open Server добавьте/включите сайт из этой папки (папка называется по имени сайта, например skillup) и перезапустите сервер.');
 say('2) Откройте сайт в браузере: http://skillup/ (или адрес, который показывает Open Server).');
-say('3) Чат вебинаров (по желанию): запустите start-chat.cmd и оставьте окно открытым.');
+say('3) Видео уроков и уведомления о новых вебинарах/заданиях: запустите start-worker.cmd и оставьте окно открытым.');
+say('4) Чат и видеовебинары (WebRTC): запустите start-chat.cmd и оставьте окно открытым.');
 if (! isset($opts['no-demo'])) {
     say('Демо-вход (пароль password123): admin@skillup.ru, teacher@skillup.ru, student@skillup.ru.');
 }

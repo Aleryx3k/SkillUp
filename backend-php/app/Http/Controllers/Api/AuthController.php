@@ -107,7 +107,7 @@ class AuthController extends Controller
             $user = null;
         }
 
-        if (! Passwords::verify((string) $request->input('password'), ($nullsafeVariable1 = $user) ? $nullsafeVariable1->password_hash : null)) {
+        if (! Passwords::verify((string) $request->input('password'), $user === null ? null : $user->password_hash)) {
             return response()->json(['error' => 'Неверный email или пароль'], 401);
         }
 

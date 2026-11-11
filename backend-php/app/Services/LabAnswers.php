@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\Js;
+
 /**
  * Проверка решений практики на сервере: верные ответы в браузер не отдаются, XP за задание начисляется только
  * за решение, которое прошло проверку здесь. Содержание заданий (строки, цвета) живёт на странице «Практика»;
@@ -54,23 +56,7 @@ final class LabAnswers
      */
     private function order($answer): array
     {
-        $arrayIsListFunction = function (array $array): bool {
-            if (function_exists('array_is_list')) {
-                return array_is_list($array);
-            }
-            if ($array === []) {
-                return true;
-            }
-            $current_key = 0;
-            foreach ($array as $key => $noop) {
-                if ($key !== $current_key) {
-                    return false;
-                }
-                ++$current_key;
-            }
-            return true;
-        };
-        if (is_array($answer) && $arrayIsListFunction($answer) && $answer === self::ORDER) {
+        if (is_array($answer) && Js::isList($answer) && $answer === self::ORDER) {
             return ['correct' => true, 'message' => 'Верно: определение, тело и вызов в нужном порядке.'];
         }
 
@@ -112,23 +98,7 @@ final class LabAnswers
      */
     private function pairs($answer, bool $final): array
     {
-        $arrayIsListFunction = function (array $array): bool {
-            if (function_exists('array_is_list')) {
-                return array_is_list($array);
-            }
-            if ($array === []) {
-                return true;
-            }
-            $current_key = 0;
-            foreach ($array as $key => $noop) {
-                if ($key !== $current_key) {
-                    return false;
-                }
-                ++$current_key;
-            }
-            return true;
-        };
-        $valid = is_array($answer) && $answer !== [] && ! $arrayIsListFunction($answer)
+        $valid = is_array($answer) && $answer !== [] && ! Js::isList($answer)
             && count(array_diff_key($answer, self::PAIRS)) === 0;
         if (! $valid) {
             return ['correct' => false, 'message' => 'Ответ неверный.'];

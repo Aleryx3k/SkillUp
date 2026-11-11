@@ -95,10 +95,17 @@ it('детали: нет вебинара 404; чужой студент и чу
     $this->getJson($url, bearer(User::factory()->admin()->create()))->assertOk()->assertJsonPath('canModerate', true);
 });
 
-it('Jitsi-токен: участник получает комнату, подпись и срок 4 часа; ведущий — модератор; чужой 403', function () {
+it('Jitsi-токен: при JITSI_TOKEN=true выдаётся подписанный JWT на 4 часа, при false — пустая строка; чужой 403', function () {
     [$teacher, , $student, $webinar] = webinarSetup();
     $url = "/v1/webinars/{$webinar->id}/token";
 
+    // По умолчанию (JITSI_TOKEN=false для автономного WebRTC и публичных инстансов) токен не требуется.
+    config(['skillup.jitsi.token' => false, 'skillup.jitsi.domain' => 'meet.ffmuc.net']);
+    $noTok = $this->getJson($url, bearer($student))->assertOk();
+    expect($noTok->json())->toMatchArray(['token' => '', 'roomName' => $webinar->room_name, 'domain' => 'meet.ffmuc.net', 'isTeacher' => false, 'recordingUrl' => null, 'isLive' => false]);
+
+    // При включённой JWT-проверке (JITSI_TOKEN=true) выдаётся HS256-токен.
+    config(['skillup.jitsi.token' => true, 'skillup.jitsi.domain' => 'meet.jit.si']);
     $res = $this->getJson($url, bearer($student))->assertOk();
     expect($res->json())->toMatchArray(['roomName' => $webinar->room_name, 'domain' => 'meet.jit.si', 'isTeacher' => false, 'recordingUrl' => null, 'isLive' => false]);
     $claims = fn (string $jwt) => json_decode(base64_decode(strtr(explode('.', $jwt)[1], '-_', '+/')), true);

@@ -5,8 +5,6 @@ namespace App\Models;
 use App\Casts\JsonObject;
 use Database\Factories\UserFactory;
 use DateTimeInterface;
-use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Attributes\Hidden;
 use App\Models\Concerns\HasUuid7;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;

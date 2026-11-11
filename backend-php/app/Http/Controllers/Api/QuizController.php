@@ -12,6 +12,7 @@ use App\Services\QuizPublic;
 use App\Services\Xp;
 use App\Support\Camel;
 use App\Support\CourseAccess;
+use App\Support\Js;
 use App\Support\Text;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -50,23 +51,7 @@ class QuizController extends Controller
             return response()->json(['error' => 'Проходной балл — целое число от 1 до 100'], 400);
         }
         $list = $request->input('questions');
-        $arrayIsListFunction = function (array $array): bool {
-            if (function_exists('array_is_list')) {
-                return array_is_list($array);
-            }
-            if ($array === []) {
-                return true;
-            }
-            $current_key = 0;
-            foreach ($array as $key => $noop) {
-                if ($key !== $current_key) {
-                    return false;
-                }
-                ++$current_key;
-            }
-            return true;
-        };
-        $list = is_array($list) && $arrayIsListFunction($list) ? $list : [];
+        $list = is_array($list) && Js::isList($list) ? $list : [];
         if (count($list) > self::MAX_QUESTIONS) {
             return response()->json(['error' => 'В тесте не больше '.self::MAX_QUESTIONS.' вопросов'], 400);
         }
@@ -244,23 +229,7 @@ class QuizController extends Controller
         if ($payload === null) {
             $payload = [];
         }
-        $arrayIsListFunction = function (array $array): bool {
-            if (function_exists('array_is_list')) {
-                return array_is_list($array);
-            }
-            if ($array === []) {
-                return true;
-            }
-            $current_key = 0;
-            foreach ($array as $key => $noop) {
-                if ($key !== $current_key) {
-                    return false;
-                }
-                ++$current_key;
-            }
-            return true;
-        };
-        if (! is_array($payload) || ($payload !== [] && $arrayIsListFunction($payload))) {
+        if (! is_array($payload) || ($payload !== [] && Js::isList($payload))) {
             $error = "Вопрос {$n}: payload должен быть объектом";
 
             return null;
@@ -269,23 +238,7 @@ class QuizController extends Controller
 
         if ($type === 'SINGLE_CHOICE' || $type === 'MULTIPLE_CHOICE') {
             $options = $payload['options'] ?? null;
-            $arrayIsListFunction = function (array $array): bool {
-                if (function_exists('array_is_list')) {
-                    return array_is_list($array);
-                }
-                if ($array === []) {
-                    return true;
-                }
-                $current_key = 0;
-                foreach ($array as $key => $noop) {
-                    if ($key !== $current_key) {
-                        return false;
-                    }
-                    ++$current_key;
-                }
-                return true;
-            };
-            if (! is_array($options) || ! $arrayIsListFunction($options) || count($options) < 2 || count($options) > self::MAX_ITEMS) {
+            if (! is_array($options) || ! Js::isList($options) || count($options) < 2 || count($options) > self::MAX_ITEMS) {
                 $error = "Вопрос {$n}: нужно от 2 до ".self::MAX_ITEMS.' вариантов ответа';
 
                 return null;
@@ -320,23 +273,7 @@ class QuizController extends Controller
 
         if ($type === 'MATCHING') {
             $pairs = $payload['matchingPairs'] ?? null;
-            $arrayIsListFunction = function (array $array): bool {
-                if (function_exists('array_is_list')) {
-                    return array_is_list($array);
-                }
-                if ($array === []) {
-                    return true;
-                }
-                $current_key = 0;
-                foreach ($array as $key => $noop) {
-                    if ($key !== $current_key) {
-                        return false;
-                    }
-                    ++$current_key;
-                }
-                return true;
-            };
-            if (! is_array($pairs) || ! $arrayIsListFunction($pairs) || count($pairs) < 1 || count($pairs) > self::MAX_ITEMS) {
+            if (! is_array($pairs) || ! Js::isList($pairs) || count($pairs) < 1 || count($pairs) > self::MAX_ITEMS) {
                 $error = "Вопрос {$n}: нужно от 1 до ".self::MAX_ITEMS.' пар';
 
                 return null;
@@ -366,23 +303,7 @@ class QuizController extends Controller
 
         // OPEN_ANSWER
         $answers = $payload['correctAnswers'] ?? null;
-        $arrayIsListFunction = function (array $array): bool {
-            if (function_exists('array_is_list')) {
-                return array_is_list($array);
-            }
-            if ($array === []) {
-                return true;
-            }
-            $current_key = 0;
-            foreach ($array as $key => $noop) {
-                if ($key !== $current_key) {
-                    return false;
-                }
-                ++$current_key;
-            }
-            return true;
-        };
-        if (! is_array($answers) || ! $arrayIsListFunction($answers) || count($answers) < 1 || count($answers) > self::MAX_ITEMS) {
+        if (! is_array($answers) || ! Js::isList($answers) || count($answers) < 1 || count($answers) > self::MAX_ITEMS) {
             $error = "Вопрос {$n}: укажите хотя бы один верный ответ (correctAnswers)";
 
             return null;

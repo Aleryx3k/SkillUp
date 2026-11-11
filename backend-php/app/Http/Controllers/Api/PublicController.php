@@ -173,7 +173,8 @@ class PublicController extends Controller
     /** Публично — имя и первая буква фамилии («Анна К.»): полное имя студента без его согласия на сайт не выносится. */
     public static function presentReview(Review $r, ?Course $course): array
     {
-        $parts = preg_split('/\s+/u', Text::trim((string) (($nullsafeVariable1 = $r->user) ? $nullsafeVariable1->full_name : null))) ?: [];
+        $fullName = $r->user === null ? '' : $r->user->full_name;
+        $parts = preg_split('/\s+/u', Text::trim((string) $fullName)) ?: [];
         $author = ($parts[0] ?? '') === '' ? 'Студент' : $parts[0].(isset($parts[1]) && $parts[1] !== '' ? ' '.mb_substr($parts[1], 0, 1).'.' : '');
 
         return [

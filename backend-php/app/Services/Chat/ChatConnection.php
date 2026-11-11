@@ -35,10 +35,21 @@ final class ChatConnection
     /** Ведущий этой комнаты: администратор, ведущий вебинара или владелец курса. */
     public bool $moderator = false;
 
+    /** Режим подключения: 'chat' (боковой чат) или 'rtc' (встроенный WebRTC-эфир). */
+    public string $kind = 'chat';
+
+    /** Разрешена ли отправка собственного аудио/видео в WebRTC (ведущий или получивший слово). */
+    public bool $canPublish = false;
+
+    /** @var array{cam: bool, mic: bool, screen: bool, camStreamId?: ?string, screenStreamId?: ?string} */
+    public array $media = ['cam' => false, 'mic' => false, 'screen' => false];
+
     public bool $closed = false;
 
     /** Моменты последних кадров и входов этого подключения (лимит частоты не зависит от выбранной идентичности). */
     public array $frames = [];
+
+    public array $rtcFrames = [];
 
     public array $joins = [];
 

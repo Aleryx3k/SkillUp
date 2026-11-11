@@ -37,7 +37,9 @@ class BaseSeeder extends Seeder
 
         if (Course::query()->where('title', 'Основы веб-разработки')->exists()) {
             $this->fillDurations();
-            ($nullsafeVariable1 = $this->command) ? $nullsafeVariable1->info('База уже заполнена') : null;
+            if ($this->command !== null) {
+                $this->command->info('База уже заполнена');
+            }
 
             return;
         }
@@ -78,7 +80,9 @@ class BaseSeeder extends Seeder
         (new Webinar)->forceFill(['course_id' => $course->id, 'teacher_id' => $teacher->id, 'title' => 'Живой разбор домашних заданий', 'room_name' => 'skillup-live-html', 'start_time' => $start, 'end_time' => $start->copy()->addMinutes(90), 'is_live' => false])->save();
 
         $this->fillDurations();
-        ($nullsafeVariable2 = $this->command) ? $nullsafeVariable2->info('Добавлено: '.implode(', ', [$admin->email, $teacher->email, $student->email])) : null;
+        if ($this->command !== null) {
+            $this->command->info('Добавлено: '.implode(', ', [$admin->email, $teacher->email, $student->email]));
+        }
     }
 
     private function user(string $email, string $name, string $role, string $hash): User

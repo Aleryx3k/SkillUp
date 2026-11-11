@@ -1,7 +1,9 @@
 # SkillUp на Apache (Open Server): один каталог отдаёт и сайт, и API.
+#   /                           -> приложение React (index.html), оно же главная страница сайта
+#   /landing.html               -> промо-лендинг (отдельная статическая страница)
 #   /v1/*, /storage/*, /health  -> Laravel (index.php)
 #   существующие файлы          -> как есть (сборка фронтенда: assets, картинки)
-#   остальное                   -> index.html (маршруты React-приложения)
+#   остальное                   -> index.html (маршруты React-приложения: /login, /courses, /events…)
 DirectoryIndex index.html
 Options -Indexes -MultiViews
 

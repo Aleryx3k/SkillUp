@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Http\Controllers\Api\AuthController;
 use App\Models\ApiDate;
 use App\Models\User;
+use App\Services\Chat\WebinarHub;
 use App\Support\JwtTokens;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -18,7 +19,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(JwtTokens::class, fn () => JwtTokens::fromConfig());
-        $this->app->singleton(WebinarHub::class, fn ($app) => new WebinarHub($app->make(JwtTokens::class)));
+        $this->app->singleton(WebinarHub::class, fn ($app) => new WebinarHub($app->make(JwtTokens::class), null, (array) config('skillup.webrtc')));
     }
 
     public function boot(): void
@@ -52,15 +53,15 @@ class AppServiceProvider extends ServiceProvider
                 Limit::perMinute($limits['login_per_ip'])->by('login-ip:'.$request->ip()),
             ];
         });
-        RateLimiter::for('two-factor', fn (Request $request) => Limit::perMinute($limits['two_factor'])->by('2fa:'.((($nullsafeVariable1 = $request->user()) ? $nullsafeVariable1->id : null) ?? $request->ip())));
+        RateLimiter::for('two-factor', fn (Request $request) => Limit::perMinute($limits['two_factor'])->by($this->limitKey('2fa', $request)));
         // Сдача теста: у ответа есть оракул «верно/неверно», безлимитные попытки позволяют подобрать ответ перебором.
-        RateLimiter::for('quiz-submit', fn (Request $request) => Limit::perMinute($limits['quiz_submit'])->by('quiz-submit:'.((($nullsafeVariable2 = $request->user()) ? $nullsafeVariable2->id : null) ?? $request->ip())));
+        RateLimiter::for('quiz-submit', fn (Request $request) => Limit::perMinute($limits['quiz_submit'])->by($this->limitKey('quiz-submit', $request)));
+        // Практика: ответ проверяется на сервере, поэтому лимит защищает от перебора.
+        RateLimiter::for('lab', fn (Request $request) => Limit::perMinute($limits['lab'])->by($this->limitKey('lab', $request)));
         // Загрузка видео и запуск субтитров: каждый вызов — минуты работы ffmpeg/whisper на сервере.
-        RateLimiter::for('lab', fn (Request $request) => Limit::perMinute($limits['lab'])->by('lab:'.((($nullsafeVariable3 = $request->user()) ? $nullsafeVariable3->id : null) ?? $request->ip())));
-
-        RateLimiter::for('video-upload', fn (Request $request) => Limit::perMinute($limits['video_upload'])->by('video-upload:'.((($nullsafeVariable4 = $request->user()) ? $nullsafeVariable4->id : null) ?? $request->ip())));
+        RateLimiter::for('video-upload', fn (Request $request) => Limit::perMinute($limits['video_upload'])->by($this->limitKey('video-upload', $request)));
         // Плейлист и подписанный ключ: каждый вызов читает хранилище и подписывает ссылки на сегменты.
-        RateLimiter::for('video-playlist', fn (Request $request) => Limit::perMinute((int) config('skillup.rate_limits.video_playlist'))->by('video-playlist:'.((($nullsafeVariable5 = $request->user()) ? $nullsafeVariable5->id : null) ?? $request->ip())));
+        RateLimiter::for('video-playlist', fn (Request $request) => Limit::perMinute((int) config('skillup.rate_limits.video_playlist'))->by($this->limitKey('video-playlist', $request)));
         RateLimiter::for('video-key', fn (Request $request) => Limit::perMinute((int) config('skillup.rate_limits.video_key'))->by('video-key:'.$request->ip()));
         // Публичная проверка сертификатов: код — 64 бита, но перебор без ограничения не нужен никому.
         RateLimiter::for('verify', fn (Request $request) => Limit::perMinute($limits['verify_per_ip'])->by('verify:'.$request->ip()));
@@ -69,6 +70,16 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('public-read', fn (Request $request) => Limit::perMinute($limits['public_read_per_ip'])->by('public-read:'.$request->ip()));
         RateLimiter::for('public-form', fn (Request $request) => Limit::perMinute($limits['public_form_per_ip'])->by('public-form:'.$request->ip()));
         RateLimiter::for('support-message', fn (Request $request) => Limit::perMinute($limits['support_message_per_ip'])->by('support-message:'.$request->ip()));
+    }
+
+    /**
+     * Ключ лимита: вошедший пользователь считается по id (повторный вход счётчик не сбрасывает), гость — по адресу.
+     */
+    private function limitKey(string $prefix, Request $request): string
+    {
+        $user = $request->user();
+
+        return $prefix.':'.($user !== null ? $user->id : $request->ip());
     }
 
     /**

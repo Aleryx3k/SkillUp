@@ -8,6 +8,7 @@ use App\Models\Quiz;
 use App\Models\QuizSubmission;
 use App\Services\QuizPublic;
 use App\Support\CourseAccess;
+use App\Support\Js;
 use App\Support\Text;
 use Collator;
 use Illuminate\Http\JsonResponse;
@@ -143,23 +144,7 @@ class QuizCatalogController extends Controller
     private static function jsString($value): string
     {
         if (is_array($value)) {
-            $arrayIsListFunction = function (array $array): bool {
-                if (function_exists('array_is_list')) {
-                    return array_is_list($array);
-                }
-                if ($array === []) {
-                    return true;
-                }
-                $current_key = 0;
-                foreach ($array as $key => $noop) {
-                    if ($key !== $current_key) {
-                        return false;
-                    }
-                    ++$current_key;
-                }
-                return true;
-            };
-            return $arrayIsListFunction($value) ? implode(',', array_map(fn ($v) => is_array($v) ? self::jsString($v) : (string) $v, $value)) : '[object Object]';
+            return Js::isList($value) ? implode(',', array_map(fn ($v) => is_array($v) ? self::jsString($v) : (string) $v, $value)) : '[object Object]';
         }
 
         return (string) $value;

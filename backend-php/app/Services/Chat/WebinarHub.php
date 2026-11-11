@@ -5,6 +5,7 @@ namespace App\Services\Chat;
 use App\Models\ApiDate;
 use App\Models\User;
 use App\Models\WebinarMessage;
+use App\Support\Js;
 use App\Support\JwtTokens;
 use App\Support\Text;
 use Carbon\Carbon;
@@ -47,8 +48,13 @@ final class WebinarHub
 
     private const MAX_FRAME = 16384;
 
+    private const MAX_RTC_FRAME = 65536;
+
     /** Кадров любого типа с одного подключения за окно; больше — подключение закрывается (флуд join/hand/typing). */
     private const MAX_FRAMES = 60;
+
+    /** Кадров WebRTC-сигналинга с аутентифицированного RTC-подключения за окно (ICE + renegotiation). */
+    private const MAX_RTC_FRAMES = 600;
 
     private const MAX_JOINS = 5;
 
@@ -76,6 +82,12 @@ final class WebinarHub
     /** @var array<string, array<string, true>> */
     private array $hands = [];
 
+    /** @var array<string, array<string, true>> участники, которым ведущий предоставил слово (право публикации в WebRTC) */
+    private array $speakers = [];
+
+    /** @var array<string, mixed> */
+    private array $webrtc = [];
+
     /** @var array<string, array<string, list<float>>> */
     private array $stamps = [];
 
@@ -100,10 +112,11 @@ final class WebinarHub
     /** @var array<string, true> комнаты, для которых баны и мьюты уже прочитаны из базы */
     private array $flagsLoaded = [];
 
-    public function __construct(JwtTokens $tokens, ?Closure $clock = null)
+    public function __construct(JwtTokens $tokens, ?Closure $clock = null, array $webrtc = [])
     {
         $this->tokens = $tokens;
         $this->clock = $clock;
+        $this->webrtc = $webrtc;
     }
 
     /**
@@ -148,33 +161,32 @@ final class WebinarHub
 
     public function onMessage(ChatConnection $conn, string $raw): void
     {
-        if ($conn->closed || strlen($raw) > self::MAX_FRAME) {
+        $len = strlen($raw);
+        $maxLen = ($conn->room !== null && $conn->userId !== null && $conn->kind === 'rtc')
+            ? self::MAX_RTC_FRAME
+            : self::MAX_FRAME;
+        if ($conn->closed || $len > $maxLen) {
             return;
         }
-        if ($this->tooManyFrames($conn)) {
+        $msg = json_decode($raw, true, 16);
+        $isJoinedRtc = is_array($msg)
+            && ! Js::isList($msg)
+            && $conn->room !== null
+            && $conn->userId !== null
+            && $conn->kind === 'rtc'
+            && is_string($msg['type'] ?? null)
+            && strncmp($msg['type'], 'rtc-', 4) === 0;
+
+        if ($isJoinedRtc ? $this->tooManyRtcFrames($conn) : $this->tooManyFrames($conn)) {
             $conn->disconnect();
             $this->close($conn);
 
             return;
         }
-        $msg = json_decode($raw, true, 8);
-        $arrayIsListFunction = function (array $array): bool {
-            if (function_exists('array_is_list')) {
-                return array_is_list($array);
-            }
-            if ($array === []) {
-                return true;
-            }
-            $current_key = 0;
-            foreach ($array as $key => $noop) {
-                if ($key !== $current_key) {
-                    return false;
-                }
-                ++$current_key;
-            }
-            return true;
-        };
-        if (! is_array($msg) || $arrayIsListFunction($msg)) {
+        if (! is_array($msg) || Js::isList($msg)) {
+            return;
+        }
+        if (! $isJoinedRtc && $len > self::MAX_FRAME) {
             return;
         }
         $room = isset($msg['room']) && is_string($msg['room']) ? Text::sliceUtf16($msg['room'], 255) : '';
@@ -201,6 +213,15 @@ final class WebinarHub
         return count($conn->frames) > self::MAX_FRAMES;
     }
 
+    private function tooManyRtcFrames(ChatConnection $conn): bool
+    {
+        $now = $this->now();
+        $conn->rtcFrames = array_values(array_filter($conn->rtcFrames, fn (float $t) => $now - $t < self::RATE_WINDOW_SEC));
+        $conn->rtcFrames[] = $now;
+
+        return count($conn->rtcFrames) > self::MAX_RTC_FRAMES;
+    }
+
     private function dispatch(ChatConnection $conn, array $msg, string $room): void
     {
         switch ($msg['type'] ?? null) {
@@ -211,7 +232,7 @@ final class WebinarHub
                 $this->chat($conn, $msg, $room);
                 break;
             case 'hand':
-                $this->hand($conn, $room);
+                $this->hand($conn, $room, array_key_exists('raised', $msg) ? (bool) $msg['raised'] : null);
                 break;
             case 'floor':
                 $this->floor($conn, $msg, $room);
@@ -221,6 +242,20 @@ final class WebinarHub
                 break;
             case 'typing':
                 $conn->room === $room && $conn->userId !== null ? $this->deliver($room, ['type' => 'typing', 'room' => $room, 'from' => $conn->name], $conn->id) : null;
+                break;
+            case 'rtc-offer':
+            case 'rtc-answer':
+            case 'rtc-ice':
+            case 'rtc-request':
+                $this->relayRtc($conn, $msg, $room);
+                break;
+            case 'rtc-media':
+                $this->updateRtcMedia($conn, $msg, $room);
+                break;
+            case 'ping':
+                if ($conn->room === $room) {
+                    $conn->send(['type' => 'pong', 'room' => $room]);
+                }
                 break;
             default:
                 null;
@@ -263,6 +298,13 @@ final class WebinarHub
             return;
         }
 
+        $kind = (isset($msg['kind']) && $msg['kind'] === 'rtc') ? 'rtc' : 'chat';
+        if ($kind === 'rtc' && $who['userId'] === null) {
+            $conn->send(['type' => 'error', 'room' => $room, 'text' => 'Для участия в видеовебинаре войдите в аккаунт.']);
+
+            return;
+        }
+
         // Как в HTTP (WebinarController::load): войти в чат вебинара может ведущий, владелец курса, администратор или записанный на курс.
         // Гость без аккаунта по-прежнему только читает (решение владельца), проверки записи ему не нужны.
         $staff = $who['userId'] !== null && ($who['role'] === 'ADMIN' || $webinar['teacher_id'] === $who['userId'] || $webinar['owner_id'] === $who['userId']);
@@ -272,32 +314,56 @@ final class WebinarHub
             return;
         }
 
-        $this->leaveRoom($conn);
-        $conn->room = $room;
-        $conn->name = $who['name'];
-        $conn->role = $who['role'];
-        $conn->userId = $who['userId'];
-        $conn->moderator = $who['userId'] !== null && ($who['role'] === 'ADMIN' || $webinar['teacher_id'] === $who['userId'] || $webinar['owner_id'] === $who['userId']);
+        $moderator = $who['userId'] !== null && ($who['role'] === 'ADMIN' || $webinar['teacher_id'] === $who['userId'] || $webinar['owner_id'] === $who['userId']);
 
         // Лимит мест действует только для участников: ведущий проходит всегда.
-        if ($conn->userId === null && count(array_filter($this->rooms[$room] ?? [], fn (ChatConnection $c) => $c->userId === null)) >= self::MAX_GUESTS) {
-            $conn->room = null;
-            $conn->moderator = false;
+        if ($kind === 'chat' && $who['userId'] === null && count(array_filter($this->rooms[$room] ?? [], fn (ChatConnection $c) => $c->kind === 'chat' && $c->userId === null)) >= self::MAX_GUESTS) {
             $conn->send(['type' => 'error', 'room' => $room, 'text' => 'Гостевые места заняты: войдите в аккаунт.']);
 
             return;
         }
-        if (! $conn->moderator && count($this->rooms[$room] ?? []) >= self::MAX_ROOM) {
-            $conn->room = null;
-            $conn->moderator = false;
+        $sameKindCount = count(array_filter($this->rooms[$room] ?? [], fn (ChatConnection $c) => $c->kind === $kind));
+        if (! $moderator && $sameKindCount >= self::MAX_ROOM) {
             $conn->send(['type' => 'error', 'room' => $room, 'text' => 'Комната заполнена (лимит '.self::MAX_ROOM.' участников).']);
 
             return;
         }
 
+        $this->leaveRoom($conn);
+        $conn->room = $room;
+        $conn->kind = $kind;
+        $conn->name = $who['name'];
+        $conn->role = $who['role'];
+        $conn->userId = $who['userId'];
+        $conn->moderator = $moderator;
+        $conn->canPublish = $moderator || isset($this->speakers[$room][$key]);
+        $conn->media = ['cam' => false, 'mic' => false, 'screen' => false];
+
         $this->rooms[$room][$conn->id] = $conn;
-        $this->presence($room);
-        $conn->send(['type' => 'roster', 'room' => $room] + $this->roster($room));
+        if ($kind === 'rtc') {
+            $conn->send([
+                'type' => 'rtc-welcome',
+                'room' => $room,
+                'selfId' => $conn->id,
+                'userId' => $conn->userId,
+                'name' => $conn->name,
+                'role' => $conn->role,
+                'moderator' => $conn->moderator,
+                'canPublish' => $conn->canPublish,
+                'iceServers' => $this->rtcIceServers(),
+                'hands' => array_map('strval', array_keys($this->hands[$room] ?? [])),
+                'speakers' => array_map('strval', array_keys($this->speakers[$room] ?? [])),
+                'peers' => $this->rtcPeers($room, $conn->id),
+            ]);
+            $this->deliverRtc($room, [
+                'type' => 'rtc-peer-joined',
+                'room' => $room,
+                'peer' => $this->rtcPeerInfo($conn),
+            ], $conn->id);
+        } else {
+            $this->presence($room);
+            $conn->send(['type' => 'roster', 'room' => $room] + $this->roster($room));
+        }
     }
 
     private function leaveRoom(ChatConnection $conn): void
@@ -306,14 +372,42 @@ final class WebinarHub
         if ($room === null) {
             return;
         }
+        $wasKind = $conn->kind;
+        $who = $this->identity($conn);
+        $wasUserId = $conn->userId;
         unset($this->rooms[$room][$conn->id]);
-        if (empty($this->rooms[$room])) {
-            unset($this->rooms[$room]);
+        $stillPresent = false;
+        foreach ($this->rooms[$room] ?? [] as $other) {
+            if ($this->identity($other) === $who) {
+                $stillPresent = true;
+                break;
+            }
         }
-        unset($this->hands[$room][$this->identity($conn)]);
+        $hadHand = isset($this->hands[$room][$who]);
+        if (! $stillPresent) {
+            unset($this->hands[$room][$who]);
+        }
+        if (empty($this->rooms[$room])) {
+            unset($this->rooms[$room], $this->speakers[$room], $this->hands[$room]);
+        }
         $conn->room = null;
+        $conn->kind = 'chat';
         $conn->moderator = false;
-        $this->presence($room);
+        $conn->canPublish = false;
+        $conn->media = ['cam' => false, 'mic' => false, 'screen' => false];
+        if ($wasKind === 'rtc') {
+            $this->deliverRtc($room, [
+                'type' => 'rtc-peer-left',
+                'room' => $room,
+                'peerId' => $conn->id,
+                'userId' => $wasUserId,
+            ]);
+            if ($hadHand && ! $stillPresent) {
+                $this->presence($room);
+            }
+        } else {
+            $this->presence($room);
+        }
     }
 
     /** Имя и роль берутся из БД по токену (роль нельзя подделать), иначе участник — гость с именем из сообщения. */
@@ -483,7 +577,7 @@ final class WebinarHub
     // ------------------------------------------------------------------ руки и слово
 
     /** Поднятая рука: студент просит слово, повторный сигнал её опускает. */
-    private function hand(ChatConnection $conn, string $room): void
+    private function hand(ChatConnection $conn, string $room, ?bool $explicit = null): void
     {
         if ($conn->room === null || $conn->room !== $room) {
             return;
@@ -494,16 +588,17 @@ final class WebinarHub
             return;
         }
         $who = $this->identity($conn);
-        if (isset($this->hands[$room][$who])) {
-            unset($this->hands[$room][$who]);
-        } else {
+        $want = $explicit !== null ? $explicit : ! isset($this->hands[$room][$who]);
+        if ($want) {
             $this->hands[$room][$who] = true;
+        } else {
+            unset($this->hands[$room][$who]);
         }
-        $this->deliver($room, ['type' => 'hand', 'room' => $room, 'from' => $who, 'raised' => isset($this->hands[$room][$who])]);
+        $this->deliver($room, ['type' => 'hand', 'room' => $room, 'from' => $who, 'userName' => $conn->name, 'raised' => isset($this->hands[$room][$who])]);
         $this->presence($room);
     }
 
-    /** Ведущий передаёт слово: рука участника опускается, всем приходит уведомление. */
+    /** Ведущий передаёт или забирает слово: рука опускается, права публикации WebRTC обновляются. */
     private function floor(ChatConnection $conn, array $msg, string $room): void
     {
         if ($conn->room !== $room) {
@@ -518,9 +613,183 @@ final class WebinarHub
         if ($target === '') {
             return;
         }
+        $grant = array_key_exists('grant', $msg) ? (bool) $msg['grant'] : true;
         unset($this->hands[$room][$target]);
-        $this->deliver($room, ['type' => 'floor', 'room' => $room, 'to' => $target, 'by' => $conn->name]);
+        if ($grant) {
+            $this->speakers[$room][$target] = true;
+        } else {
+            unset($this->speakers[$room][$target]);
+        }
+        foreach ($this->rooms[$room] ?? [] as $c) {
+            if ($this->identity($c) === $target) {
+                $c->canPublish = $c->moderator || $grant;
+                if (! $c->canPublish) {
+                    $c->media = ['cam' => false, 'mic' => false, 'screen' => false];
+                }
+            }
+        }
+        $this->deliver($room, [
+            'type' => 'floor',
+            'room' => $room,
+            'to' => $target,
+            'by' => $conn->name,
+            'granted' => $grant,
+            'speakers' => array_map('strval', array_keys($this->speakers[$room] ?? [])),
+        ]);
         $this->presence($room);
+    }
+
+    // ------------------------------------------------------------------ WebRTC сигналинг
+
+    private function relayRtc(ChatConnection $conn, array $msg, string $room): void
+    {
+        if ($conn->room !== $room || $conn->userId === null || $conn->kind !== 'rtc') {
+            return;
+        }
+        $to = isset($msg['to']) && is_string($msg['to']) ? Text::sliceUtf16($msg['to'], 64) : '';
+        if ($to === '' || $to === $conn->id) {
+            return;
+        }
+        $target = $this->rooms[$room][$to] ?? null;
+        if ($target === null || $target->kind !== 'rtc') {
+            return;
+        }
+        $type = (string) ($msg['type'] ?? '');
+        $payload = [
+            'type' => $type,
+            'room' => $room,
+            'from' => $conn->id,
+            'fromUserId' => $conn->userId,
+            'fromName' => $conn->name,
+            'fromModerator' => $conn->moderator,
+            'fromCanPublish' => $conn->canPublish,
+        ];
+        if ($type === 'rtc-offer' || $type === 'rtc-answer') {
+            if ($type === 'rtc-offer' && ! $conn->canPublish && ! $target->canPublish) {
+                return;
+            }
+            $sdp = $msg['sdp'] ?? null;
+            if (! is_array($sdp) || ! is_string($sdp['type'] ?? null) || ! is_string($sdp['sdp'] ?? null)) {
+                return;
+            }
+            if (! in_array($sdp['type'], ['offer', 'answer', 'pranswer', 'rollback'], true) || strlen($sdp['sdp']) > 52000) {
+                return;
+            }
+            $payload['sdp'] = ['type' => $sdp['type'], 'sdp' => $sdp['sdp']];
+        } elseif ($type === 'rtc-ice') {
+            $cand = $msg['candidate'] ?? null;
+            if ($cand !== null && (! is_array($cand) || ! is_string($cand['candidate'] ?? null) || strlen($cand['candidate']) > 2048)) {
+                return;
+            }
+            $payload['candidate'] = $cand === null ? null : [
+                'candidate' => $cand['candidate'],
+                'sdpMid' => isset($cand['sdpMid']) && is_string($cand['sdpMid']) ? Text::sliceUtf16($cand['sdpMid'], 64) : null,
+                'sdpMLineIndex' => isset($cand['sdpMLineIndex']) && is_int($cand['sdpMLineIndex']) ? $cand['sdpMLineIndex'] : null,
+                'usernameFragment' => isset($cand['usernameFragment']) && is_string($cand['usernameFragment']) ? Text::sliceUtf16($cand['usernameFragment'], 64) : null,
+            ];
+        } elseif ($type === 'rtc-request') {
+            $payload['reason'] = isset($msg['reason']) && is_string($msg['reason']) ? Text::sliceUtf16($msg['reason'], 32) : 'sync';
+        } else {
+            return;
+        }
+        $target->send($payload);
+    }
+
+    private function updateRtcMedia(ChatConnection $conn, array $msg, string $room): void
+    {
+        if ($conn->room !== $room || $conn->userId === null || $conn->kind !== 'rtc') {
+            return;
+        }
+        $streamId = function ($val): ?string {
+            if (! is_string($val) || $val === '') {
+                return null;
+            }
+
+            return Text::sliceUtf16($val, 64);
+        };
+        $conn->media = $conn->canPublish ? [
+            'cam' => ! empty($msg['cam']),
+            'mic' => ! empty($msg['mic']),
+            'screen' => ! empty($msg['screen']),
+            'camStreamId' => ! empty($msg['cam']) ? $streamId($msg['camStreamId'] ?? null) : null,
+            'screenStreamId' => ! empty($msg['screen']) ? $streamId($msg['screenStreamId'] ?? null) : null,
+        ] : ['cam' => false, 'mic' => false, 'screen' => false, 'camStreamId' => null, 'screenStreamId' => null];
+
+        $this->deliverRtc($room, [
+            'type' => 'rtc-media',
+            'room' => $room,
+            'peerId' => $conn->id,
+            'userId' => $conn->userId,
+            'canPublish' => $conn->canPublish,
+            'media' => $conn->media,
+        ], $conn->id);
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function rtcIceServers(): array
+    {
+        $stuns = array_key_exists('stun_urls', $this->webrtc)
+            ? (array) $this->webrtc['stun_urls']
+            : ['stun:stun.sipnet.ru:3478', 'stun:stun.zadarma.com:3478'];
+        $servers = [];
+        $validStuns = array_values(array_filter(array_map('strval', $stuns), fn (string $u) => $u !== ''));
+        if ($validStuns !== []) {
+            $servers[] = ['urls' => $validStuns];
+        }
+        $turn = isset($this->webrtc['turn_url']) ? trim((string) $this->webrtc['turn_url']) : '';
+        if ($turn !== '') {
+            $entry = ['urls' => $turn];
+            if (! empty($this->webrtc['turn_user'])) {
+                $entry['username'] = (string) $this->webrtc['turn_user'];
+            }
+            if (! empty($this->webrtc['turn_credential'])) {
+                $entry['credential'] = (string) $this->webrtc['turn_credential'];
+            }
+            $servers[] = $entry;
+        }
+
+        return $servers;
+    }
+
+    /** @return array<string, mixed> */
+    private function rtcPeerInfo(ChatConnection $c): array
+    {
+        return [
+            'peerId' => $c->id,
+            'userId' => $c->userId,
+            'name' => $c->name,
+            'role' => $c->role,
+            'moderator' => $c->moderator,
+            'canPublish' => $c->canPublish,
+            'media' => $c->media,
+        ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function rtcPeers(string $room, ?string $exceptId = null): array
+    {
+        $out = [];
+        foreach ($this->rooms[$room] ?? [] as $c) {
+            if ($c->kind === 'rtc' && $c->id !== $exceptId) {
+                $out[] = $this->rtcPeerInfo($c);
+            }
+        }
+
+        return $out;
+    }
+
+    private function deliverRtc(string $room, array $payload, ?string $exceptId = null): void
+    {
+        $recipients = $this->rooms[$room] ?? [];
+        if ($recipients === []) {
+            return;
+        }
+        $json = ChatConnection::encode($payload);
+        foreach ($recipients as $conn) {
+            if ($conn->kind === 'rtc' && $conn->id !== $exceptId) {
+                $conn->sendRaw($json);
+            }
+        }
     }
 
     // ------------------------------------------------------------------ модерация
@@ -573,6 +842,7 @@ final class WebinarHub
             case 'ban':
                 $this->flag($this->banned, $room, $target);
                 $this->saveFlag($room, 'ban', $target, true);
+                unset($this->speakers[$room][$target], $this->hands[$room][$target]);
                 $kicked = array_filter($this->rooms[$room] ?? [], fn (ChatConnection $c) => $this->identity($c) === $target);
                 $this->deliver($room, ['type' => 'mod', 'room' => $room, 'action' => $action, 'target' => $target, 'by' => $conn->name]);
                 foreach ($kicked as $c) {
@@ -661,7 +931,7 @@ final class WebinarHub
 
     private function broadcastPresence(string $room): void
     {
-        $members = array_values($this->rooms[$room] ?? []);
+        $members = array_values(array_filter($this->rooms[$room] ?? [], fn (ChatConnection $c) => $c->kind === 'chat'));
         $count = count($members);
         if ($count > self::PRESENCE_LIST_MAX) {
             // Поимённо — ведущие и поднявшие руку (они нужны всегда), затем остальные в порядке входа; `count` остаётся точным.
@@ -676,8 +946,10 @@ final class WebinarHub
 
     private function roster(string $room): array
     {
+        $chatCount = count(array_filter($this->rooms[$room] ?? [], fn (ChatConnection $c) => $c->kind === 'chat'));
+
         return [
-            'online' => count($this->rooms[$room] ?? []),
+            'online' => $chatCount,
             'muted' => array_map('strval', array_keys($this->muted[$room] ?? [])),
             'banned' => array_map('strval', array_keys($this->banned[$room] ?? [])),
             'hands' => array_map('strval', array_keys($this->hands[$room] ?? [])),
