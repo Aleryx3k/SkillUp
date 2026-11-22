@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>SkillUp · генератор SVG для Figma</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Unbounded:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root { --ink:#14152E; --muted:#5B5E78; --line:#DFE2F0; --bg:#F2F4FB; --cobalt:#2F4BFF; --lemon:#FFE45C; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 "Golos Text", system-ui, sans-serif; }
+  .bar {
+    position:sticky; top:0; z-index:10; display:flex; flex-wrap:wrap; align-items:center; gap:12px;
+    padding:14px 24px; background:#fff; border-bottom:1px solid var(--line);
+  }
+  .bar b { font-family:"Unbounded", sans-serif; font-size:16px; }
+  .bar .chip { background:#E8ECFF; color:var(--cobalt); border-radius:999px; padding:6px 12px; font-size:12px; font-weight:600; }
+  select, button { font:inherit; }
+  select { padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  button {
+    padding:9px 16px; border:0; border-radius:999px; background:var(--cobalt); color:#fff;
+    font-weight:600; cursor:pointer;
+  }
+  button:hover { background:#2238D6; }
+  button.ghost { background:#fff; color:var(--cobalt); border:1.5px solid var(--cobalt); }
+  .wrap { padding:20px 24px 80px; }
+  .note { background:#fff; border:1px solid var(--line); border-radius:14px; padding:14px 18px; margin-bottom:20px; font-size:13px; color:var(--muted); }
+  .note b { color:var(--ink); }
+  .screens { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:20px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+  .card .head { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 12px; border-bottom:1px solid var(--line); }
+  .card .head .name { font-size:13px; font-weight:600; }
+  .card .head a { font-size:12px; color:var(--cobalt); text-decoration:none; font-weight:600; }
+  .card .shot { max-height:340px; overflow:hidden; background:#fff; }
+  .card svg { display:block; width:100%; height:auto; }
+  #log { font:12px ui-monospace, Consolas, monospace; color:var(--muted); white-space:pre-wrap; }
+</style>
+</head>
+<body>
+  <div class="bar">
+    <b SkillUp>SkillUp</b>
+    <span class="chip">SVG для Figma</span>
+    <label>Ширина:
+      <select id="width">
+        <option value="1440">1440 — Desktop</option>
+        <option value="768">768 — Tablet</option>
+        <option value="375">375 — Mobile</option>
+      </select>
+    </label>
+    <button id="all">Скачать все SVG</button>
+    <button class="ghost" id="zipinfo">Как вставить в Figma</button>
+  </div>
+  <div class="wrap">
+    <div class="note">
+      <b>Что это.</b> Страница рисует те же экраны, что собирает плагин, но отдаёт их как <b>SVG</b>:
+      фрейм + прямоугольники + текстовые слои. Файлы можно просто перетащить в Figma — каждый станет
+      фреймом с редактируемыми объектами. Ни плагин, ни Figma Desktop не нужны.<br>
+      <b>Ограничение:</b> в SVG нет auto-layout и вариантов компонентов — только слои, зато живые.
+      Первый раз Chrome спросит «Скачать несколько файлов?» — разрешите.
+    </div>
+    <div id="log"></div>
+    <div class="screens" id="screens"></div>
+  </div>
+const T = {
+  bg: '#F2F4FB', surface: '#FFFFFF', text: '#14152E', muted: '#5B5E78', line: '#DFE2F0',
+  cobalt: '#2F4BFF', cobaltHover: '#2238D6', cobaltSoft: '#E8ECFF', lemon: '#FFE45C',
+  pink: '#D81B7A', pinkSoft: '#FDE7F2', danger: '#C2264B', ok: '#0B5C41', okBg: '#D6F5E8',
+  slate100: '#E9ECF7', slate300: '#C9CDE2', slate400: '#9497B3', slate700: '#33364F'
+};
+
+let OUT = [];
+let WIDTH = 1440;
+
+function el(s) { OUT.push(s); }
+function esc(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function r2(n) { return Math.round(n * 10) / 10; }
+
+const MC = document.createElement('canvas').getContext('2d');
+function measure(str, size, weight, family) {
+  MC.font = weight + ' ' + size + 'px "' + family + '", sans-serif';
+  return MC.measureText(String(str)).width;
+}
+function wrapLines(str, maxW, size, weight, family) {
+  const words = String(str).split(/\s+/);
+  const lines = [];
+  let line = '';
+  for (let i = 0; i < words.length; i++) {
+    const test = line ? line + ' ' + words[i] : words[i];
+    if (!line || measure(test, size, weight, family) <= maxW) line = test;
+    else { lines.push(line); line = words[i]; }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function cur(x, y, w) { return { x: x, y: y, w: w }; }
+
+function rect(c, o) {
+  const h = o.h;
+  const w = o.w === undefined ? c.w : o.w;
+  let s = '<rect x="' + r2(c.x + (o.dx || 0)) + '" y="' + r2(c.y) + '" width="' + r2(w) + '" height="' + r2(h) + '"';
+  s += ' fill="' + (o.fill || 'none') + '"';
+  if (o.radius) s += ' rx="' + o.radius + '"';
+  if (o.stroke) s += ' stroke="' + o.stroke + '" stroke-width="' + (o.strokeWidth || 1) + '"';
+  el(s + '/>');
+  c.y += h + (o.mb || 0);
+  return h;
+}
+
+function text(c, str, o) {
+  o = o || {};
+  const size = o.size || 15;
+  const family = o.display ? 'Unbounded' : 'Golos Text';
+  const weight = o.weight || (o.display ? 700 : 400);
+  const lh = o.line ? size * o.line / 100 : size * 1.4;
+  const maxW = o.w || c.w;
+  const lines = o.nowrap ? [String(str)] : wrapLines(str, maxW, size, weight, family);
+  const color = o.color || T.text;
+  const x = c.x + (o.dx || 0);
+  let inner = '';
+  for (let i = 0; i < lines.length; i++) {
+    let lx = x;
+    if (o.center) lx = x + Math.max(0, (maxW - measure(lines[i], size, weight, family)) / 2);
+    inner += '<tspan x="' + r2(lx) + '" y="' + r2(c.y + i * lh + size * 0.82) + '">' + esc(lines[i]) + '</tspan>';
+  }
+  el('<text font-family="' + family + '" font-size="' + size + '" font-weight="' + weight + '" fill="' + color + '">' + inner + '</text>');
+  const h = lines.length * lh;
+  c.y += h + (o.mb || 0);
+  return h;
+}
+
+function row(c, items, o) {
+  o = o || {};
+  const gap = o.gap || 0;
+  let fixed = 0, grows = 0;
+  for (let i = 0; i < items.length; i++) {
+    if (items[i].w === 'grow') grows++; else fixed += items[i].w;
+  }
+  const avail = c.w - gap * (items.length - 1) - fixed;
+  const growW = grows > 0 ? Math.max(1, avail / grows) : 0;
+  let x = c.x, maxH = 0;
+  for (let i = 0; i < items.length; i++) {
+    const w = items[i].w === 'grow' ? growW : items[i].w;
+    const sub = { x: x, y: c.y, w: w };
+    items[i].draw(sub);
+    if (sub.y - c.y > maxH) maxH = sub.y - c.y;
+    x += w + gap;
+  }
+  c.y += maxH + (o.mb || 0);
+  return maxH;
+}
+
+function grid(c, items, cols, gap, drawCell) {
+  for (let start = 0; start < items.length; start += cols) {
+    const slice = items.slice(start, start + cols);
+    row(c, slice.map(function (it, i) {
+      return { w: 'grow', draw: function (sub) { drawCell(sub, it, i); } };
+    }), { gap: gap, mb: gap });
+  }
+}
+
+function button(c, label, kind, o) {
+  o = o || {};
+  const size = o.size || 13;
+  const padX = o.padX || 18;
+  const h = o.h || 40;
+  const w = measure(label, size, 600, 'Golos Text') + padX * 2;
+  const styles = {
+    primary: { fill: T.cobalt, color: '#FFFFFF' },
+    outline: { fill: '#FFFFFF', color: T.cobalt, stroke: T.cobalt },
+    lemon: { fill: T.lemon, color: T.text },
+    ghost: { fill: null, color: T.text },
+    onCobalt: { fill: null, color: '#FFFFFF' }
+  }[kind || 'primary'];
+  if (styles.fill) {
+    let s = '<rect x="' + r2(c.x) + '" y="' + r2(c.y) + '" width="' + r2(w) + '" height="' + h +
+      '" rx="' + (h / 2) + '" fill="' + styles.fill + '"';
+    if (styles.stroke) s += ' stroke="' + styles.stroke + '" stroke-width="1.5"';
+    el(s + '/>');
+  }
+  el('<text x="' + r2(c.x + w / 2) + '" y="' + r2(c.y + h / 2 + size * 0.36) +
+    '" text-anchor="middle" font-family="Golos Text" font-size="' + size + '" font-weight="600" fill="' +
+    styles.color + '">' + esc(label) + '</text>');
+  if (o.advance !== false) c.x += w + (o.mb === undefined ? 12 : o.mb);
+  return w;
+}
+
+function badge(c, label, view, o) {
+  const size = 11;
+  const h = 24;
+  const styles = {
+    cobalt: { fill: T.cobaltSoft, color: T.cobalt },
+    pink: { fill: T.pinkSoft, color: T.pink },
+    ok: { fill: T.okBg, color: T.ok },
+    ink: { fill: T.slate100, color: T.text }
+  }[view || 'cobalt'];
+  const w = measure(label, size, 600, 'Golos Text') + 20;
+  el('<rect x="' + r2(c.x) + '" y="' + r2(c.y) + '" width="' + r2(w) + '" height="' + h +
+    '" rx="' + (h / 2) + '" fill="' + styles.fill + '"/>');
+  el('<text x="' + r2(c.x + w / 2) + '" y="' + r2(c.y + h / 2 + size * 0.36) +
+    '" text-anchor="middle" font-family="Golos Text" font-size="' + size + '" font-weight="600" fill="' +
+    styles.color + '">' + esc(label) + '</text>');
+  c.x += w + (o && o.mb !== undefined ? o.mb : 8);
+  return w;
+}
+
+function card(c, o) {
+  const inner = { x: c.x + o.pl, y: c.y + o.pt, w: (o.w || c.w) - o.pl - o.pr };
+  return inner;
+}
+
+// Группа: сначала рисуем содержимое «в буфер», потом под него подкладываем фон
+function group(c, o, draw) {
+  o = o || {};
+  const prev = OUT;
+  OUT = [];
+  const pl = o.pl || 0, pr = o.pr || 0, pt = o.pt || 0, pb = o.pb || 0;
+  const inner = { x: c.x + pl, y: c.y + pt, w: (o.w || c.w) - pl - pr };
+  draw(inner);
+  const contentH = inner.y - (c.y + pt);
+  const kids = OUT;
+  OUT = prev;
+  const h = o.h || Math.ceil(contentH + pt + pb);
+  if (o.fill || o.stroke) {
+    let s = '<rect x="' + r2(c.x) + '" y="' + r2(c.y) + '" width="' + r2(o.w || c.w) + '" height="' + h + '"';
+    s += ' fill="' + (o.fill || 'none') + '"';
+    if (o.radius) s += ' rx="' + o.radius + '"';
+    if (o.stroke) s += ' stroke="' + o.stroke + '" stroke-width="' + (o.strokeWidth || 1) + '"';
+    el(s + '/>');
+  }
+  if (kids.length) el('<g id="' + esc(o.name || 'block') + '">' + kids.join('') + '</g>');
+  c.y += h + (o.mb || 0);
+  return h;
+}
+
+function logo(c) {
+  const skillW = measure('Skill', 20, 700, 'Unbounded');
+  const upW = measure('Up', 20, 700, 'Unbounded') + 8;
+  const y = c.y + 4;
+  el('<text x="' + r2(c.x) + '" y="' + r2(y + 20) + '" font-family="Unbounded" font-size="20" font-weight="700" fill="' + T.text + '">Skill</text>');
+  el('<rect x="' + r2(c.x + skillW) + '" y="' + r2(y - 2) + '" width="' + r2(upW) + '" height="27" rx="5" fill="' + T.lemon + '"/>');
+  el('<text x="' + r2(c.x + skillW + 4) + '" y="' + r2(y + 20) + '" font-family="Unbounded" font-size="20" font-weight="700" fill="' + T.text + '">Up</text>');
+  c.y += 32;
+}
+
+function bHeader(c, ctx) {
+  const nav = ['Возможности', 'Как это работает', 'Курсы', 'Преподаватели', 'Контакты'];
+  const wLogin = measure('Войти', 13, 600, 'Golos Text') + 36;
+  const wStart = measure('Начать учиться', 13, 600, 'Golos Text') + 36;
+  const rightW = 32 + 12 + (ctx.mobile ? 0 : wLogin + 12) + wStart;
+
+  group(c, { name: 'Шапка', fill: T.surface, pl: ctx.pad, pr: ctx.pad, pt: 16, pb: 16, h: 72 }, function (i) {
+    row(i, [
+      { w: 128, draw: function (s) { logo(s); } },
+      { w: 'grow', draw: function (s) {
+          if (ctx.tablet) return;
+          const bc = { x: s.x, y: s.y + 6, w: s.w };
+          for (let k = 0; k < nav.length; k++) {
+            const w = measure(nav[k], 14, 600, 'Golos Text');
+            el('<text x="' + r2(bc.x) + '" y="' + r2(bc.y + 18) + '" font-family="Golos Text" font-size="14" font-weight="600" fill="' + T.muted + '">' + esc(nav[k]) + '</text>');
+            bc.x += w + 22;
+          }
+        } },
+      { w: rightW, draw: function (s) {
+          const bc = { x: s.x, y: s.y + 4, w: s.w };
+          el('<rect x="' + r2(bc.x) + '" y="' + r2(bc.y) + '" width="32" height="32" rx="16" fill="' + T.slate100 + '"/>');
+          bc.x += 44;
+          if (!ctx.mobile) button(bc, 'Войти', 'outline');
+          button(bc, 'Начать учиться', 'primary');
+        } }
+    ], { gap: 0 });
+  });
+}
+
+function bHeroArt(c) {
+  const bc = { x: c.x, y: c.y, w: c.w };
+  badge(bc, 'Тест пройден', 'ok', { mb: 10 });
+  const b2 = { x: c.x + c.w - 160, y: c.y, w: 160 };
+  badge(b2, 'Семинар сегодня', 'cobalt');
+  const bars = [[110, '#DFE2F0'], [170, '#B9C3FF'], [230, T.cobalt], [280, T.lemon]];
+  const bw = 84;
+  const gap = 14;
+  const base = c.y + 40 + 290;
+  for (let k = 0; k < bars.length; k++) {
+    el('<rect x="' + r2(c.x + k * (bw + gap)) + '" y="' + r2(base - bars[k][0]) + '" width="' + bw +
+      '" height="' + bars[k][0] + '" rx="12" fill="' + bars[k][1] + '"/>');
+  }
+  c.y = base + 8;
+}
+
+function bHero(c, ctx) {
+  group(c, { name: 'Первый экран', pl: ctx.pad, pr: ctx.pad, pt: 48, pb: 48 }, function (i) {
+    row(i, [
+      { w: 'grow', draw: function (s) {
+          text(s, 'Платформа онлайн-обучения для студентов', { size: 13, weight: 600, color: T.cobalt, mb: 16 });
+          text(s, 'Учись по ступеням — расти с каждым занятием', {
+            display: true, size: ctx.mobile ? 30 : 46, line: 115, mb: 18
+          });
+          text(s, 'Курсы, семинары, тесты и задания в одном месте. Учитесь в своём темпе, проверяйте знания и получайте сертификаты.', {
+            size: 16, line: 160, color: T.muted, mb: 26
+          });
+          const bc = { x: s.x, y: s.y, w: s.w };
+          button(bc, 'Начать учиться →', 'primary');
+          if (!ctx.mobile) button(bc, 'У меня есть аккаунт', 'outline');
+          s.y = bc.y + 40;
+        } },
+      { w: ctx.tablet ? 0 : 420, draw: function (s) { if (!ctx.tablet) bHeroArt(s); } }
+    ], { gap: 40 });
+  });
+}
+
+function bStats(c, ctx, items) {
+  group(c, { name: 'Цифры', pl: ctx.pad, pr: ctx.pad, pb: 40 }, function (i) {
+    grid(i, items, ctx.mobile ? 1 : 3, 16, function (s, it) {
+      group(s, { name: 'Показатель — ' + it[0], fill: T.surface, radius: 16, pl: 24, pr: 24, pt: 24, pb: 24 }, function (k) {
+        text(k, it[0], { display: true, size: 34, color: T.cobalt, mb: 6 });
+        text(k, it[1], { size: 13, color: T.muted });
+      });
+    });
+  });
+}
+
+function bFeatures(c, ctx) {
+  const items = [
+    ['Курсы и записи', 'Уроки по порядку, видео и материалы в одном месте.', T.cobaltSoft],
+    ['Интерактивные тесты', 'Проверьте себя после каждой темы и сразу видите результат.', '#FFF3B8'],
+    ['Вебинары и семинары', 'Живые занятия с преподавателем и чатом прямо в браузере.', T.pinkSoft],
+    ['Домашние задания', 'Сдавайте работы и получайте проверку с комментариями.', T.cobaltSoft],
+    ['Сертификаты', 'Документ по итогам курса с проверкой подлинности.', '#FFF3B8'],
+    ['Рейтинг', 'Следите за своим прогрессом и местом среди студентов.', T.pinkSoft]
+  ];
+  group(c, { name: 'Всё для учёбы', pl: ctx.pad, pr: ctx.pad, pb: 48 }, function (i) {
+    text(i, 'Всё для учёбы', { display: true, size: ctx.mobile ? 24 : 32, mb: 8 });
+    text(i, 'От первого урока до сертификата — без лишних сервисов.', { size: 15, color: T.muted, mb: 24 });
+    grid(i, items, ctx.mobile ? 1 : (ctx.tablet ? 2 : 3), 16, function (s, it) {
+      group(s, { name: 'Карточка — ' + it[0], fill: T.surface, radius: 16, pl: 24, pr: 24, pt: 24, pb: 24 }, function (k) {
+        rect(k, { w: 40, h: 40, radius: 12, fill: it[2], mb: 14 });
+        text(k, it[0], { size: 16, weight: 600, mb: 6 });
+        text(k, it[1], { size: 13, color: T.muted });
+      });
+    });
+  });
+}
+
+
+
+</body>
+</html>

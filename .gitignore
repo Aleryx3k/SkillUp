@@ -1,0 +1,39 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+skillup2/storage/*.key
+
+# Dependencies
+skillup2/vendor/
+skillup2/node_modules/
+skillup2/public/build/
+skillup2/public/hot
+skillup2/public/storage
+
+# Runtime storage & caches
+skillup2/storage/app/*
+!skillup2/storage/app/.gitignore
+skillup2/storage/framework/cache/*
+!skillup2/storage/framework/cache/.gitignore
+skillup2/storage/framework/sessions/*
+!skillup2/storage/framework/sessions/.gitignore
+skillup2/storage/framework/views/*
+!skillup2/storage/framework/views/.gitignore
+skillup2/storage/logs/*
+!skillup2/storage/logs/.gitignore
+skillup2/.phpunit.result.cache
+skillup2/.phpunit.cache/
+*.log
+
+# Presentation build artifacts (temporary previews & caches)
+presentation/build/previews/
+presentation/build/previews_pptx/
+presentation/build/__pycache__/
+presentation/build/_staged_*
+
+# OS / IDE noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

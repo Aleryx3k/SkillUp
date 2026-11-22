@@ -1,0 +1,9 @@
+# Корень сайта = корень проекта. Всё, что снаружи, отправляется в public/, поэтому .env, vendor, app, storage
+# и остальные служебные каталоги по HTTP недоступны (такой путь в public/ не существует и приведёт на index.html).
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^public/ - [L]
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>

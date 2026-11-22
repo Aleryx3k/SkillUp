@@ -1,0 +1,1102 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SkillUp — Рекламная карточка платформы: IT- и дизайн-курсы с практикой и QR-сертификатом</title>
+<meta name="description" content="SkillUp — единая платформа онлайн-обучения: видео HLS с автосубтитрами Whisper, тесты 4 форматов, браузерные тренажёры, живые вебинары до 500 мест и PDF-сертификат с QR-кодом.">
+<meta property="og:title" content="SkillUp — Профессия через практику в одной платформе">
+<meta property="og:description" content="Курсы по Python, React, SQL, Git и UI/UX в Figma: автотесты, тренажёры, живые разборы и официальный QR-сертификат.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#2F4BFF">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23FFE45C'/%3E%3Ctext x='32' y='44' font-family='sans-serif' font-weight='800' font-size='26' text-anchor='middle' fill='%2314152E'%3EUp%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700;800&family=Unbounded:wght@500;700;800&display=swap" rel="stylesheet">
+<script>
+  try {
+    var saved = localStorage.getItem('skillup_theme');
+    if (saved !== 'light' && saved !== 'dark') {
+      saved = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+    document.documentElement.dataset.theme = saved;
+  } catch (e) {}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "EducationalOrganization",
+  "name": "Образовательный центр «SkillUp»",
+  "email": "info@skillup.ru",
+  "telephone": "+7 (000) 000-00-00",
+  "address": { "@type": "PostalAddress", "addressCountry": "RU" },
+  "description": "Образовательная платформа для изучения программирования и UI/UX-дизайна с интерактивными тренажёрами, тестами 4 форматов, вебинарами и QR-сертификатами."
+}
+</script>
+<style>
+  :root {
+    --canvas: 234 238 249;
+    --surface: 255 255 255;
+    --surface-soft: 245 247 253;
+    --border: 218 223 240;
+    --border-strong: 193 200 226;
+    --ink: 20 21 46;
+    --muted: 91 94 120;
+    --subtle: 138 142 168;
+    --cobalt: 47 75 255;
+    --cobalt-hover: 34 56 214;
+    --cobalt-soft: 232 236 255;
+    --link: 47 75 255;
+    --lemon: #FFE45C;
+    --lemon-ink: #14152E;
+    --dark-card: #14152E;
+    --dark-card-text: #F4F5FC;
+    --pink: 216 27 122;
+    --pink-soft: 253 231 242;
+    --ok-bg: 214 245 232;
+    --ok-fg: 11 92 65;
+    --err-bg: 254 226 232;
+    --err-fg: 194 38 75;
+    --shadow-poster: 0 28px 70px rgba(20, 21, 46, .12), 0 4px 16px rgba(47, 75, 255, .08);
+    --shadow-tile: 0 12px 32px rgba(20, 21, 46, .06);
+  }
+
+  :root[data-theme="dark"] {
+    --canvas: 11 12 24;
+    --surface: 23 25 50;
+    --surface-soft: 30 33 64;
+    --border: 44 48 82;
+    --border-strong: 64 70 114;
+    --ink: 241 242 251;
+    --muted: 168 172 204;
+    --subtle: 126 131 168;
+    --cobalt: 69 96 255;
+    --cobalt-hover: 92 118 255;
+    --cobalt-soft: 29 35 80;
+    --link: 143 163 255;
+    --dark-card: #0E1023;
+    --dark-card-text: #F4F5FC;
+    --pink: 244 114 182;
+    --pink-soft: 58 24 48;
+    --ok-bg: 17 61 49;
+    --ok-fg: 143 227 190;
+    --err-bg: 76 24 40;
+    --err-fg: 255 143 168;
+    --shadow-poster: 0 32px 80px rgba(0, 0, 0, .48);
+    --shadow-tile: 0 14px 36px rgba(0, 0, 0, .28);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background:
+      radial-gradient(900px 440px at 85% -10%, rgba(47, 75, 255, .14), transparent 70%),
+      radial-gradient(700px 380px at 8% 12%, rgba(255, 228, 92, .16), transparent 65%),
+      rgb(var(--canvas));
+    color: rgb(var(--ink));
+    font-family: 'Golos Text', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    font-size: 15.5px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  [hidden] { display: none !important; }
+  a { color: inherit; text-decoration: none; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid rgb(var(--link)); outline-offset: 2px; }
+
+  .font-display { font-family: 'Unbounded', 'Golos Text', sans-serif; }
+  .tabular { font-variant-numeric: tabular-nums; }
+
+  /* Card Canvas Container */
+  .deck {
+    width: 100%;
+    max-width: 1140px;
+    margin: 0 auto;
+    padding: 18px 20px 56px;
+    display: grid;
+    gap: 20px;
+  }
+
+  /* Minimal Utility Strip Above Ad Card (Not a site navbar!) */
+  .utility-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 6px 4px;
+  }
+  .utility-left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .utility-right { display: flex; align-items: center; gap: 8px; }
+
+  .wordmark {
+    display: inline-flex; align-items: baseline; gap: .12em;
+    font-family: 'Unbounded', 'Golos Text', sans-serif;
+    font-weight: 800; letter-spacing: -.04em; line-height: 1;
+    color: rgb(var(--ink)); font-size: 22px;
+  }
+  .wordmark-up {
+    border-radius: .22em; background: var(--lemon); color: var(--lemon-ink);
+    padding: .04em .22em .08em;
+  }
+
+  /* Buttons & Pills */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    border-radius: 12px; border: 1px solid transparent;
+    font-weight: 700; cursor: pointer; white-space: nowrap;
+    transition: transform .15s ease, background-color .15s ease, border-color .15s ease, box-shadow .15s ease;
+  }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  .btn-sm { padding: 8px 13px; font-size: 13px; border-radius: 10px; }
+  .btn-md { padding: 11px 18px; font-size: 14px; }
+  .btn-lg { padding: 13px 22px; font-size: 15px; border-radius: 14px; }
+
+  .btn-primary {
+    background: rgb(var(--cobalt)); color: #fff;
+    box-shadow: 0 10px 24px rgba(47, 75, 255, .26);
+  }
+  .btn-primary:hover:not(:disabled) { background: rgb(var(--cobalt-hover)); }
+  .btn-lemon { background: var(--lemon); color: var(--lemon-ink); }
+  .btn-lemon:hover:not(:disabled) { filter: brightness(.95); }
+  .btn-outline {
+    background: rgb(var(--surface)); color: rgb(var(--ink));
+    border-color: rgb(var(--border-strong));
+  }
+  .btn-outline:hover:not(:disabled) { border-color: rgb(var(--link)); color: rgb(var(--link)); }
+  .btn-ghost { background: transparent; color: rgb(var(--muted)); }
+  .btn-ghost:hover:not(:disabled) { background: rgb(var(--surface)); color: rgb(var(--ink)); }
+  .btn-dark { background: #14152E; color: #FFFFFF; }
+  .btn-dark:hover:not(:disabled) { background: #1E2146; }
+
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    background: rgb(var(--cobalt-soft)); color: rgb(var(--link));
+  }
+  .pill-lm { background: var(--lemon); color: var(--lemon-ink); }
+  .pill-pk { background: rgb(var(--pink-soft)); color: rgb(var(--pink)); }
+  .pill-ok { background: rgb(var(--ok-bg)); color: rgb(var(--ok-fg)); }
+  .pill-soft { background: rgb(var(--surface-soft)); color: rgb(var(--muted)); border: 1px solid rgb(var(--border)); }
+
+  :root[data-theme="light"] .theme-moon { display: none; }
+  :root[data-theme="dark"] .theme-sun { display: none; }
+
+  .lnk { color: rgb(var(--link)); font-weight: 700; }
+  .lnk:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+  /* 1. MASTER ADVERTISING POSTER CARD */
+  .poster-card {
+    background: rgb(var(--surface));
+    border: 1px solid rgb(var(--border));
+    border-radius: 28px;
+    box-shadow: var(--shadow-poster);
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr);
+  }
+  .poster-copy {
+    padding: 34px 36px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 22px;
+  }
+  .poster-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+  .poster-title {
+    margin: 14px 0 0;
+    font-family: 'Unbounded', 'Golos Text', sans-serif;
+    font-size: clamp(1.65rem, 3.1vw, 2.55rem);
+    font-weight: 800;
+    line-height: 1.12;
+    letter-spacing: -.03em;
+  }
+  .poster-mark {
+    display: inline-block;
+    background: var(--lemon);
+    color: var(--lemon-ink);
+    border-radius: 10px;
+    padding: 0 .22em .05em;
+  }
+  .poster-lead {
+    margin: 14px 0 0;
+    color: rgb(var(--muted));
+    font-size: 1rem;
+    max-width: 520px;
+  }
+  .poster-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    padding-top: 16px;
+    border-top: 1px dashed rgb(var(--border-strong));
+  }
+  .metric-box {
+    padding: 10px 10px;
+    border-radius: 14px;
+    background: rgb(var(--surface-soft));
+    border: 1px solid rgb(var(--border));
+  }
+  .metric-box strong {
+    display: block;
+    font-family: 'Unbounded', 'Golos Text', sans-serif;
+    font-size: 1.25rem;
+    line-height: 1.1;
+    color: rgb(var(--link));
+  }
+  .metric-box span {
+    display: block;
+    margin-top: 4px;
+    font-size: 11.5px;
+    color: rgb(var(--muted));
+    line-height: 1.25;
+  }
+  .poster-ctas {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .poster-stage {
+    position: relative;
+    background:
+      radial-gradient(circle at 80% 15%, rgba(255, 228, 92, .28), transparent 45%),
+      linear-gradient(145deg, #2F4BFF 0%, #17216B 100%);
+    padding: 28px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 16px;
+    color: #fff;
+  }
+  .stage-badge-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  }
+  .stage-frame {
+    position: relative;
+    border-radius: 18px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, .24);
+    box-shadow: 0 20px 44px rgba(10, 14, 48, .42);
+    background: #F2F4FB;
+  }
+  .stage-frame img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .stage-strip {
+    display: flex; flex-wrap: wrap; gap: 8px;
+  }
+  .stage-chip {
+    background: rgba(255, 255, 255, .14);
+    border: 1px solid rgba(255, 255, 255, .22);
+    color: #fff;
+    padding: 6px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    backdrop-filter: blur(6px);
+  }
+
+  /* 2. BENTO PROMO TILES (Div.pro-style high-contrast product cards) */
+  .bento-grid {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .tile {
+    border-radius: 24px;
+    padding: 24px;
+    border: 1px solid rgb(var(--border));
+    background: rgb(var(--surface));
+    box-shadow: var(--shadow-tile);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .tile-cobalt {
+    background: linear-gradient(150deg, #2F4BFF 0%, #1F35C8 100%);
+    color: #fff;
+    border-color: rgba(255, 255, 255, .16);
+  }
+  .tile-ink {
+    background: var(--dark-card);
+    color: var(--dark-card-text);
+    border-color: rgba(255, 255, 255, .1);
+  }
+  .tile-lemon {
+    background: var(--lemon);
+    color: var(--lemon-ink);
+    border-color: rgba(20, 21, 46, .12);
+  }
+  .span-7 { grid-column: span 7; }
+  .span-5 { grid-column: span 5; }
+  .span-4 { grid-column: span 4; }
+  .span-6 { grid-column: span 6; }
+  .span-12 { grid-column: span 12; }
+
+  .tile-title {
+    margin: 0;
+    font-family: 'Unbounded', 'Golos Text', sans-serif;
+    font-size: 1.08rem;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+  .tile-desc {
+    margin: 6px 0 0;
+    font-size: 13.8px;
+    opacity: .88;
+  }
+
+  /* Mini interactive quiz inside Tile 1 */
+  .mini-quiz-opts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .mini-opt {
+    border: 1px solid rgba(255, 255, 255, .26);
+    background: rgba(255, 255, 255, .12);
+    color: #fff;
+    border-radius: 12px;
+    padding: 9px 10px;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+    text-align: center;
+    transition: background-color .15s ease, border-color .15s ease;
+  }
+  .mini-opt:hover { background: rgba(255, 255, 255, .22); }
+  .mini-opt.is-ok { background: #14B87A; border-color: #8FE3BE; color: #06281C; }
+  .mini-opt.is-no { background: #E11D48; border-color: #FDA4AF; color: #fff; }
+
+  /* 3. COURSE AD SHOWCASE DECK */
+  .showcase-card {
+    background: rgb(var(--surface));
+    border: 1px solid rgb(var(--border));
+    border-radius: 26px;
+    padding: 26px;
+    box-shadow: var(--shadow-tile);
+  }
+  .showcase-head {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+    margin-bottom: 18px;
+  }
+  .filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .filter-pill {
+    padding: 7px 14px; border-radius: 999px; border: 1px solid rgb(var(--border));
+    background: rgb(var(--surface-soft)); color: rgb(var(--muted));
+    font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+  .filter-pill[aria-pressed="true"] {
+    background: rgb(var(--cobalt)); border-color: rgb(var(--cobalt)); color: #fff;
+  }
+  .input {
+    width: 100%; border-radius: 12px;
+    border: 1px solid rgb(var(--border-strong));
+    background: rgb(var(--surface-soft)); color: rgb(var(--ink));
+    padding: 10px 13px; font-size: 14px;
+  }
+  .input::placeholder { color: rgb(var(--subtle)); }
+  .input:focus {
+    outline: none; border-color: rgb(var(--link));
+    background: rgb(var(--surface));
+    box-shadow: 0 0 0 3px rgb(var(--cobalt-soft));
+  }
+
+  .courses-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .ad-course {
+    border: 1px solid rgb(var(--border));
+    border-radius: 20px;
+    background: rgb(var(--surface-soft));
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+  }
+  .ad-course:hover {
+    transform: translateY(-3px);
+    border-color: rgb(var(--link));
+    box-shadow: var(--shadow-tile);
+  }
+  .ad-course-cover {
+    position: relative;
+    aspect-ratio: 16 / 8.5;
+    overflow: hidden;
+    background: #14152E;
+  }
+  .ad-course-cover img {
+    width: 100%; height: 100%; object-fit: cover; display: block;
+  }
+  .ad-course-badge {
+    position: absolute; left: 12px; top: 12px;
+  }
+  .ad-course-body {
+    padding: 16px 18px 18px;
+    display: flex; flex-direction: column; gap: 8px; flex: 1;
+  }
+  .ad-course-title {
+    margin: 0;
+    font-family: 'Unbounded', 'Golos Text', sans-serif;
+    font-size: .98rem; font-weight: 700; line-height: 1.28;
+  }
+  .ad-course-desc {
+    margin: 0; font-size: 13.5px; color: rgb(var(--muted)); flex: 1;
+  }
+  .ad-course-meta {
+    font-size: 12.5px; color: rgb(var(--muted));
+    padding-top: 8px; border-top: 1px solid rgb(var(--border));
+  }
+  .ad-course-btns {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px;
+  }
+
+  /* 4. CERTIFICATE VERIFIER STRIP + ACTION LEAD CARD */
+  .action-card {
+    border-radius: 28px;
+    overflow: hidden;
+    border: 1px solid rgb(var(--border));
+    background: rgb(var(--surface));
+    box-shadow: var(--shadow-poster);
+    display: grid;
+    grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr);
+  }
+  .action-promo {
+    background: linear-gradient(155deg, #14152E 0%, #2436B8 100%);
+    color: #fff;
+    padding: 30px;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 18px;
+  }
+  .action-art {
+    border-radius: 16px;
+    background: rgba(255, 255, 255, .07);
+    border: 1px solid rgba(255, 255, 255, .14);
+    padding: 10px;
+    display: flex; align-items: center; gap: 14px;
+  }
+  .action-art img { width: 112px; height: auto; flex: 0 0 auto; border-radius: 10px; }
+  .review-quote {
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, .1);
+    border: 1px solid rgba(255, 255, 255, .16);
+    font-size: 13.5px;
+  }
+  .action-form-wrap { padding: 30px; display: flex; flex-direction: column; gap: 14px; }
+  .form-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+  .verify-row {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+  }
+  .verify-inputs { display: flex; gap: 8px; flex: 1 1 320px; max-width: 440px; }
+
+  /* Card Footer */
+  .deck-footer {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 8px 6px 0; font-size: 13px; color: rgb(var(--muted));
+  }
+  .deck-footer-links { display: flex; flex-wrap: wrap; gap: 14px; }
+  .deck-footer-links a:hover { color: rgb(var(--link)); }
+
+  @media (max-width: 980px) {
+    .poster-card, .action-card { grid-template-columns: 1fr; }
+    .poster-copy, .poster-stage, .action-promo, .action-form-wrap { padding: 24px; }
+    .span-7, .span-5, .span-4, .span-6 { grid-column: span 12; }
+    .courses-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 640px) {
+    .deck { padding: 12px 12px 40px; gap: 14px; }
+    .poster-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .courses-grid, .form-2, .mini-quiz-opts { grid-template-columns: 1fr; }
+    .verify-inputs { flex-direction: column; }
+    .hide-xs { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    * { transition-duration: .001ms !important; }
+  }
+</style>
+</head>
+<body>
+<main class="deck">
+  <!-- Компактная строка статуса над рекламной карточкой (не сайт-меню) -->
+  <div class="utility-bar">
+    <div class="utility-left">
+      <a href="#top" id="top" aria-label="SkillUp — рекламная карточка">
+        <span class="wordmark">Skill<span class="wordmark-up">Up</span></span>
+      </a>
+      <span class="pill pill-soft hide-xs">Промо-карточка образовательной платформы</span>
+    </div>
+    <div class="utility-right">
+      <button type="button" id="theme-toggle" class="btn btn-outline btn-sm" aria-label="Переключить светлую и тёмную тему">
+        <svg class="theme-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>
+        <svg class="theme-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+      </button>
+      <a href="/login" class="btn btn-outline btn-sm">Войти</a>
+      <a href="/catalog" class="btn btn-primary btn-sm">На сайт →</a>
+    </div>
+  </div>
+
+  <!-- 1. ГЛАВНАЯ РЕКЛАМНАЯ КАРТОЧКА ПЛАТФОРМЫ -->
+  <section class="poster-card" aria-label="Рекламная карточка SkillUp">
+    <div class="poster-copy">
+      <div>
+        <div class="poster-tags">
+          <span class="pill pill-pk">IT &amp; UI/UX-дизайн</span>
+          <span class="pill pill-lm">Доступ в кабинет сразу после входа</span>
+        </div>
+        <h1 class="poster-title">
+          SkillUp — <span class="poster-mark">практика, код</span><br>и QR-диплом в одном окне
+        </h1>
+        <p class="poster-lead">
+          Видеоуроки с автосубтитрами, тесты 4 форматов без списывания, 4 браузерных тренажёра, живые вебинары с чатом и официальный PDF-сертификат для работодателей.
+        </p>
+      </div>
+
+      <div class="poster-metrics" aria-label="Ключевые показатели платформы">
+        <div class="metric-box">
+          <strong class="tabular">4</strong>
+          <span>вида тестов с автопроверкой</span>
+        </div>
+        <div class="metric-box">
+          <strong class="tabular">500</strong>
+          <span>мест в вебинаре и чате</span>
+        </div>
+        <div class="metric-box">
+          <strong class="tabular">4</strong>
+          <span>тренажёра в браузере</span>
+        </div>
+        <div class="metric-box">
+          <strong class="tabular">QR</strong>
+          <span>PDF-диплом с проверкой</span>
+        </div>
+      </div>
+
+      <div class="poster-ctas">
+        <a href="/login?mode=register" class="btn btn-primary btn-lg">Попробовать бесплатно</a>
+        <a href="#lead-card" class="btn btn-lemon btn-lg">Подобрать курс</a>
+        <a href="/catalog" class="btn btn-outline btn-lg">Каталог</a>
+      </div>
+    </div>
+
+    <div class="poster-stage">
+      <div class="stage-badge-row">
+        <span class="pill pill-lm">Внутри личного кабинета</span>
+        <span class="stage-chip">Python · React · SQL · Git · Figma</span>
+      </div>
+      <div class="stage-frame">
+        <img src="/img/hero-dashboard.svg" alt="Интерфейс личного кабинета SkillUp: прогресс курса, тесты и сертификат" width="640" height="480">
+      </div>
+      <div class="stage-strip">
+        <span class="stage-chip">HLS AES-128 видео</span>
+        <span class="stage-chip">Субтитры Whisper</span>
+        <span class="stage-chip">XP и 6 уровней</span>
+        <span class="stage-chip">2FA TOTP</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. BENTO-ПЛИТКИ: ПОЧЕМУ ЭТО ПРОДАЁТ -->
+  <section class="bento-grid" aria-label="Рекламные преимущества SkillUp">
+    <!-- Карточка 1: Кобальт + живая проверка вопроса -->
+    <article class="tile tile-cobalt span-7">
+      <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+          <span class="pill pill-lm">Интерактив прямо сейчас</span>
+          <span id="mini-xp" class="pill" style="background:rgba(255,255,255,.18);color:#fff">+0 XP</span>
+        </div>
+        <h2 class="tile-title" style="margin-top:12px">Умные тесты и тренажёры вместо скучного зубрежа</h2>
+        <p class="tile-desc">4 типа вопросов (один ответ, несколько, пары, ввод текста) с эталонами на сервере + тренажёры на порядок кода, поиск багов, контраст WCAG и баланс скобок.</p>
+      </div>
+      <div>
+        <div style="font-size:13px;font-weight:700;margin-bottom:8px;opacity:.92">Проверьте себя: что вернёт <code style="background:rgba(20,21,46,.35);padding:2px 6px;border-radius:6px">len([1, 2, 3, 4])</code>?</div>
+        <div class="mini-quiz-opts" id="mini-quiz">
+          <button type="button" class="mini-opt" data-ok="0">3 (индексы)</button>
+          <button type="button" class="mini-opt" data-ok="1">4 элемента ✓</button>
+          <button type="button" class="mini-opt" data-ok="0">Ошибка типа</button>
+        </div>
+        <div id="mini-msg" style="margin-top:8px;font-size:12.5px;min-height:18px;opacity:.95" aria-live="polite"></div>
+      </div>
+    </article>
+
+    <!-- Карточка 2: Тёмные чернила — Видео + Заметки -->
+    <article class="tile tile-ink span-5">
+      <div>
+        <span class="pill" style="background:rgba(255,255,255,.12);color:#FFE45C">Плеер &amp; Конспект</span>
+        <h2 class="tile-title" style="margin-top:12px">Защищённое видео + Whisper-субтитры</h2>
+        <p class="tile-desc">Поток HLS с шифрованием AES-128, автосубтитры WebVTT на русском языке, готовые памятки-шпаргалки и личные заметки до 5 000 знаков к каждому уроку.</p>
+      </div>
+      <div style="padding:12px;border-radius:14px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);font-size:12.5px">
+        <div style="color:#FFE45C;font-weight:700">▶ Субтитры: «f-строки подставляют значения прямо внутрь фигурных скобок…»</div>
+        <div style="margin-top:6px;opacity:.78">В базе шпаргалок: Python, Git, SQL, Grid/Flexbox, Figma, WCAG</div>
+      </div>
+    </article>
+
+    <!-- Карточка 3: Лимон — Вебинары -->
+    <article class="tile tile-lemon span-4">
+      <div>
+        <span class="pill" style="background:#14152E;color:#FFE45C">Jitsi + WebSocket</span>
+        <h2 class="tile-title" style="margin-top:12px">Живые вебинары до 500 мест</h2>
+        <p class="tile-desc" style="opacity:.86">Видеосвязь в браузере, мгновенный чат, «поднять руку», живые опросы и запись эфира в расписании.</p>
+      </div>
+      <a href="/login?mode=register" class="btn btn-dark btn-sm" style="align-self:flex-start">Посмотреть расписание</a>
+    </article>
+
+    <!-- Карточка 4: Иллюстрация + Прогресс/ДЗ -->
+    <article class="tile span-4" style="padding:20px 22px">
+      <div>
+        <span class="pill">Наставники &amp; XP</span>
+        <h2 class="tile-title" style="margin-top:10px">Личный фидбек по ДЗ и форум</h2>
+      </div>
+      <img src="/img/benefits-illustration.svg" alt="Курс, тест и сертификат в кабинете SkillUp" style="width:100%;max-height:142px;object-fit:contain" width="520" height="460">
+      <div style="font-size:12.5px;color:rgb(var(--muted))">6 уровней прогресса (Новичок → Легенда), серии дней и отметка «Решено» на форуме.</div>
+    </article>
+
+    <!-- Карточка 5: Быстрая проверка QR-сертификата -->
+    <article class="tile span-4">
+      <div>
+        <span class="pill pill-ok">Подтверждено QR-кодом</span>
+        <h2 class="tile-title" style="margin-top:12px">Сертификат с онлайн-проверкой</h2>
+        <p class="tile-desc" style="color:rgb(var(--muted))">PDF-бланк фиксирует ФИО и название курса снимком на момент выдачи. Любой HR проверяет код за секунду.</p>
+      </div>
+      <form id="verify-form" style="display:grid;gap:8px">
+        <div style="display:flex;gap:8px">
+          <input type="text" id="verify-code" class="input" style="flex:1;min-width:0" placeholder="16-значный код диплома" maxlength="32" aria-label="Код проверки сертификата">
+          <button type="submit" id="verify-btn" class="btn btn-primary btn-sm">Проверить</button>
+        </div>
+        <div id="verify-result" style="font-size:12.5px;min-height:18px" role="status" aria-live="polite">
+          <a href="/verify" class="lnk">Открыть страницу проверки →</a>
+        </div>
+      </form>
+    </article>
+  </section>
+
+  <!-- 3. ВИТРИНА КУРСОВ-КАРТОЧЕК (ЖИВЫЕ ДАННЫЕ API) -->
+  <section class="showcase-card" aria-label="Карточки программ обучения">
+    <div class="showcase-head">
+      <div>
+        <span class="pill">Живой каталог SkillUp</span>
+        <h2 class="font-display" style="margin:8px 0 0;font-size:clamp(1.25rem,2.4vw,1.65rem);font-weight:800">Выберите курс со старта</h2>
+      </div>
+      <div class="filter-bar">
+        <button type="button" class="filter-pill" data-track="all" aria-pressed="true">Все</button>
+        <button type="button" class="filter-pill" data-track="0" aria-pressed="false">Разработка</button>
+        <button type="button" class="filter-pill" data-track="1" aria-pressed="false">Дизайн</button>
+        <input type="search" id="course-search" class="input" style="width:210px;padding:7px 12px" placeholder="Поиск курса…" aria-label="Поиск курса">
+      </div>
+    </div>
+
+    <div id="course-cards" class="courses-grid" aria-busy="true">
+      <p style="grid-column:1/-1;color:rgb(var(--muted));font-size:14px">Загружаем карточки курсов…</p>
+    </div>
+  </section>
+
+  <!-- 4. ФИНАЛЬНАЯ РЕКЛАМНАЯ КАРТОЧКА ЗАЯВКИ + ДОВЕРИЕ -->
+  <section id="lead-card" class="action-card" aria-label="Заявка на подбор программы">
+    <div class="action-promo">
+      <div>
+        <span class="pill pill-lm">Старт без лишних шагов</span>
+        <h2 class="font-display" style="margin:12px 0 0;font-size:clamp(1.3rem,2.5vw,1.8rem);line-height:1.18">Подберём курс под вашу задачу</h2>
+        <p style="margin:8px 0 0;font-size:14px;opacity:.85">Расскажем программу, покажем личный кабинет или сразу откроем бесплатную регистрацию.</p>
+      </div>
+
+      <div class="action-art">
+        <img src="/img/cta-plane.svg" alt="" width="520" height="340" aria-hidden="true">
+        <div style="font-size:13px;display:grid;gap:4px">
+          <div><strong style="color:var(--lemon)">Почта:</strong> <a id="contact-email" href="mailto:info@skillup.ru" style="text-decoration:underline">info@skillup.ru</a></div>
+          <div><strong style="color:var(--lemon)">Телефон:</strong> <a id="contact-phone" href="tel:+70000000000" style="text-decoration:underline">+7 (000) 000-00-00</a></div>
+          <div id="contact-hours" style="opacity:.8">Пн–Пт, 10:00–19:00 (МСК)</div>
+          <div id="contact-address" hidden style="opacity:.8"></div>
+        </div>
+      </div>
+
+      <div id="featured-review" class="review-quote" hidden></div>
+
+      <div style="display:flex;flex-wrap:wrap;gap:10px">
+        <a href="/login?mode=register" class="btn btn-lemon btn-md">Создать аккаунт</a>
+        <a href="/teachers" class="btn btn-sm" style="background:rgba(255,255,255,.14);color:#fff">Преподаватели</a>
+        <a href="/contacts" class="btn btn-sm" style="background:rgba(255,255,255,.14);color:#fff">Поддержка</a>
+      </div>
+    </div>
+
+    <form id="apply-form" class="action-form-wrap" novalidate>
+      <div>
+        <strong class="font-display" style="font-size:1.1rem">Быстрая заявка на консультацию</strong>
+        <p style="margin:4px 0 0;font-size:13px;color:rgb(var(--muted))">Отвечаем в течение рабочего дня · регистрация для заявки не нужна</p>
+      </div>
+
+      <div class="form-2">
+        <input class="input" name="name" placeholder="Ваше имя *" required maxlength="255" autocomplete="name" aria-label="Имя">
+        <input class="input" name="email" type="email" placeholder="Email *" required maxlength="255" autocomplete="email" aria-label="Email">
+      </div>
+      <div class="form-2">
+        <input class="input" name="phone" placeholder="Телефон (по желанию)" autocomplete="tel" inputmode="tel" maxlength="40" aria-label="Телефон">
+        <select class="input" name="courseId" id="course-select" aria-label="Курс">
+          <option value="">Пока не выбрал курс</option>
+        </select>
+      </div>
+      <textarea class="input" name="message" rows="2" placeholder="Цель обучения: например, «Python с нуля» или «UI/UX в Figma»" maxlength="1000" aria-label="Комментарий"></textarea>
+
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:9px 12px;border-radius:12px;background:rgb(var(--surface-soft));border:1px solid rgb(var(--border))">
+        <span id="captcha-q" style="font-size:13px;font-weight:700;color:rgb(var(--muted))" data-testid="captcha-question">Загрузка вопроса…</span>
+        <input class="input" style="width:90px;padding:7px 10px" name="captchaAnswer" placeholder="Ответ" inputmode="numeric" autocomplete="off" required aria-label="Ответ на вопрос">
+        <button type="button" id="captcha-refresh" class="btn btn-ghost btn-sm" aria-label="Другой вопрос">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v4h-4"/></svg>
+        </button>
+      </div>
+
+      <button type="submit" id="apply-submit" class="btn btn-primary btn-lg">Отправить заявку</button>
+      <p id="apply-msg" style="margin:0;font-size:13px;min-height:18px" role="status" aria-live="polite"></p>
+    </form>
+  </section>
+
+  <!-- Компактный подвал рекламной карточки -->
+  <footer class="deck-footer">
+    <span>© <span id="year">2026</span> <span id="footer-org">Образовательный центр «SkillUp»</span></span>
+    <nav class="deck-footer-links" aria-label="Разделы сайта">
+      <a href="/catalog">Каталог</a>
+      <a href="/teachers">Преподаватели</a>
+      <a href="/verify">Проверка диплома</a>
+      <a href="/contacts">Поддержка</a>
+      <a href="/login">Вход</a>
+    </nav>
+  </footer>
+</main>
+
+<script>
+  (function () {
+    var root = document.documentElement;
+    var prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    /* 1. Тема (единый ключ localStorage со SPA) */
+    var themeBtn = document.getElementById('theme-toggle');
+    if (themeBtn) {
+      themeBtn.addEventListener('click', function () {
+        var next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+        root.dataset.theme = next;
+        try { localStorage.setItem('skillup_theme', next); } catch (e) {}
+      });
+    }
+
+    var yearEl = document.getElementById('year');
+    if (yearEl) { yearEl.textContent = String(new Date().getFullYear()); }
+
+    /* 2. Мини-квиз в первой плитке */
+    var miniQuiz = document.getElementById('mini-quiz');
+    var miniXp = document.getElementById('mini-xp');
+    var miniMsg = document.getElementById('mini-msg');
+    if (miniQuiz) {
+      miniQuiz.querySelectorAll('.mini-opt').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var ok = btn.getAttribute('data-ok') === '1';
+          miniQuiz.querySelectorAll('.mini-opt').forEach(function (b) { b.classList.remove('is-ok', 'is-no'); });
+          btn.classList.add(ok ? 'is-ok' : 'is-no');
+          if (ok) {
+            if (miniXp) { miniXp.textContent = '+40 XP'; }
+            if (miniMsg) { miniMsg.textContent = 'Верно! Баллы XP начислены, прогресс урока засчитан.'; }
+          } else if (miniMsg) {
+            miniMsg.textContent = 'Подсказка: len() считает количество элементов в списке (их 4).';
+          }
+        });
+      });
+    }
+
+    function el(tag, className, text) {
+      var node = document.createElement(tag);
+      if (className) { node.className = className; }
+      if (text !== undefined && text !== null) { node.textContent = String(text); }
+      return node;
+    }
+
+    function pickCover(course) {
+      var title = String(course && course.title || '').toLowerCase();
+      if (title.indexOf('figma') !== -1 || title.indexOf('ux') !== -1 || Number(course && course.track) === 1) {
+        return '/img/cover-figma.svg';
+      }
+      if (title.indexOf('git') !== -1) { return '/img/cover-git.svg'; }
+      if (title.indexOf('sql') !== -1) { return '/img/cover-sql.svg'; }
+      return '/img/cover-default.svg';
+    }
+
+    function pickCourseInForm(id) {
+      var sel = document.getElementById('course-select');
+      if (sel && id) { sel.value = id; }
+      var lead = document.getElementById('lead-card');
+      if (lead) { lead.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth' }); }
+    }
+
+    /* 3. Витрина карточек курсов */
+    var cardsEl = document.getElementById('course-cards');
+    var selectEl = document.getElementById('course-select');
+    var searchEl = document.getElementById('course-search');
+    var filterPills = document.querySelectorAll('.filter-pill[data-track]');
+    var allCourses = [];
+    var trackFilter = 'all';
+    var searchText = '';
+
+    var demoFallback = [
+      { id: '', title: 'Python для начинающих', track: 0, description: 'Переменные, циклы, функции и файлы на практических заданиях.', modulesCount: 2, lessonsCount: 4, studentsCount: 6, rating: { average: null, count: 0 }, teacher: { fullName: 'Иван Преподаватель' } },
+      { id: '', title: 'JavaScript и React', track: 0, description: 'Современный JS, компоненты, props, состояние и хуки на практике.', modulesCount: 2, lessonsCount: 3, studentsCount: 5, rating: { average: null, count: 0 }, teacher: { fullName: 'Дмитрий Карпов' } },
+      { id: '', title: 'UI/UX и Figma', track: 1, description: 'Композиция, WCAG-контраст, Auto layout и Smart animate.', modulesCount: 2, lessonsCount: 3, studentsCount: 5, rating: { average: null, count: 0 }, teacher: { fullName: 'Елена Миронова' } }
+    ];
+
+    function renderCourseDeck(list, isFallback) {
+      if (!cardsEl) { return; }
+      cardsEl.textContent = '';
+      cardsEl.removeAttribute('aria-busy');
+
+      var q = searchText.trim().toLowerCase();
+      var shown = list.filter(function (c) {
+        var tr = trackFilter === 'all' || String(c.track) === trackFilter;
+        var sq = !q || (c.title || '').toLowerCase().indexOf(q) !== -1 || (c.description || '').toLowerCase().indexOf(q) !== -1;
+        return tr && sq;
+      }).slice(0, 6);
+
+      if (!shown.length) {
+        var none = el('p', null, 'По этому фильтру курсов нет — сбросьте фильтр или откройте весь каталог на сайте.');
+        none.style.gridColumn = '1 / -1';
+        none.style.color = 'rgb(var(--muted))';
+        cardsEl.appendChild(none);
+        return;
+      }
+
+      shown.forEach(function (c) {
+        var card = el('article', 'ad-course');
+
+        var coverWrap = el('div', 'ad-course-cover');
+        var img = document.createElement('img');
+        img.src = pickCover(c);
+        img.alt = c.title || 'Курс SkillUp';
+        img.loading = 'lazy';
+        coverWrap.appendChild(img);
+
+        var isDesign = Number(c.track) === 1;
+        var badge = el('span', isDesign ? 'pill pill-pk ad-course-badge' : 'pill pill-lm ad-course-badge', isDesign ? 'Дизайн' : 'Разработка');
+        coverWrap.appendChild(badge);
+
+        var body = el('div', 'ad-course-body');
+        body.appendChild(el('h3', 'ad-course-title', c.title || 'Курс SkillUp'));
+        body.appendChild(el('p', 'ad-course-desc', c.description || 'Уроки, тесты с автопроверкой и сертификат.'));
+
+        var ratingTxt = (c.rating && c.rating.average !== null && c.rating.count > 0)
+          ? ' · ★ ' + c.rating.average
+          : '';
+        var meta = el('div', 'ad-course-meta', (c.lessonsCount || 0) + ' ур. · ' + (c.teacher && c.teacher.fullName ? c.teacher.fullName : 'SkillUp') + ratingTxt);
+        body.appendChild(meta);
+
+        var btns = el('div', 'ad-course-btns');
+        var siteLink = el('a', 'btn btn-outline btn-sm', 'На сайт');
+        siteLink.href = !isFallback && c.id ? '/catalog/' + encodeURIComponent(c.id) : '/catalog';
+        var pickBtn = el('button', 'btn btn-primary btn-sm', 'Выбрать');
+        pickBtn.type = 'button';
+        pickBtn.addEventListener('click', function () {
+          pickCourseInForm(!isFallback && c.id ? c.id : '');
+        });
+        btns.appendChild(siteLink);
+        btns.appendChild(pickBtn);
+        body.appendChild(btns);
+
+        card.appendChild(coverWrap);
+        card.appendChild(body);
+        cardsEl.appendChild(card);
+      });
+    }
+
+    filterPills.forEach(function (pill) {
+      pill.addEventListener('click', function () {
+        trackFilter = pill.getAttribute('data-track') || 'all';
+        filterPills.forEach(function (p) { p.setAttribute('aria-pressed', p === pill ? 'true' : 'false'); });
+        renderCourseDeck(allCourses.length ? allCourses : demoFallback, !allCourses.length);
+      });
+    });
+    if (searchEl) {
+      searchEl.addEventListener('input', function () {
+        searchText = searchEl.value || '';
+        renderCourseDeck(allCourses.length ? allCourses : demoFallback, !allCourses.length);
+      });
+    }
+
+    fetch('/v1/public/courses', { headers: { Accept: 'application/json' } })
+      .then(function (r) { if (!r.ok) { throw new Error('HTTP'); } return r.json(); })
+      .then(function (list) {
+        allCourses = Array.isArray(list) ? list : [];
+        if (selectEl) {
+          allCourses.forEach(function (c) {
+            var opt = document.createElement('option');
+            opt.value = c.id;
+            opt.textContent = c.title;
+            selectEl.appendChild(opt);
+          });
+        }
+        renderCourseDeck(allCourses.length ? allCourses : demoFallback, !allCourses.length);
+      })
+      .catch(function () { renderCourseDeck(demoFallback, true); });
+
+    /* 4. Один свежий отзыв в карточке доверия */
+    fetch('/v1/public/reviews?limit=3', { headers: { Accept: 'application/json' } })
+      .then(function (r) { if (!r.ok) { throw new Error('HTTP'); } return r.json(); })
+      .then(function (items) {
+        var box = document.getElementById('featured-review');
+        if (!box || !Array.isArray(items) || !items.length) { return; }
+        var r = items[0];
+        box.textContent = '';
+        var stars = '★'.repeat(Math.max(1, Math.min(5, Number(r.rating) || 5)));
+        box.appendChild(el('div', null, stars + ' · ' + (r.author || 'Выпускник')));
+        var text = el('div', null, '«' + (r.text || '') + '»');
+        text.style.marginTop = '4px';
+        text.style.opacity = '.92';
+        box.appendChild(text);
+        box.hidden = false;
+      })
+      .catch(function () {});
+
+    /* 5. Проверка сертификата */
+    var verifyForm = document.getElementById('verify-form');
+    var verifyInput = document.getElementById('verify-code');
+    var verifyBtn = document.getElementById('verify-btn');
+    var verifyRes = document.getElementById('verify-result');
+    if (verifyForm && verifyInput && verifyRes) {
+      verifyForm.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        var code = String(verifyInput.value || '').trim();
+        if (!code) {
+          verifyRes.textContent = 'Введите код с PDF-сертификата.';
+          verifyRes.style.color = 'rgb(var(--err-fg))';
+          return;
+        }
+        verifyBtn.disabled = true;
+        verifyRes.textContent = 'Проверяем…';
+        verifyRes.style.color = 'rgb(var(--muted))';
+
+        fetch('/v1/certificates/verify/' + encodeURIComponent(code), { headers: { Accept: 'application/json' } })
+          .then(function (r) {
+            return r.json().catch(function () { return {}; }).then(function (body) { return { ok: r.ok, body: body }; });
+          })
+          .then(function (res) {
+            if (res.ok && res.body && res.body.valid) {
+              verifyRes.textContent = 'Подлинный: ' + (res.body.student || 'Студент') + ' — «' + (res.body.course || 'Курс') + '»';
+              verifyRes.style.color = 'rgb(var(--ok-fg))';
+            } else {
+              verifyRes.textContent = (res.body && res.body.error) ? res.body.error : 'Сертификат не найден.';
+              verifyRes.style.color = 'rgb(var(--err-fg))';
+            }
+          })
+          .catch(function () {
+            verifyRes.textContent = 'Сервер проверки временно недоступен.';
+            verifyRes.style.color = 'rgb(var(--err-fg))';
+          })
+          .finally(function () { verifyBtn.disabled = false; });
+      });
+    }
+
+    /* 6. Контакты центра */
+    fetch('/v1/public/contacts', { headers: { Accept: 'application/json' } })
+      .then(function (r) { if (!r.ok) { throw new Error('HTTP'); } return r.json(); })
+      .then(function (c) {
+        if (!c || typeof c !== 'object') { return; }
+        if (c.email) {
+          var eEl = document.getElementById('contact-email');
+          if (eEl) { eEl.textContent = c.email; eEl.href = 'mailto:' + c.email; }
+        }
+        if (c.phone) {
+          var pEl = document.getElementById('contact-phone');
+          if (pEl) { pEl.textContent = c.phone; pEl.href = 'tel:' + String(c.phone).replace(/[^+\d]/g, ''); }
+        }
+        if (c.hours) {
+          var hEl = document.getElementById('contact-hours');
+          if (hEl) { hEl.textContent = c.hours; }
+        }
+        if (c.address && c.address !== 'Адрес уточняется') {
+          var aEl = document.getElementById('contact-address');
+          if (aEl) { aEl.textContent = c.address; aEl.hidden = false; }
+        }
+        if (c.name) {
+          var oEl = document.getElementById('footer-org');
+          if (oEl) { oEl.textContent = c.name; }
+        }
+      })
+      .catch(function () {});
+
+    /* 7. Заявка + капча */
+    var form = document.getElementById('apply-form');
+    if (!form) { return; }
+    var qEl = document.getElementById('captcha-q');
+    var msgEl = document.getElementById('apply-msg');
+    var submitBtn = document.getElementById('apply-submit');
+    var captchaToken = '';
+
+    function say(text, ok) {
+      msgEl.textContent = text;
+      msgEl.style.color = ok ? 'rgb(var(--ok-fg))' : 'rgb(var(--err-fg))';
+    }
+
+    function loadCaptcha() {
+      qEl.textContent = 'Загрузка…';
+      fetch('/v1/public/captcha', { headers: { Accept: 'application/json' } })
+        .then(function (r) { if (!r.ok) { throw new Error('HTTP'); } return r.json(); })
+        .then(function (d) {
+          captchaToken = d.token || '';
+          qEl.textContent = d.question || 'Вопрос недоступен';
+        })
+        .catch(function () {
+          captchaToken = '';
+          qEl.textContent = 'Вопрос недоступен';
+        });
+    }
+
+    var refBtn = document.getElementById('captcha-refresh');
+    if (refBtn) { refBtn.addEventListener('click', loadCaptcha); }
+    loadCaptcha();
+
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      say('', true);
+      var fd = new FormData(form);
+      var payload = {
+        name: String(fd.get('name') || '').trim(),
+        email: String(fd.get('email') || '').trim(),
+        phone: String(fd.get('phone') || '').trim(),
+        message: String(fd.get('message') || '').trim(),
+        courseId: fd.get('courseId') || null,
+        captchaToken: captchaToken,
+        captchaAnswer: String(fd.get('captchaAnswer') || '').trim()
+      };
+      if (!payload.name || !payload.email) {
+        say('Укажите имя и email.', false);
+        return;
+      }
+      if (!payload.captchaAnswer) {
+        say('Решите проверочный пример.', false);
+        return;
+      }
+      submitBtn.disabled = true;
+      fetch('/v1/public/applications', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(payload)
+      })
+        .then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (body) { return { ok: r.ok, body: body }; });
+        })
+        .then(function (res) {
+          if (res.ok && res.body.ok) {
+            say('Заявка принята! Подберём курс и свяжемся с вами.', true);
+            form.reset();
+          } else {
+            say(res.body.error || 'Не удалось отправить заявку.', false);
+          }
+          loadCaptcha();
+        })
+        .catch(function () { say('Нет связи с сервером — попробуйте позже.', false); })
+        .finally(function () { submitBtn.disabled = false; });
+    });
+  })();
+</script>
+</body>
+</html>

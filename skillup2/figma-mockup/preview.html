@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>SkillUp · Макет страниц — превью</title>
+<style>
+  :root {
+    --ink: #14152E; --muted: #5B5E78; --line: #DFE2F0; --bg: #F2F4FB;
+    --cobalt: #2F4BFF; --lemon: #FFE45C; --surface: #FFFFFF;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.55 "Golos Text", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap { max-width: 1680px; margin: 0 auto; padding: 40px 32px 96px; }
+  header.hero {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 24px;
+    padding: 36px 40px 40px; margin-bottom: 56px;
+  }
+  .brand { font: 800 40px/1 "Unbounded", "Golos Text", sans-serif; letter-spacing: -.02em; }
+  .brand b { background: var(--lemon); border-radius: 8px; padding: 0 8px; }
+  .accent { width: 180px; height: 8px; border-radius: 4px; background: var(--lemon); margin: 18px 0 22px; }
+  h1 { font: 700 26px/1.2 "Unbounded", "Golos Text", sans-serif; margin: 0 0 8px; }
+  .sub { color: var(--muted); margin: 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+  .chip {
+    background: #E8ECFF; color: var(--cobalt); border-radius: 999px;
+    padding: 7px 14px; font-size: 13px; font-weight: 600;
+  }
+  section { margin-bottom: 64px; }
+  h2 { font: 700 22px/1.3 "Unbounded", "Golos Text", sans-serif; margin: 0 0 6px; }
+  .hint { color: var(--muted); font-size: 14px; margin: 0 0 24px; }
+  .grid { display: grid; gap: 32px; }
+  .grid.desktop { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid.tablet { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .grid.mobile { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .grid.kit { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  figure { margin: 0; }
+  .card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+    overflow: hidden; display: block;
+  }
+  .card img { display: block; width: 100%; height: auto; }
+  figcaption { margin-top: 10px; }
+  .title { font-weight: 600; font-size: 14px; }
+  .meta { color: var(--muted); font: 12px/1.4 ui-monospace, Consolas, monospace; }
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 20px; }
+  .sw { border-radius: 12px; overflow: hidden; background: var(--surface); border: 1px solid var(--line); }
+  .sw .box { height: 64px; }
+  .sw .info { padding: 8px 12px 10px; }
+  .sw .name { font-size: 13px; font-weight: 600; }
+  .sw .hex { font: 12px ui-monospace, Consolas, monospace; color: var(--muted); }
+  .note {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+    padding: 20px 24px; font-size: 14px; color: var(--muted);
+  }
+  .note b { color: var(--ink); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div class="brand">Skill<b>Up</b></div>
+    <div class="accent"></div>
+    <h1>Макет страниц сайта</h1>
+    <p class="sub">Практика №10 · дизайн страниц и дизайн-элементов · скриншоты с работающего сайта SkillUp</p>
+    <div class="chips">
+      <span class="chip">Desktop 1440</span>
+      <span class="chip">Tablet 768</span>
+      <span class="chip">Mobile 375</span>
+      <span class="chip">Светлая тема</span>
+      <span class="chip">Тёмная тема</span>
+      <span class="chip" id="stat"></span>
+    </div>
+  </header>
+
+  <div id="board"></div>
+
+  <section>
+    <h2>Палитра</h2>
+    <p class="hint">Значения из классов сайта: кобальт, лимон, чернила и нейтральная шкала</p>
+    <div class="swatches" id="palette"></div>
+  </section>
+
+  <div class="note">
+    <b>Как это связано с Figma.</b> Этот файл — быстрый просмотр макета в браузере.
+    Сам макет в Figma собирает плагин из папки <code>figma-mockup</code>: он раскладывает те же скриншоты
+    по страницам 02–05, а дизайн-систему (цвета, типографику, кнопки, поля, карточки) строит
+    редактируемыми слоями и компонентами. Инструкция — в <code>README.md</code>.
+  </div>
+</div>
+<script>
+var TITLES = {
+  'landing': 'Главная / Landing',
+  'login': 'Авторизация / Вход',
+  'register': 'Регистрация',
+  'cabinet': 'Личный кабинет',
+  'lesson-main-screen': 'Основной экран — урок',
+  'catalog': 'Каталог / список',
+  'course-card': 'Карточка объекта — курс',
+  'form-support': 'Форма — контакты и поддержка',
+  'error-login': 'Ошибка входа',
+  'empty-certificates': 'Пустое состояние — сертификаты',
+  'public-catalog': 'Публичный каталог',
+  'landing-dark': 'Главная — тёмная тема',
+  'cabinet-dark': 'Личный кабинет — тёмная тема'
+};
+
+var UIKIT = {
+  'ui-kit-colors': 'Цвета',
+  'ui-kit-type': 'Типографика',
+  'ui-kit-buttons': 'Кнопки и состояния',
+  'ui-kit-inputs': 'Поля ввода',
+  'ui-kit-cards': 'Карточки, метки, прогресс',
+  'ui-kit-icons': 'Иконки',
+  'ui-kit-full-light': 'UI-kit целиком — светлая тема',
+  'ui-kit-full-dark': 'UI-kit целиком — тёмная тема'
+};
+
+var DESKTOP = ['01-landing', '02-login', '03-register', '04-cabinet', '05-lesson-main-screen',
+  '06-catalog', '07-course-card', '08-form-support', '09a-error-login', '09b-empty-certificates',
+  '10-public-catalog', '11-landing-dark', '12-cabinet-dark'];
+
+var COMMON = ['01-landing', '02-login', '03-register', '04-cabinet', '05-lesson-main-screen',
+  '06-catalog', '07-course-card', '08-form-support', '09a-error-login', '09b-empty-certificates',
+  '10-public-catalog'];
+
+var GROUPS = [
+  { dir: 'Pages (Desktop)', cls: 'desktop', label: 'Страницы — Desktop 1440', width: 1440, slugs: DESKTOP },
+  { dir: 'Pages (Tablet)', cls: 'tablet', label: 'Страницы — Tablet 768', width: 768, slugs: COMMON },
+  { dir: 'Pages (Mobile)', cls: 'mobile', label: 'Страницы — Mobile 375', width: 375, slugs: COMMON },
+  { dir: 'UI-kit', cls: 'kit', label: 'UI-kit — скриншоты', width: 0, slugs: Object.keys(UIKIT) }
+];
+
+var PALETTE = [
+  ['Кобальт', '#2F4BFF'], ['Кобальт тёмный', '#2238D6'], ['Кобальт светлый', '#E8ECFF'],
+  ['Лимон', '#FFE45C'], ['Чернила', '#14152E'], ['Розовый', '#D81B7A'],
+  ['Ошибка', '#C2264B'], ['Успех', '#0B5C41'], ['Фон страницы', '#F2F4FB'],
+  ['Линии', '#DFE2F0'], ['Приглушённый текст', '#5B5E78'], ['Поверхность', '#FFFFFF']
+];
+
+function esc(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function numOf(slug) {
+  var m = /^(\d{2}[a-z]?)-/.exec(slug);
+  return m ? m[1] : '';
+}
+
+function keyOf(slug) {
+  return slug.replace(/^\d{2}[a-z]?-/, '');
+}
+
+function titleOf(group, slug) {
+  if (group.dir === 'UI-kit') return UIKIT[slug] || slug;
+  return TITLES[keyOf(slug)] || keyOf(slug).replace(/-/g, ' ');
+}
+
+function fileOf(group, slug) {
+  if (group.dir === 'UI-kit') return 'assets/' + group.dir + '/' + slug + '.png';
+  return 'assets/' + group.dir + '/' + slug + '-' + group.width + '.png';
+}
+
+function render() {
+  var board = document.getElementById('board');
+  var total = 0;
+
+  for (var g = 0; g < GROUPS.length; g++) {
+    var group = GROUPS[g];
+    var section = document.createElement('section');
+    var h2 = document.createElement('h2');
+    h2.textContent = group.label;
+    var hint = document.createElement('p');
+    hint.className = 'hint';
+    hint.textContent = group.slugs.length + (group.dir === 'UI-kit'
+      ? ' файлов · страница /ui-kit сайта'
+      : ' экранов · ширина кадра ' + group.width + ' px');
+
+    var grid = document.createElement('div');
+    grid.className = 'grid ' + group.cls;
+
+    for (var i = 0; i < group.slugs.length; i++) {
+      var slug = group.slugs[i];
+      var src = fileOf(group, slug);
+      var fig = document.createElement('figure');
+
+      var link = document.createElement('a');
+      link.className = 'card';
+      link.href = src;
+      link.target = '_blank';
+
+      var img = document.createElement('img');
+      img.src = src;
+      img.alt = titleOf(group, slug);
+      img.loading = 'lazy';
+      link.appendChild(img);
+
+      var cap = document.createElement('figcaption');
+      var t = document.createElement('div');
+      t.className = 'title';
+      t.textContent = (numOf(slug) ? numOf(slug) + ' · ' : '') + titleOf(group, slug);
+      var meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = src.replace(/^assets\//, '');
+      cap.appendChild(t);
+      cap.appendChild(meta);
+
+      fig.appendChild(link);
+      fig.appendChild(cap);
+      grid.appendChild(fig);
+      total++;
+    }
+
+    section.appendChild(h2);
+    section.appendChild(hint);
+    section.appendChild(grid);
+    board.appendChild(section);
+  }
+
+  var stat = document.getElementById('stat');
+  if (stat) stat.textContent = 'Всего: ' + total + ' файлов';
+
+  var pal = document.getElementById('palette');
+  for (var p = 0; p < PALETTE.length; p++) {
+    var sw = document.createElement('div');
+    sw.className = 'sw';
+    var box = document.createElement('div');
+    box.className = 'box';
+    box.style.background = PALETTE[p][1];
+    var info = document.createElement('div');
+    info.className = 'info';
+    var name = document.createElement('div');
+    name.className = 'name';
+    name.textContent = PALETTE[p][0];
+    var hex = document.createElement('div');
+    hex.className = 'hex';
+    hex.textContent = PALETTE[p][1];
+    info.appendChild(name);
+    info.appendChild(hex);
+    sw.appendChild(box);
+    sw.appendChild(info);
+    pal.appendChild(sw);
+  }
+}
+
+render();
+</script>
+</body>
+</html>
