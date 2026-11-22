@@ -1,0 +1,25 @@
+# Открытые страницы: /, /catalog, /teachers, /contacts, /verify. Всё остальное — личные разделы после входа.
+User-agent: *
+Allow: /$
+Allow: /catalog
+Allow: /teachers
+Allow: /contacts
+Allow: /verify
+Disallow: /login
+Disallow: /courses
+Disallow: /lessons
+Disallow: /webinars
+Disallow: /tests
+Disallow: /assignments
+Disallow: /practice
+Disallow: /schedule
+Disallow: /rating
+Disallow: /events
+Disallow: /certificates
+Disallow: /grading
+Disallow: /analytics
+Disallow: /notifications
+Disallow: /profile
+Disallow: /security
+Disallow: /admin
+Disallow: /ui-kit

@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 7.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '7.4'
+          extensions: mbstring, xml, ctype, iconv, intl, pdo, sqlite, pdo_sqlite, pdo_mysql, bcmath, gd, fileinfo, openssl, curl, dom, xmlwriter, tokenizer, json
+          coverage: none
+
+      - name: Get composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache composer dependencies
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-php74-composer-${{ hashFiles('**/composer.lock') }}
+          restore-keys: ${{ runner.os }}-php74-composer-
+
+      - name: Install dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate --ansi
+          sed -i 's/^JWT_SECRET=.*/JWT_SECRET=ci-testing-jwt-secret-key-at-least-32-chars/' .env
+          php artisan config:clear --ansi
+
+      - name: Run PHP 7.4 syntax lint
+        run: find app config database routes tests setup.php server.php -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Run test suite
+        run: vendor/bin/phpunit
+
+      - name: Install PHPStan and run static analysis (level 5)
+        run: |
+          composer require --dev "phpstan/phpstan:^1.10" --no-interaction --no-progress
+          vendor/bin/phpstan analyse --configuration=phpstan.neon --no-progress --memory-limit=512M

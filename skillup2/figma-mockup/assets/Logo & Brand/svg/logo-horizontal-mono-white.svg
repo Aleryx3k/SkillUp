@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="209" height="64" viewBox="0 0 209.5 64.0" role="img" aria-label="SkillUp"><style>@import url('https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700;800&family=Unbounded:wght@500;700&display=swap'); text{font-family:Unbounded,'Golos Text',sans-serif;font-weight:700}</style>
+  <text x="8" y="43.2" font-size="40" fill="#FFFFFF">Skill</text>
+  <rect x="114.1" y="8" width="87.4" height="48.0" rx="8" fill="#FFFFFF"/>
+  <text x="124.1" y="43.2" font-size="40" fill="#14152E">Up</text>
+</svg>

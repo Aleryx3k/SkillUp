@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>SkillUp · Макет</title>
+<style>
+  :root {
+    --ink: #14152E; --muted: #5B5E78; --line: #DFE2F0; --bg: #F2F4FB;
+    --cobalt: #2F4BFF; --cobalt-hover: #2238D6; --lemon: #FFE45C;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px; background: #fff; color: var(--ink);
+    font: 13px/1.45 -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  .logo { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; font-size: 18px; letter-spacing: -.2px; }
+  .logo b { background: var(--lemon); border-radius: 4px; padding: 0 4px; }
+  h1 { font-size: 16px; margin: 10px 0 2px; }
+  .sub { color: var(--muted); font-size: 12px; margin: 0 0 14px; }
+  .pick {
+    display: block; border: 1.5px dashed #C9CDE2; border-radius: 12px; background: var(--bg);
+    padding: 14px; text-align: center; cursor: pointer; transition: border-color .15s, background .15s;
+  }
+  .pick:hover { border-color: var(--cobalt); background: #E8ECFF; }
+  .pick input { display: none; }
+  .pick span { display: block; font-weight: 600; }
+  .pick small { display: block; color: var(--muted); margin-top: 4px; font-size: 11px; }
+  code { background: #E9ECF7; border-radius: 4px; padding: 1px 4px; font-size: 11px; }
+  .stats { margin: 10px 0 0; font-size: 12px; color: var(--muted); }
+  .stats b { color: var(--ink); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin-top: 12px; }
+  .opt { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+  .opt input { accent-color: var(--cobalt); }
+  button {
+    width: 100%; margin-top: 14px; padding: 11px 14px; border: 0; border-radius: 999px;
+    background: var(--cobalt); color: #fff; font: 600 14px/1 inherit; cursor: pointer;
+  }
+  button:hover:not(:disabled) { background: var(--cobalt-hover); }
+  button:disabled { background: #B9C3FF; cursor: default; }
+  .log {
+    margin-top: 12px; height: 168px; overflow: auto; border: 1px solid var(--line);
+    border-radius: 10px; padding: 8px 10px; background: #FBFBFE; font-size: 11.5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #33364F;
+    white-space: pre-wrap;
+  }
+  .log .ok { color: #0B5C41; }
+  .log .err { color: #C2264B; }
+  .hint { margin-top: 10px; font-size: 11px; color: var(--muted); }
+</style>
+</head>
+<body>
+  <div class="logo">Skill<b>Up</b></div>
+  <h1>Макет страниц в Figma</h1>
+  <p class="sub">Практика №10 · собирается из скриншотов сайта</p>
+
+  <label class="pick">
+    <input id="pick" type="file" webkitdirectory directory multiple accept=".png,.svg,image/png,image/svg+xml">
+    <span>Выбрать папку с ассетами</span>
+    <small><code>figma-mockup/assets</code> — папка целиком</small>
+  </label>
+
+  <div id="stats" class="stats">Файлы не выбраны</div>
+
+  <div class="grid">
+    <label class="opt"><input type="checkbox" id="optClean" checked> удалить прежние страницы</label>
+    <label class="opt"><input type="checkbox" id="optCover" checked> обложка</label>
+    <label class="opt"><input type="checkbox" id="optKit" checked> дизайн-система</label>
+    <label class="opt"><input type="checkbox" id="optEdit" checked> редактируемые экраны</label>
+    <label class="opt"><input type="checkbox" id="optPages" checked> скриншоты 1440/768/375</label>
+    <label class="opt"><input type="checkbox" id="optShot" checked> скриншоты UI-kit</label>
+    <label class="opt"><input type="checkbox" id="optIcons" checked> иконки</label>
+    <label class="opt"><input type="checkbox" id="optLogos" checked> логотипы</label>
+  </div>
+
+  <button id="build" disabled>Собрать макет</button>
+  <div id="log" class="log">Готов к работе. Выберите папку assets.</div>
+  <p class="hint">Редактируемые экраны — это слои: фреймы с auto-layout, текст и инстансы компонентов («10 · Компоненты»). Скриншоты остаются растровыми для сверки с сайтом.</p>
+<script>
+const pick = document.getElementById('pick');
+const statsEl = document.getElementById('stats');
+const logEl = document.getElementById('log');
+const buildBtn = document.getElementById('build');
+
+let queue = [];
+let sending = false;
+let pendingAck = null;
+
+function log(text, cls) {
+  const line = document.createElement('div');
+  if (cls) line.className = cls;
+  line.textContent = text;
+  logEl.appendChild(line);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+/* Куда относим файл: папка в assets/ определяет раздел макета */
+function detectGroup(path) {
+  const p = String(path);
+  if (/Pages\s*\(Desktop\)/i.test(p)) return 'desktop';
+  if (/Pages\s*\(Tablet\)/i.test(p)) return 'tablet';
+  if (/Pages\s*\(Mobile\)/i.test(p)) return 'mobile';
+  if (/UI-kit/i.test(p)) return 'uikit';
+  if (/Icons/i.test(p)) return /sheet/i.test(p) ? 'sheets' : 'icons';
+  if (/Logo/i.test(p)) return /sheet/i.test(p) ? 'sheets' : 'logos';
+  return null;
+}
+
+function toBase64(file) {
+  return new Promise(function (resolve, reject) {
+    const fr = new FileReader();
+    fr.onload = function () {
+      const bytes = new Uint8Array(fr.result);
+      let bin = '';
+      const CHUNK = 0x8000;
+      for (let i = 0; i < bytes.length; i += CHUNK) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+      }
+      resolve(btoa(bin));
+    };
+    fr.onerror = function () { reject(fr.error); };
+    fr.readAsArrayBuffer(file);
+  });
+}
+
+function imageSize(file, url) {
+  if (typeof createImageBitmap === 'function') {
+    return createImageBitmap(file).then(function (bmp) {
+      const res = { w: bmp.width, h: bmp.height };
+      if (bmp.close) bmp.close();
+      return res;
+    }).catch(function () { return imageSizeFallback(url); });
+  }
+  return imageSizeFallback(url);
+}
+
+function imageSizeFallback(url) {
+  return new Promise(function (resolve) {
+    const img = new Image();
+    img.onload = function () { resolve({ w: img.naturalWidth, h: img.naturalHeight }); };
+    img.onerror = function () { resolve({ w: 0, h: 0 }); };
+    img.src = url;
+  });
+}
+
+function svgSize(text) {
+  const w = /width\s*=\s*["']?\s*([\d.]+)/i.exec(text);
+  const h = /height\s*=\s*["']?\s*([\d.]+)/i.exec(text);
+  if (w && h) return { w: parseFloat(w[1]), h: parseFloat(h[1]) };
+  const vb = /viewBox\s*=\s*["']([^"']+)["']/i.exec(text);
+  if (vb) {
+    const p = vb[1].trim().split(/[\s,]+/).map(Number);
+    return { w: p[2] || 24, h: p[3] || 24 };
+  }
+  return { w: 24, h: 24 };
+}
+
+function sortQueue() {
+  queue.sort(function (a, b) {
+    if (a.group !== b.group) return a.group < b.group ? -1 : 1;
+    return String(a.slug).localeCompare(String(b.slug), 'ru', { numeric: true });
+  });
+}
+
+function renderStats() {
+  if (!queue.length) {
+    statsEl.textContent = 'Файлы не выбраны';
+    buildBtn.disabled = true;
+    return;
+  }
+  const by = {};
+  queue.forEach(function (a) { by[a.group] = (by[a.group] || 0) + 1; });
+  const names = { desktop: 'desktop', tablet: 'tablet', mobile: 'mobile', uikit: 'UI-kit', icons: 'иконки', logos: 'логотипы', sheets: 'листы' };
+  const parts = Object.keys(by).map(function (k) { return (names[k] || k) + ': ' + by[k]; });
+  statsEl.innerHTML = 'Найдено <b>' + queue.length + '</b> файлов — ' + parts.join(', ');
+  buildBtn.disabled = false;
+}
+
+pick.addEventListener('change', async function () {
+  const files = Array.prototype.slice.call(pick.files || []);
+  queue = [];
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    const path = file.webkitRelativePath || file.name;
+    const group = detectGroup(path);
+    if (!group) continue;
+    if (!/\.(png|svg)$/i.test(file.name)) continue;
+    const slug = file.name.replace(/\.(png|svg)$/i, '');
+    try {
+      if (/\.svg$/i.test(file.name)) {
+        const text = await file.text();
+        const size = svgSize(text);
+        queue.push({ group: group, slug: slug, name: file.name, w: size.w, h: size.h, svg: text });
+      } else {
+        const url = URL.createObjectURL(file);
+        const data = await toBase64(file);
+        const size = await imageSize(file, url);
+        URL.revokeObjectURL(url);
+        queue.push({ group: group, slug: slug, name: file.name, w: size.w, h: size.h, data: data });
+      }
+    } catch (e) {
+      log('пропуск ' + file.name + ': ' + e.message, 'err');
+    }
+  }
+  sortQueue();
+  renderStats();
+  log('Выбрано файлов: ' + queue.length);
+});
+
+function sendAsset(asset) {
+  return new Promise(function (resolve) {
+    pendingAck = resolve;
+    parent.postMessage({ pluginMessage: { type: 'asset', asset: asset } }, '*');
+  });
+}
+
+buildBtn.addEventListener('click', async function () {
+  if (sending) return;
+  sending = true;
+  buildBtn.disabled = true;
+  const options = {
+    clean: document.getElementById('optClean').checked,
+    cover: document.getElementById('optCover').checked,
+    kit: document.getElementById('optKit').checked,
+    editable: document.getElementById('optEdit').checked,
+    pages: document.getElementById('optPages').checked,
+    shots: document.getElementById('optShot').checked,
+    icons: document.getElementById('optIcons').checked,
+    logos: document.getElementById('optLogos').checked
+  };
+  try {
+    log('Передаю файлы в Figma: ' + queue.length + ' шт.');
+    for (let i = 0; i < queue.length; i++) {
+      await sendAsset(queue[i]);
+      if ((i + 1) % 10 === 0 || i === queue.length - 1) log('  передано ' + (i + 1) + ' из ' + queue.length);
+    }
+    log('Собираю макет — это может занять до минуты…');
+    parent.postMessage({ pluginMessage: { type: 'build', options: options } }, '*');
+  } catch (e) {
+    log('Ошибка: ' + e.message, 'err');
+    sending = false;
+    buildBtn.disabled = false;
+  }
+});
+
+window.onmessage = function (event) {
+  const msg = event.data && event.data.pluginMessage;
+  if (!msg) return;
+  if (msg.type === 'ack') {
+    const resolve = pendingAck;
+    pendingAck = null;
+    if (resolve) resolve();
+    return;
+  }
+  if (msg.type === 'log') { log(msg.text, msg.cls); return; }
+  if (msg.type === 'done') { log('Готово: макет собран.', 'ok'); sending = false; buildBtn.disabled = false; return; }
+  if (msg.type === 'error') { log('Ошибка: ' + msg.text, 'err'); sending = false; buildBtn.disabled = false; }
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 460" width="520" height="460" role="img" aria-label="Курс, тест с автопроверкой и сертификат в одном личном кабинете">
+  <defs>
+    <linearGradient id="bBlob" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E8ECFF"/>
+      <stop offset="1" stop-color="#F7F8FF"/>
+    </linearGradient>
+    <linearGradient id="bCover" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2F4BFF"/>
+      <stop offset="1" stop-color="#7A5CFF"/>
+    </linearGradient>
+    <linearGradient id="bLemon" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFE45C"/>
+      <stop offset="1" stop-color="#FFCF3A"/>
+    </linearGradient>
+    <pattern id="bDots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.3" fill="#2F4BFF" opacity=".14"/>
+    </pattern>
+  </defs>
+
+  <circle cx="262" cy="228" r="212" fill="url(#bBlob)"/>
+  <rect x="34" y="26" width="452" height="404" rx="60" fill="url(#bDots)" opacity=".9"/>
+
+  <!-- карточка курса -->
+  <g transform="rotate(-6 250 210)">
+    <rect x="70" y="96" width="300" height="248" rx="26" fill="#FFFFFF" stroke="#DFE2F0"/>
+    <rect x="70" y="96" width="300" height="118" rx="26" fill="url(#bCover)"/>
+    <rect x="70" y="188" width="300" height="26" fill="url(#bCover)"/>
+    <circle cx="300" cy="150" r="34" fill="#FFFFFF" opacity=".16"/>
+    <circle cx="330" cy="126" r="16" fill="#FFE45C"/>
+    <text x="94" y="140" font-family="'Golos Text', Arial, sans-serif" font-size="12" font-weight="700" fill="#D9DFFF" letter-spacing="1.4">КУРС · 12 УРОКОВ</text>
+    <text x="94" y="168" font-family="'Golos Text', Arial, sans-serif" font-size="19" font-weight="700" fill="#FFFFFF">Frontend с нуля</text>
+    <rect x="94" y="236" width="196" height="9" rx="4.5" fill="#E9ECF7"/>
+    <rect x="94" y="236" width="132" height="9" rx="4.5" fill="#2F4BFF"/>
+    <text x="94" y="266" font-family="'Golos Text', Arial, sans-serif" font-size="11.5" fill="#5B5E78">Модуль 3 из 5 · 66%</text>
+    <g fill="#E9ECF7">
+      <rect x="94" y="288" width="252" height="34" rx="14"/>
+      <rect x="94" y="288" width="252" height="34" rx="14" fill="none"/>
+    </g>
+    <circle cx="114" cy="305" r="9" fill="#D6F5E8"/>
+    <path d="m110 305 3 3 6-6" stroke="#0B5C41" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <rect x="132" y="299" width="120" height="8" rx="4" fill="#C9CDE2"/>
+    <rect x="132" y="311" width="76" height="7" rx="3.5" fill="#DFE2F0"/>
+  </g>
+
+  <!-- сертификат -->
+  <g transform="rotate(7 300 320)">
+    <rect x="214" y="248" width="256" height="164" rx="22" fill="url(#bLemon)"/>
+    <circle cx="424" cy="286" r="30" fill="#14152E" opacity=".08"/>
+    <path d="M410 286a14 14 0 1 0 14-14" fill="none" stroke="#14152E" stroke-width="3.4" stroke-linecap="round" opacity=".35"/>
+    <text x="240" y="292" font-family="'Golos Text', Arial, sans-serif" font-size="11" font-weight="700" fill="#14152E" opacity=".55" letter-spacing="1.6">СЕРТИФИКАТ</text>
+    <text x="240" y="322" font-family="'Golos Text', Arial, sans-serif" font-size="18" font-weight="700" fill="#14152E">SkillUp · Frontend</text>
+    <rect x="240" y="340" width="150" height="8" rx="4" fill="#14152E" opacity=".18"/>
+    <rect x="240" y="356" width="104" height="8" rx="4" fill="#14152E" opacity=".12"/>
+    <g>
+      <circle cx="424" cy="368" r="20" fill="#14152E"/>
+      <path d="m416 368 6 6 11-12" stroke="#FFE45C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    </g>
+  </g>
+
+  <!-- плашка «тест пройден» -->
+  <g>
+    <rect x="52" y="356" width="196" height="56" rx="20" fill="#FFFFFF" stroke="#DFE2F0"/>
+    <circle cx="84" cy="384" r="17" fill="#D6F5E8"/>
+    <path d="m76 384 5.5 5.5 11-12" stroke="#0B5C41" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <text x="112" y="379" font-family="'Golos Text', Arial, sans-serif" font-size="13" font-weight="700" fill="#14152E">Тест пройден</text>
+    <text x="112" y="396" font-family="'Golos Text', Arial, sans-serif" font-size="11" fill="#5B5E78">9 из 10 верно</text>
+  </g>
+
+  <!-- декор -->
+  <circle cx="72" cy="82" r="9" fill="#D81B7A" opacity=".5"/>
+  <circle cx="470" cy="196" r="6" fill="#2F4BFF" opacity=".35"/>
+  <path d="M446 92v22M435 103h22" stroke="#2F4BFF" stroke-width="3" stroke-linecap="round" opacity=".35"/>
+</svg>
