@@ -218,7 +218,9 @@
         if (!startTime) startTime = timestamp;
         var progress = Math.min((timestamp - startTime) / duration, 1);
         var eased = progress >= 1 ? 1 : easeOutBack(progress);
-        var current = Math.round(startVal + diff * Math.min(eased, 1.085));
+        var rawCurrent = startVal + diff * Math.min(eased, 1.085);
+        if (startVal >= 0 && endVal >= 0) rawCurrent = Math.max(0, rawCurrent);
+        var current = Math.round(rawCurrent);
 
         el.textContent = prefix + current + suffix;
 
