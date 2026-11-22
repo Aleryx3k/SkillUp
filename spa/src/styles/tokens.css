@@ -1,0 +1,152 @@
+/*
+ * tokens.css
+ * Design tokens for SkillUp SPA.
+ * Ported from skillup2/public/landing.html and landing2.html.
+ *
+ * Token strategy:
+ *   - RGB triplets (space-separated) for color tokens → use as rgb(var(--token))
+ *   - Hex for single-use brand colors (lemon, lemon-ink)
+ *   - CSS custom properties for spring easings (overwritten at boot by registerCssSpringVars())
+ *
+ * Themes: :root (light), :root[data-theme="dark"] (dark)
+ */
+
+/* ============================================================
+   LIGHT THEME (DEFAULT)
+   ============================================================ */
+:root {
+  /* --- Surface & Background --- */
+  --stage-bg: 229 235 249;        /* page canvas */
+  --canvas: 234 238 249;          /* alias used in some contexts */
+  --card-bg: 255 255 255;         /* card surface */
+  --card-soft: 243 246 254;       /* soft card / rail background */
+  --surface: 255 255 255;
+  --surface-soft: 245 247 253;
+
+  /* --- Border --- */
+  --border: 214 221 240;
+  --border-strong: 184 194 224;
+
+  /* --- Text --- */
+  --ink: 20 21 46;                /* primary text */
+  --muted: 84 89 118;             /* secondary / captions */
+  --subtle: 132 138 168;          /* placeholder / metadata */
+
+  /* --- Brand: Cobalt / Neon Blue --- */
+  --cobalt: 47 75 255;
+  --cobalt-hover: 32 54 214;
+  --cobalt-soft: 232 237 255;     /* light tinted bg */
+
+  /* --- Brand: Link --- */
+  --link: 47 75 255;
+
+  /* --- Brand: Lemon --- */
+  --lemon: #FFE45C;
+  --lemon-ink: #14152E;
+
+  /* --- Brand: Dark card (promo) --- */
+  --dark-card: #14152E;
+  --dark-card-text: #F4F5FC;
+
+  /* --- Brand: Pink / Accent --- */
+  --pink: 216 27 122;
+  --pink-soft: 253 231 242;
+
+  /* --- Semantic: Success --- */
+  --ok-bg: 214 245 232;
+  --ok-fg: 11 92 65;
+
+  /* --- Semantic: Error --- */
+  --err-bg: 254 226 232;
+  --err-fg: 194 38 75;
+
+  /* --- Shadows --- */
+  --card-shadow: 0 34px 86px rgba(20, 21, 46, .16), 0 8px 24px rgba(47, 75, 255, .10);
+  --shadow-poster: 0 28px 70px rgba(20, 21, 46, .12), 0 4px 16px rgba(47, 75, 255, .08);
+  --shadow-tile: 0 12px 32px rgba(20, 21, 46, .06);
+
+  /* --- Spring Easings (CSS fallbacks; overwritten at runtime by RK4 solver) --- */
+  --spring-snappy: cubic-bezier(.22, 1, .36, 1);
+  --spring-bouncy: cubic-bezier(.34, 1.56, .64, 1);
+  --spring-gentle: cubic-bezier(.2, .85, .3, 1);
+  --spring-glide: cubic-bezier(.22, 1, .36, 1);
+
+  /* --- ViewTransition theme toggle anchor point --- */
+  --tx: 50%;
+  --ty: 0px;
+
+  /* --- Typography scale --- */
+  --font-brand: 'Unbounded', system-ui, sans-serif;
+  --font-body: 'Golos Text', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  /* --- Spacing / radius --- */
+  --radius-card: 28px;
+  --radius-pill: 999px;
+  --radius-chip: 8px;
+}
+
+/* ============================================================
+   DARK THEME
+   ============================================================ */
+:root[data-theme="dark"] {
+  /* --- Surface & Background --- */
+  --stage-bg: 8 10 22;
+  --canvas: 11 12 24;
+  --card-bg: 20 23 46;
+  --card-soft: 27 31 61;
+  --surface: 23 25 50;
+  --surface-soft: 30 33 64;
+
+  /* --- Border --- */
+  --border: 46 52 92;
+  --border-strong: 69 77 128;
+
+  /* --- Text --- */
+  --ink: 244 245 253;
+  --muted: 174 179 212;
+  --subtle: 126 132 168;
+
+  /* --- Brand: Cobalt / Neon Blue --- */
+  --cobalt: 72 100 255;
+  --cobalt-hover: 96 122 255;
+  --cobalt-soft: 31 38 86;
+
+  /* --- Brand: Link --- */
+  --link: 152 172 255;
+
+  /* --- Brand: Dark card (promo) --- */
+  --dark-card: #0E1023;
+  --dark-card-text: #F4F5FC;
+
+  /* --- Brand: Pink / Accent --- */
+  --pink: 244 114 182;
+  --pink-soft: 60 24 50;
+
+  /* --- Semantic: Success --- */
+  --ok-bg: 16 64 50;
+  --ok-fg: 143 227 190;
+
+  /* --- Semantic: Error --- */
+  --err-bg: 80 24 42;
+  --err-fg: 255 154 178;
+
+  /* --- Shadows --- */
+  --card-shadow: 0 42px 110px rgba(0, 0, 0, .68), 0 0 0 1px rgba(152, 172, 255, .14);
+  --shadow-poster: 0 32px 80px rgba(0, 0, 0, .48);
+  --shadow-tile: 0 14px 36px rgba(0, 0, 0, .28);
+}
+
+/* ============================================================
+   REDUCED MOTION TOKEN OVERRIDES
+   When prefers-reduced-motion is set, replace spring easings
+   with instant/linear so CSS animations using the tokens also
+   become motion-safe.
+   ============================================================ */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --spring-snappy: linear;
+    --spring-bouncy: linear;
+    --spring-gentle: linear;
+    --spring-glide: linear;
+  }
+}

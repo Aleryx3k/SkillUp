@@ -7,9 +7,16 @@ skillup2/storage/*.key
 # Dependencies
 skillup2/vendor/
 skillup2/node_modules/
+spa/node_modules/
+node_modules/
 skillup2/public/build/
 skillup2/public/hot
 skillup2/public/storage
+
+# Python caches
+__pycache__/
+**/__pycache__/
+*.pyc
 
 # Runtime storage & caches
 skillup2/storage/app/*
@@ -31,6 +38,8 @@ presentation/build/previews/
 presentation/build/previews_pptx/
 presentation/build/__pycache__/
 presentation/build/_staged_*
+presentation_cinema/build/previews_html_settled/
+presentation_cinema/build/__pycache__/
 
 # OS / IDE noise
 .DS_Store
