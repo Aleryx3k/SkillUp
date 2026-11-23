@@ -2,16 +2,31 @@
 verify_pptx_v2.py
 =================
 Эталонный автоматизированный верификатор качества и высокоточный рендерер превью
-для SkillUp Cinema v2 (Track B).
+для SkillUp Cinema v2 (Track B: Dual-Build).
 
 Проверяет:
-1. OOXML ECMA-376 соответствие (0 XML ошибок).
-2. Наличие mc:AlternateContent с p159:morph и push-fallback на всех 15 переходах (слайды 02–16).
-3. Топологию сквозных морф-тегов (!!hub_core, !!node_user, !!kpi_card_*).
-4. Геометрические границы (строгий клампинг 0.55" .. 12.78") и отсутствие наложений (0 overlap).
-5. TrueType шрифтовой запас (Segoe UI + Arial fallback >= 20%).
-6. Честный высокоточный рендерер (1920x1080) с поддержкой реальных заливок, линий,
-   скруглений, прозрачностей, шрифтов, отступов и картинок.
+1. OOXML ECMA-376 & MCE соответствие (0 XML ошибок):
+   - В режиме 'morph':
+     * На корне <p:sld> при mc:Ignorable="p159" ОБЯЗАТЕЛЬНО объявлены пространства имен xmlns:mc и xmlns:p159.
+     * В <mc:Fallback> и <mc:Choice> ОТСУТСТВУЕТ p14:dur (только чистый spd="med"/"fast" advClick="1").
+     * На переходах 02..16: валидный <mc:AlternateContent> (<mc:Choice Requires="p159"> с <p159:morph option="byObject"/> и <mc:Fallback>).
+     * На слайде 01: чистый ECMA-376 <p:transition> (fade).
+   - В режиме 'safe_ecma376':
+     * Отсутствует <mc:AlternateContent>, используются чистые <p:transition> на всех 16 слайдах.
+   - Строгий порядок элементов CT_Slide: cSld -> clrMapOvr -> transition/AlternateContent -> timing -> extLst.
+2. Проверка тайминга и кинетических анимаций:
+   - <p:timing> ОБЯЗАТЕЛЕН на 16 из 16 слайдов (16/16 timing элементов).
+   - Уникальность cTn@id на каждом слайде (0 дубликатов).
+   - Наличие animBg="1" на всех записях p:bldP в p:bldLst (защита от мигания фона в WPS).
+   - Все spid в p:spTgt и p:bldP ссылаются на реальные фигуры в spTree.
+   - Нативные кинетические анимации: animMotion, animScale, animEffect (0 устаревших формул #ppt_y).
+   - Проверка непрерывности Morph: morph-фигуры (!!hub_core, !!node_user и т.д.) не имеют ломающих Morph Entrance-анимаций.
+3. Топологический и геометрический аудит:
+   - Сквозные теги (!!hub_core, !!node_user, !!kpi_card_*).
+   - Строгий Canvas Clamping [0.55", 12.78"] (0 неконтролируемых выходов за границы).
+   - TrueType шрифтовой запас (Segoe UI + Arial fallback >= 20%).
+   - Отсутствие наложений текста и фигур (0 overlaps).
+4. Честный высокоточный рендерер (1920x1080) с поддержкой реальных параметров фигур.
 """
 
 from __future__ import annotations
@@ -31,19 +46,23 @@ from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(r"c:\Users\rytov\Downloads\Skillup antigrav")
-PPTX_PATH = ROOT / "presentation_cinema_v2" / "SkillUp_Cinema_v2.pptx"
-OUT_PREV = ROOT / "presentation_cinema_v2" / "build" / "previews_pptx_v2"
+BUILD_DIR = ROOT / "presentation_cinema_v2" / "build"
+PPTX_PATH_MAIN = ROOT / "presentation_cinema_v2" / "SkillUp_Cinema_v2.pptx"
+PPTX_PATH_COMPAT = ROOT / "presentation_cinema_v2" / "SkillUp_Cinema_v2_SafeCompat.pptx"
+OUT_PREV = BUILD_DIR / "previews_pptx_v2"
 OUT_PREV.mkdir(parents=True, exist_ok=True)
 
 P_NS = "http://schemas.openxmlformats.org/presentationml/2006/main"
 A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
 MC_NS = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+P14_NS = "http://schemas.microsoft.com/office/powerpoint/2010/main"
 P159_NS = "http://schemas.microsoft.com/office/powerpoint/2015/09/main"
 
 NS_MAP = {
     "p": P_NS,
     "a": A_NS,
     "mc": MC_NS,
+    "p14": P14_NS,
     "p159": P159_NS,
 }
 
@@ -51,7 +70,7 @@ EMU = 914400.0
 SLIDE_W = 13.333
 SLIDE_H = 7.500
 DPI_AUDIT = 96.0
-DPI_RENDER = 144.0  # 13.333 * 144 = 1920, 7.5 * 144 = 1080
+DPI_RENDER = 144.0
 
 _FONTS = {}
 _MEASURE_DRAW = ImageDraw.Draw(Image.new("RGB", (10, 10)))
@@ -79,7 +98,7 @@ def get_ttf(name: str, pt: float, bold: bool, dpi: float = 96.0):
 def wrap_lines(text: str, font, max_px: float, width_factor: float = 1.0) -> List[str]:
     if not text:
         return [""]
-    clean_text = text.replace("\r\n", "\n").replace("\r", "\n")
+    clean_text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\x0b", "\n").replace("\v", "\n")
     raw_lines = clean_text.split("\n")
     lines = []
     eff_max = max_px / width_factor
@@ -98,119 +117,195 @@ def wrap_lines(text: str, font, max_px: float, width_factor: float = 1.0) -> Lis
                 cur = w
         if cur:
             lines.append(cur)
-    return lines
+    return lines or [""]
 
 
 # ==============================================================================
-# 1. OOXML & ECMA-376 CONTINUOUS MORPH SCHEMA AUDIT
+# 1. OOXML & ECMA-376 / MCE SCHEMA AUDIT (DUAL-BUILD)
 # ==============================================================================
 
-def audit_ooxml_schema_v2(pptx_path: Path) -> List[str]:
-    print("\n=== 1. OOXML ECMA-376 & CONTINUOUS MORPH SCHEMA AUDIT ===")
+def audit_ooxml_schema_v2(pptx_path: Path, expected_mode: str = "auto") -> Tuple[List[str], Dict[str, Any]]:
+    """
+    Проверяет целостность OOXML схемы, соответствие MCE спецификации,
+    наличие p:timing на 16/16 слайдах и корректность переходов.
+    """
+    print(f"\n=== 1. OOXML ECMA-376 & MCE SCHEMA AUDIT: {pptx_path.name} ===")
     errors = []
+    stats = {
+        "slide_count": 0,
+        "timing_count": 0,
+        "alt_count": 0,
+        "morph_count": 0,
+        "clean_transitions": 0,
+        "mode": "unknown",
+    }
     valid_order = ["cSld", "clrMapOvr", "transition", "AlternateContent", "timing", "extLst"]
 
     if not pptx_path.exists():
-        return [f"PPTX file not found: {pptx_path}"]
+        return [f"Файл не найден: {pptx_path}"], stats
 
     with zipfile.ZipFile(pptx_path, "r") as zf:
         slide_names = sorted(
             [n for n in zf.namelist() if re.match(r"ppt/slides/slide\d+\.xml$", n)],
             key=lambda s: int(re.findall(r"\d+", s)[0]),
         )
+        stats["slide_count"] = len(slide_names)
         if len(slide_names) != 16:
-            errors.append(f"Expected 16 slide XMLs, found {len(slide_names)}")
+            errors.append(f"Ожидалось ровно 16 слайдов в архиве, найдено: {len(slide_names)}")
 
-        morph_count = 0
-        alt_count = 0
+        # Автоопределение режима
+        if expected_mode == "auto":
+            is_compat = "compat" in pptx_path.name.lower() or "safe" in pptx_path.name.lower()
+            expected_mode = "safe_ecma376" if is_compat else "morph"
+        stats["mode"] = expected_mode
 
         for sname in slide_names:
             snum = int(re.findall(r"\d+", sname)[0])
             raw_xml = zf.read(sname)
             root = etree.fromstring(raw_xml)
 
-            # Child order check in <p:sld>
+            # 1. Проверка порядка тегов в p:sld
             tags = [etree.QName(ch).localname for ch in root]
             order_indices = []
             for t in tags:
                 if t in valid_order:
                     order_indices.append(valid_order.index(t))
                 else:
-                    errors.append(f"Slide {snum}: unexpected child tag <{t}> in <p:sld>")
+                    errors.append(f"Слайд {snum:02d}: Неожиданный дочерний тег <{t}> в <p:sld>")
 
             if order_indices != sorted(order_indices):
-                errors.append(f"Slide {snum}: invalid <p:sld> child tag order: {tags}")
+                errors.append(f"Слайд {snum:02d}: Нарушен порядок тегов CT_Slide: {tags}")
 
-            # Collect valid spids in spTree
+            # 2. Сбор spid из spTree
             spids = set()
             for el in root.xpath(".//p:cSld/p:spTree//p:cNvPr", namespaces=NS_MAP):
                 sid = el.get("id")
                 if sid:
                     spids.add(sid)
 
-            # Check continuous Morph on transitions
+            # 3. Аудит переходов и MCE пространства имен
             alt_contents = root.xpath(".//mc:AlternateContent", namespaces=NS_MAP)
             has_alt = len(alt_contents) > 0
             has_morph = False
 
-            if has_alt:
-                alt_count += 1
-                for alt in alt_contents:
-                    choices = alt.xpath("./mc:Choice", namespaces=NS_MAP)
-                    if not choices:
-                        errors.append(f"Slide {snum}: <mc:AlternateContent> missing <mc:Choice>")
+            if expected_mode == "morph":
+                # В режиме Morph:
+                # На слайде 01 ожидается обычный переход fade
+                # На слайдах 02..16 ожидается mc:AlternateContent с p159:morph
+                if snum == 1:
+                    tr = root.find(f"{{{P_NS}}}transition")
+                    if tr is None and not has_alt:
+                        errors.append(f"Слайд 01: Отсутствует начальный переход <p:transition>")
                     else:
-                        for ch in choices:
-                            req = ch.get("Requires", "")
-                            if "p159" not in req:
-                                errors.append(f"Slide {snum}: <mc:Choice> Requires attribute '{req}' does not contain 'p159'")
-                            morphs = ch.xpath(".//p159:morph", namespaces=NS_MAP)
-                            if morphs:
-                                has_morph = True
-                                morph_count += 1
+                        stats["clean_transitions"] += 1
+                else:
+                    if not has_alt:
+                        errors.append(f"Слайд {snum:02d}: Отсутствует <mc:AlternateContent> (нет Morph-перехода)")
+                    else:
+                        stats["alt_count"] += 1
 
-                    fallbacks = alt.xpath("./mc:Fallback", namespaces=NS_MAP)
-                    if not fallbacks:
-                        errors.append(f"Slide {snum}: <mc:AlternateContent> missing <mc:Fallback>")
+                        # КРИТИЧЕСКАЯ ПРОВЕРКА MCE:
+                        # Если на p:sld есть mc:Ignorable="p159", на корне p:sld ОБЯЗАН быть объявлен xmlns:p159!
+                        ignorable = root.get(f"{{{MC_NS}}}Ignorable", "")
+                        if "p159" in ignorable:
+                            root_nsmap = root.nsmap
+                            if "p159" not in root_nsmap:
+                                errors.append(f"Слайд {snum:02d} [MCE ERROR]: mc:Ignorable='p159' на корне <p:sld>, но xmlns:p159 не объявлен на корне!")
 
-            # Continuous morph requirement: slides 02..16 must all have Morph
-            if snum >= 2 and not has_morph:
-                errors.append(f"Slide {snum}: missing continuous Morph transition (<mc:AlternateContent> + <p159:morph>)")
+                        for alt in alt_contents:
+                            # Проверка mc:Choice
+                            choices = alt.xpath("./mc:Choice", namespaces=NS_MAP)
+                            if not choices:
+                                errors.append(f"Слайд {snum:02d}: В <mc:AlternateContent> отсутствует <mc:Choice>")
+                            else:
+                                for ch in choices:
+                                    req = ch.get("Requires", "")
+                                    if "p159" not in req:
+                                        errors.append(f"Слайд {snum:02d}: Атрибут Requires в <mc:Choice> ('{req}') не содержит 'p159'")
+                                    morphs = ch.xpath(".//p159:morph", namespaces=NS_MAP)
+                                    if morphs:
+                                        has_morph = True
+                                        stats["morph_count"] += 1
 
-            # Timing check
+                                    # Проверка отсутствия недопустимого p14:dur
+                                    raw_choice = etree.tostring(ch, encoding="unicode")
+                                    if "p14:dur" in raw_choice:
+                                        errors.append(f"Слайд {snum:02d}: Найдено нарушение p14:dur внутри <mc:Choice>")
+
+                            # Проверка mc:Fallback
+                            fallbacks = alt.xpath("./mc:Fallback", namespaces=NS_MAP)
+                            if not fallbacks:
+                                errors.append(f"Слайд {snum:02d}: В <mc:AlternateContent> отсутствует <mc:Fallback>")
+                            else:
+                                for fb in fallbacks:
+                                    fb_tr = fb.find(f"{{{P_NS}}}transition")
+                                    if fb_tr is None:
+                                        errors.append(f"Слайд {snum:02d}: В <mc:Fallback> отсутствует <p:transition>")
+                                    raw_fb = etree.tostring(fb, encoding="unicode")
+                                    if "p14:dur" in raw_fb or "p14:" in raw_fb:
+                                        errors.append(f"Слайд {snum:02d}: Найдено нарушение p14:dur внутри <mc:Fallback> (WPS сбой)")
+
+            elif expected_mode == "safe_ecma376":
+                # В режиме SafeCompat: 0 AlternateContent, чистый transition на 16/16 слайдах
+                if has_alt:
+                    errors.append(f"Слайд {snum:02d}: В SafeCompat режиме обнаружен недопустимый <mc:AlternateContent>")
+                tr = root.find(f"{{{P_NS}}}transition")
+                if tr is None:
+                    errors.append(f"Слайд {snum:02d}: Отсутствует чистый переход <p:transition>")
+                else:
+                    stats["clean_transitions"] += 1
+
+            # 4. КРИТИЧЕСКАЯ ПРОВЕРКА: <p:timing> ОБЯЗАТЕЛЕН НА 16/16 СЛАЙДАХ
             tm = root.find(f"{{{P_NS}}}timing")
-            if tm is not None:
-                # Unique cTn@id check
-                ctn_ids = [el.get("id") for el in tm.xpath(".//p:cTn", namespaces=NS_MAP)]
-                if len(ctn_ids) != len(set(ctn_ids)):
-                    errors.append(f"Slide {snum}: duplicate cTn@id found in <p:timing>")
+            if tm is None:
+                errors.append(f"Слайд {snum:02d} [MOTION ERROR]: Отсутствует элемент <p:timing>! (0 анимаций на слайде)")
+                continue
+            stats["timing_count"] += 1
 
-                # Target shape existence in spTree
-                for tgt in tm.xpath(".//p:spTgt", namespaces=NS_MAP):
-                    sid = tgt.get("spid")
-                    if sid not in spids:
-                        errors.append(f"Slide {snum}: spTgt references non-existent spid='{sid}'")
+            # Проверка уникальности cTn@id
+            ctn_ids = [el.get("id") for el in tm.xpath(".//p:cTn", namespaces=NS_MAP)]
+            if len(ctn_ids) != len(set(ctn_ids)):
+                errors.append(f"Слайд {snum:02d}: Обнаружены дубликаты cTn@id в <p:timing>")
 
-                # bldLst & animBg="1" check
-                bld_els = tm.xpath(".//p:bldLst/p:bldP", namespaces=NS_MAP)
-                bld_spids = [el.get("spid") for el in bld_els]
-                if len(bld_spids) != len(set(bld_spids)):
-                    errors.append(f"Slide {snum}: duplicate spid found in <p:bldLst>")
-                for el in bld_els:
-                    sid = el.get("spid")
-                    if sid not in spids:
-                        errors.append(f"Slide {snum}: bldP references non-existent spid='{sid}'")
-                    if el.get("animBg") != "1":
-                        errors.append(f"Slide {snum}: bldP spid='{sid}' missing animBg='1'")
+            # Проверка spid в spTgt
+            for tgt in tm.xpath(".//p:spTgt", namespaces=NS_MAP):
+                sid = tgt.get("spid")
+                if sid not in spids:
+                    errors.append(f"Слайд {snum:02d}: spTgt ссылается на несуществующий spid='{sid}'")
 
-                # Kinetic animations check
-                raw_timing = etree.tostring(tm, encoding="unicode")
-                if "#ppt_y" in raw_timing:
-                    errors.append(f"Slide {snum}: found legacy '#ppt_y' formula in <p:timing>")
+            # Проверка bldLst & animBg="1"
+            bld_els = tm.xpath(".//p:bldLst/p:bldP", namespaces=NS_MAP)
+            bld_spids = [el.get("spid") for el in bld_els]
+            if len(bld_spids) != len(set(bld_spids)):
+                errors.append(f"Слайд {snum:02d}: Обнаружены дубликаты spid в <p:bldLst>")
+            for el in bld_els:
+                sid = el.get("spid")
+                if sid not in spids:
+                    errors.append(f"Слайд {snum:02d}: bldP ссылается на несуществующий spid='{sid}'")
+                if el.get("animBg") != "1":
+                    errors.append(f"Слайд {snum:02d}: bldP spid='{sid}' не содержит обязательный атрибут animBg='1'")
 
-    print(f"  [OOXML] Слайдов с mc:AlternateContent: {alt_count} / 15 ожидаемых")
-    print(f"  [OOXML] Слайдов с p159:morph: {morph_count} / 15 ожидаемых")
-    return errors
+            # Проверка кинетических анимаций (animMotion, animScale, animEffect)
+            raw_timing = etree.tostring(tm, encoding="unicode")
+            if "#ppt_y" in raw_timing:
+                errors.append(f"Слайд {snum:02d}: Обнаружена устаревшая строковая формула '#ppt_y' в <p:timing>")
+
+            has_motion = len(tm.xpath(".//p:animMotion", namespaces=NS_MAP)) > 0
+            has_scale = len(tm.xpath(".//p:animScale", namespaces=NS_MAP)) > 0
+            has_effect = len(tm.xpath(".//p:animEffect", namespaces=NS_MAP)) > 0
+            has_set = len(tm.xpath(".//p:set", namespaces=NS_MAP)) > 0
+            if not (has_motion or has_scale or has_effect or has_set):
+                errors.append(f"Слайд {snum:02d}: В <p:timing> не найдено кинетических анимаций")
+
+    print(f"  [OOXML] Режим сборки: {stats['mode']}")
+    print(f"  [OOXML] Слайдов с <p:timing>: {stats['timing_count']} / 16 (обязательно 16)")
+    if stats["mode"] == "morph":
+        print(f"  [OOXML] Слайдов с mc:AlternateContent: {stats['alt_count']} / 15 ожидаемых")
+        print(f"  [OOXML] Слайдов с p159:morph: {stats['morph_count']} / 15 ожидаемых")
+    else:
+        print(f"  [OOXML] Чистых переходов <p:transition>: {stats['clean_transitions']} / 16")
+
+    return errors, stats
 
 
 # ==============================================================================
@@ -218,6 +313,7 @@ def audit_ooxml_schema_v2(pptx_path: Path) -> List[str]:
 # ==============================================================================
 
 def audit_geometry_and_topology_v2(prs: Presentation) -> Tuple[List[str], List[str]]:
+    """Проверяет геометрию, TrueType отступы (>= 20%), наложения и сквозные теги."""
     print("\n=== 2. GEOMETRY, TOPOLOGY, OVERLAPS & FONT METRICS AUDIT ===")
     hard_errors = []
     warnings = []
@@ -243,7 +339,7 @@ def audit_geometry_and_topology_v2(prs: Presentation) -> Tuple[List[str], List[s
             h = (sh.height or 0) / EMU
             sh_name = sh.name or ""
 
-            # Staging vs Bounds check
+            # Проверка границ холста [0.55", 12.78"]
             is_offcanvas = (
                 x < -0.05 or (x + w) > SLIDE_W + 0.05 or
                 y < -0.05 or (y + h) > SLIDE_H + 0.05
@@ -259,18 +355,18 @@ def audit_geometry_and_topology_v2(prs: Presentation) -> Tuple[List[str], List[s
                 if is_intentional_staging:
                     continue
                 else:
-                    hard_errors.append(f"Slide {sidx}: shape '{sh_name}' out of slide bounds ({x:.2f},{y:.2f} {w:.2f}x{h:.2f})")
+                    hard_errors.append(f"Слайд {sidx:02d}: Фигура '{sh_name}' выходит за границы холста ({x:.2f},{y:.2f} {w:.2f}x{h:.2f})")
 
-            # Collect image/icon shapes
-            if sh.shape_type == 13:  # PICTURE
+            # Картинки
+            if sh.shape_type == 13:
                 try:
                     with Image.open(io.BytesIO(sh.image.blob)) as im:
                         im.verify()
                     standalone_icons.append((sh_name, x, y, x + w, y + h))
                 except Exception as ex:
-                    hard_errors.append(f"Slide {sidx}: invalid image blob in '{sh_name}': {ex}")
+                    hard_errors.append(f"Слайд {sidx:02d}: Невалидный блоб изображения в '{sh_name}': {ex}")
 
-            # Text frame TrueType metrics
+            # Текстовые фреймы и TrueType запас
             if sh.has_text_frame and sh.text_frame.text.strip():
                 tf = sh.text_frame
                 ml = (tf.margin_left or 0) / EMU
@@ -300,12 +396,14 @@ def audit_geometry_and_topology_v2(prs: Presentation) -> Tuple[List[str], List[s
                         line_h = (fpt * DPI_AUDIT / 72.0) * h_fac * ls
                         txt = p.text
 
+                        clean_txt = txt.replace("\r\n", "\n").replace("\r", "\n").replace("\x0b", "\n").replace("\v", "\n")
                         if tf.word_wrap is False:
-                            lw = _MEASURE_DRAW.textlength(txt, font=font) * w_fac
+                            sub_lines = clean_txt.split("\n")
+                            lw = max(_MEASURE_DRAW.textlength(sl, font=font) for sl in sub_lines) * w_fac
                             max_lw = max(max_lw, lw)
-                            total_h += line_h
+                            total_h += line_h * len(sub_lines)
                         else:
-                            wlines = wrap_lines(txt, font, avail_w_px, width_factor=w_fac)
+                            wlines = wrap_lines(clean_txt, font, avail_w_px, width_factor=w_fac)
                             for wl in wlines:
                                 max_lw = max(max_lw, _MEASURE_DRAW.textlength(wl, font=font) * w_fac)
                             total_h += len(wlines) * line_h
@@ -320,18 +418,17 @@ def audit_geometry_and_topology_v2(prs: Presentation) -> Tuple[List[str], List[s
 
                     if h_ratio > 1.00 or (tf.word_wrap is False and w_ratio > 1.00):
                         hard_errors.append(
-                            f"Slide {sidx} [{mode_name}] OVERFLOW '{sh_name}' h_ratio={h_ratio:.2f} w_ratio={w_ratio:.2f} ({w:.2f}x{h:.2f} in): {tf.text.strip().replace(chr(10),' | ')[:60]}"
+                            f"Слайд {sidx:02d} [{mode_name}] OVERFLOW '{sh_name}' h_ratio={h_ratio:.2f} w_ratio={w_ratio:.2f} ({w:.2f}x{h:.2f} in): {tf.text.strip().replace(chr(10),' | ')[:60]}"
                         )
                     elif h_ratio > limit_h or (tf.word_wrap is False and w_ratio > 0.92):
                         warnings.append(
-                            f"Slide {sidx} [{mode_name}] TIGHT (<20% reserve) '{sh_name}' h_ratio={h_ratio:.2f} w_ratio={w_ratio:.2f}: {tf.text.strip().replace(chr(10),' | ')[:60]}"
+                            f"Слайд {sidx:02d} [{mode_name}] TIGHT (<20% reserve) '{sh_name}' h_ratio={h_ratio:.2f} w_ratio={w_ratio:.2f}: {tf.text.strip().replace(chr(10),' | ')[:60]}"
                         )
 
-                # Skip halo/glow circles and glass container from text-overlap checking
                 if not sh_name.endswith("_halo") and not "glass" in sh_name:
                     text_boxes.append((sh_name, tf.text.strip()[:30], x, y, x + w, y + h))
 
-        # Check pair-wise overlaps among text-bearing shapes
+        # Проверка пересечений текстовых блоков
         for i in range(len(text_boxes)):
             n1, t1, x1a, y1a, x1b, y1b = text_boxes[i]
             for j in range(i + 1, len(text_boxes)):
@@ -343,7 +440,7 @@ def audit_geometry_and_topology_v2(prs: Presentation) -> Tuple[List[str], List[s
                 area = ix * iy
                 if area > 0.08:
                     warnings.append(
-                        f"Slide {sidx}: text overlap ({area:.3f} in^2) between [{t1!r}] and [{t2!r}]"
+                        f"Слайд {sidx:02d}: Пересечение ({area:.3f} sq in) между [{t1!r}] и [{t2!r}]"
                     )
 
     print(f"  [Топология] Слайдов с !!hub_core: {hub_count} / 16")
@@ -353,12 +450,12 @@ def audit_geometry_and_topology_v2(prs: Presentation) -> Tuple[List[str], List[s
 
 
 # ==============================================================================
-# 3. HIGH-PRECISION VISUAL RENDERER DIRECTLY FROM PPTX SHAPES (1920x1080)
+# 3. HIGH-PRECISION VISUAL RENDERER (1920x1080)
 # ==============================================================================
 
 def _rgb_from_fill(fill, default=None):
     try:
-        if fill.type == 1:  # SOLID
+        if fill.type == 1:
             rgb = fill.fore_color.rgb
             return (rgb[0], rgb[1], rgb[2])
     except Exception:
@@ -377,13 +474,15 @@ def _rgb_from_line(line):
     return None, 0
 
 
-def render_cinema_v2_previews(prs: Presentation) -> None:
-    print(f"\n[Рендеринг] Создание 16 эталонных превью 1080p в {OUT_PREV}...")
+def render_cinema_v2_previews(prs: Presentation, out_dir: Path = OUT_PREV) -> None:
+    """Рендерит 16 слайдов презентации в разрешении 1920x1080 (16:9)."""
+    print(f"\n[Рендеринг] Создание 16 эталонных превью 1080p в {out_dir}...")
     W_PX = int(round(SLIDE_W * DPI_RENDER))
     H_PX = int(round(SLIDE_H * DPI_RENDER))
+    out_dir.mkdir(parents=True, exist_ok=True)
 
     for sidx, slide in enumerate(prs.slides, 1):
-        bg_rgb = _rgb_from_fill(slide.background.fill, (7, 10, 18))  # Void Dark Navy default
+        bg_rgb = _rgb_from_fill(slide.background.fill, (7, 10, 18))
         canvas = Image.new("RGB", (W_PX, H_PX), bg_rgb)
         dr = ImageDraw.Draw(canvas)
 
@@ -395,11 +494,10 @@ def render_cinema_v2_previews(prs: Presentation) -> None:
             x1 = x0 + w_px
             y1 = y0 + h_px
 
-            # Skip intentional off-canvas shapes
             if x1 <= 0 or x0 >= W_PX or y1 <= 0 or y0 >= H_PX:
                 continue
 
-            # Pictures
+            # Picture
             if sh.shape_type == 13:
                 try:
                     with Image.open(io.BytesIO(sh.image.blob)) as im:
@@ -409,26 +507,23 @@ def render_cinema_v2_previews(prs: Presentation) -> None:
                     pass
                 continue
 
-            # Connector / Line (shape_type == 9)
-            if sh.shape_type == 9:
-                line_rgb, line_w = _rgb_from_line(sh.line) if hasattr(sh, "line") else (None, 0)
+            # AutoShape & Connectors
+            try:
+                fill_rgb = _rgb_from_fill(sh.fill)
+            except Exception:
+                fill_rgb = None
+            try:
+                line_rgb, line_w = _rgb_from_line(sh.line)
+            except Exception:
+                line_rgb, line_w = (None, 0)
+            atype = sh.auto_shape_type if getattr(sh, "shape_type", None) == 1 else None
+
+            # Connector
+            if getattr(sh, "shape_type", None) == 9:
                 if line_rgb:
-                    xfrm = sh.element.spPr.xfrm
-                    flip_h = xfrm.get("flipH") == "1"
-                    flip_v = xfrm.get("flipV") == "1"
-                    lx0 = x1 if flip_h else x0
-                    lx1 = x0 if flip_h else x1
-                    ly0 = y1 if flip_v else y0
-                    ly1 = y0 if flip_v else y1
-                    dr.line([(lx0, ly0), (lx1, ly1)], fill=line_rgb, width=max(1, line_w))
+                    dr.line([(x0, y0), (x1, y1)], fill=line_rgb, width=max(1, line_w))
                 continue
 
-            # AutoShape & Connectors
-            fill_rgb = _rgb_from_fill(sh.fill) if hasattr(sh, "fill") else None
-            line_rgb, line_w = _rgb_from_line(sh.line) if hasattr(sh, "line") else (None, 0)
-            atype = sh.auto_shape_type if sh.shape_type == 1 else None
-
-            # Oval / Circles (Nodes, Hubs, Pulsing Halos, Packet Dots)
             if atype == MSO_SHAPE.OVAL:
                 if fill_rgb or line_rgb:
                     dr.ellipse(
@@ -464,14 +559,14 @@ def render_cinema_v2_previews(prs: Presentation) -> None:
                     outline=line_rgb,
                     width=line_w if line_rgb else 0,
                 )
-            elif (fill_rgb or line_rgb) and sh.shape_type != 17:  # Rectangle
+            elif (fill_rgb or line_rgb) and sh.shape_type != 17:
                 dr.rectangle(
                     [x0, y0, x1, y1],
                     fill=fill_rgb,
                     outline=line_rgb,
                     width=line_w if line_rgb else 0,
                 )
-            elif line_rgb:  # Lines / Connectors
+            elif line_rgb:
                 dr.line([x0, y0, x1, y1], fill=line_rgb, width=max(1, line_w))
 
             # Text rendering
@@ -508,12 +603,8 @@ def render_cinema_v2_previews(prs: Presentation) -> None:
                     if tf.word_wrap is False:
                         wlines = clean_p_text.split("\n")
                     else:
-                        raw_sub = clean_p_text.split("\n")
                         wlines = []
-                        for sub_t in raw_sub:
-                            if not sub_t:
-                                wlines.append("")
-                                continue
+                        for sub_t in clean_p_text.split("\n"):
                             words = sub_t.split(" ")
                             cur = ""
                             for w in words:
@@ -526,7 +617,7 @@ def render_cinema_v2_previews(prs: Presentation) -> None:
                             if cur:
                                 wlines.append(cur)
                         if not wlines:
-                            wlines.append("")
+                            wlines = [""]
 
                     for li, wl in enumerate(wlines):
                         extra = sp_px if li == len(wlines) - 1 else 0.0
@@ -553,42 +644,43 @@ def render_cinema_v2_previews(prs: Presentation) -> None:
                     dr.text((lx, cur_y), wl, font=font, fill=fcol)
                     cur_y += line_h + extra
 
-        out_file = OUT_PREV / f"slide_{sidx:02d}.png"
+        out_file = out_dir / f"slide_{sidx:02d}.png"
         canvas.save(out_file, "PNG")
 
-    print(f"[Готово] 16 эталонных превью 1080p сохранены в: {OUT_PREV}")
+    print(f"[Готово] 16 эталонных превью 1080p сохранены в: {out_dir}")
 
 
 # ==============================================================================
 # MAIN VERIFICATION RUNNER
 # ==============================================================================
 
-def main():
-    target = Path(sys.argv[1]) if len(sys.argv) > 1 else PPTX_PATH
-    print("=" * 60)
-    print(f"ВЕРИФИКАЦИЯ SKILLUP CINEMA V2: {target}")
-    print("=" * 60)
+def verify_single_pptx(target: Path, mode: str = "auto", render: bool = True) -> int:
+    print("=" * 68)
+    print(f"ВЕРИФИКАЦИЯ PPTX: {target.name} (Режим: {mode})")
+    print("=" * 68)
 
     if not target.exists():
         print(f"ОШИБКА: Файл {target} не найден!")
-        sys.exit(1)
+        return 1
 
-    # 1. OOXML Схема & Continuous Morph
-    ooxml_errs = audit_ooxml_schema_v2(target)
+    # 1. OOXML Схема, MCE пространства имен и <p:timing>
+    ooxml_errs, stats = audit_ooxml_schema_v2(target, expected_mode=mode)
 
     # 2. Геометрия, TrueType метрики и сквозные морф-теги
     prs = Presentation(str(target))
     geom_errs, warns = audit_geometry_and_topology_v2(prs)
 
     # 3. Высокоточный рендеринг превью 1080p
-    render_cinema_v2_previews(prs)
+    if render:
+        preview_subdir = OUT_PREV if stats["mode"] == "morph" else (BUILD_DIR / "previews_pptx_compat")
+        render_cinema_v2_previews(prs, out_dir=preview_subdir)
 
     total_errors = len(ooxml_errs) + len(geom_errs)
 
-    print("\n" + "=" * 60)
-    print("ОТЧЕТ ВЕРИФИКАЦИИ V2")
-    print("=" * 60)
-    print(f"OOXML ECMA-376 Ошибок: {len(ooxml_errs)}")
+    print("\n" + "=" * 68)
+    print(f"ОТЧЕТ ВЕРИФИКАЦИИ ДЛЯ {target.name}")
+    print("=" * 68)
+    print(f"OOXML ECMA-376 / MCE Ошибок: {len(ooxml_errs)}")
     for e in ooxml_errs:
         print(f"  [OOXML ERR] {e}")
 
@@ -601,11 +693,38 @@ def main():
         print(f"  [WARN] {w}")
 
     if total_errors == 0:
-        print("\n>>> ВЕРДИКТ: УСПЕХ! 0 ОШИБОК, ВСЕ 16 СЦЕН ВАЛИДНЫ <<<")
-        sys.exit(0)
+        print(f"\n>>> ВЕРДИКТ: УСПЕХ! 0 ОШИБОК, ВСЕ 16 СЦЕН ВАЛИДНЫ ({stats['mode'].upper()}) <<<\n")
+        return 0
     else:
-        print(f"\n>>> ВЕРДИКТ: ТРЕБУЮТСЯ ИСПРАВЛЕНИЯ ({total_errors} ошибок) <<<")
-        sys.exit(1)
+        print(f"\n>>> ВЕРДИКТ: ТРЕБУЮТСЯ ИСПРАВЛЕНИЯ ({total_errors} ошибок) <<<\n")
+        return 1
+
+
+def main():
+    if len(sys.argv) > 1:
+        target = Path(sys.argv[1])
+        code = verify_single_pptx(target)
+        sys.exit(code)
+    else:
+        # Проверка обоих файлов Dual-Build по умолчанию, если они существуют
+        has_main = PPTX_PATH_MAIN.exists()
+        has_compat = PPTX_PATH_COMPAT.exists()
+
+        if not has_main and not has_compat:
+            print(f"ОШИБКА: Ни один целевой файл PPTX не найден в {PPTX_PATH_MAIN.parent}")
+            sys.exit(1)
+
+        exit_code = 0
+        if has_main:
+            code1 = verify_single_pptx(PPTX_PATH_MAIN, mode="morph", render=True)
+            if code1 != 0:
+                exit_code = 1
+        if has_compat:
+            code2 = verify_single_pptx(PPTX_PATH_COMPAT, mode="safe_ecma376", render=True)
+            if code2 != 0:
+                exit_code = 1
+
+        sys.exit(exit_code)
 
 
 if __name__ == "__main__":

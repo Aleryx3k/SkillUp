@@ -15,6 +15,15 @@ cinema_v2_morph_topology.py
 """
 
 from __future__ import annotations
+import sys
+from pathlib import Path
+
+_SCRIPT_DIR = Path(__file__).resolve().parent
+_ROOT = _SCRIPT_DIR.parent.parent
+for _p in (str(_SCRIPT_DIR), str(_ROOT)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
 from typing import Dict, Any, Tuple, Optional, List
 from pptx.util import Inches, Pt
 from pptx.dml.color import RGBColor
@@ -37,14 +46,14 @@ OFFCANVAS_RIGHT_X: float = 14.0
 OFFCANVAS_TOP_Y: float = -8.0
 OFFCANVAS_BOTTOM_Y: float = 8.5
 
-# Сквозные Morph-теги
-TAG_HUB_CORE = "!!hub_core"
-TAG_NODE_USER = "!!node_user"
-TAG_NODE_PEER = "!!node_peer"
-TAG_BUS_LINK = "!!bus_link"
-TAG_KPI_1 = "!!kpi_card_1"
-TAG_KPI_2 = "!!kpi_card_2"
-TAG_KPI_3 = "!!kpi_card_3"
+# Сквозные Morph-теги: строго 7 канонических сущностей (в диапазоне 5-10)
+TAG_HUB_CORE = "!!hub_core"      # 1. Центральное ядро / серверный хаб
+TAG_NODE_USER = "!!node_user"    # 2. Узел студента / клиента
+TAG_NODE_PEER = "!!node_peer"    # 3. Узел преподавателя / источника
+TAG_BUS_LINK = "!!bus_link"      # 4. Магистральная шина данных
+TAG_KPI_1 = "!!kpi_card_1"       # 5. Нижняя метрика #1
+TAG_KPI_2 = "!!kpi_card_2"       # 6. Нижняя метрика #2
+TAG_KPI_3 = "!!kpi_card_3"       # 7. Нижняя метрика #3
 
 CORE_MORPH_TAGS = [
     TAG_HUB_CORE,
@@ -55,6 +64,8 @@ CORE_MORPH_TAGS = [
     TAG_KPI_2,
     TAG_KPI_3,
 ]
+
+ALLOWED_MORPH_TAGS = set(CORE_MORPH_TAGS)
 
 # ==============================================================================
 # 1. РЕЕСТР КООРДИНАТ ЦЕНТРАЛЬНОГО ХАБА (!!hub_core)
@@ -346,7 +357,95 @@ def stage_scene_offcanvas(slide: Any, slide_idx: int) -> List[Any]:
 
 
 # ==============================================================================
-# 7. ФАБРИКА СБОРКИ СКВОЗНОЙ ТОПОЛОГИИ НА СЛАЙДЕ
+# 7. САНИТАЙЗЕР И НОРМАЛИЗАТОР MORPH-ТЕГОВ (ПРАВИЛО 5-10 СУЩНОСТЕЙ + ФИКС СЛ. 06)
+# ==============================================================================
+
+def sanitize_slide_morph_tags(slide: Any, slide_idx: int) -> int:
+    """
+    Сканирует слайд и очищает лишние '!!'-теги, оставляя строго 7 канонических
+    сквозных сущностей CORE_MORPH_TAGS.
+    На Слайде 06 принудительно устраняет дубль '!!hub_core_halo' -> 's06_cab_frame'.
+    Возвращает количество очищенных/исправленных тегов на слайде.
+    """
+    fixed = 0
+    seen_tags = set()
+
+    for sh in list(slide.shapes):
+        name = sh.name or ""
+        if not name.startswith("!!"):
+            continue
+
+        # 1. Фикс для Слайда 06: устранение дубля !!hub_core_halo
+        if slide_idx == 6 and name in ("!!hub_core_halo", "hub_core_halo"):
+            sh.name = "s06_cab_frame"
+            fixed += 1
+            continue
+
+        # 2. Очистка вспомогательных элементов (ореолы, лейблы, полоски, текстовые рамки)
+        if (
+            name.endswith("_halo") or
+            name.endswith("_label") or
+            name.endswith("_bar") or
+            name.endswith("_text") or
+            name.endswith("_lbl") or
+            name.endswith("_sub") or
+            name.endswith("_link")
+        ):
+            sh.name = name.lstrip("!")
+            fixed += 1
+            continue
+
+        # 3. Очистка HUD, чипов и логотипов от '!!'
+        if (
+            name.startswith("!!hud_") or
+            name.startswith("!!logo_") or
+            name.startswith("!!s0") or
+            name.startswith("!!s1") or
+            name.startswith("!!chip_")
+        ):
+            sh.name = name.lstrip("!")
+            fixed += 1
+            continue
+
+        # 4. Очистка пакетов от '!!' (пакеты анимируются с помощью Motion, а не Morph)
+        if name.startswith("!!pkt_"):
+            sh.name = name.lstrip("!")
+            fixed += 1
+            continue
+
+        # 5. Проверка канонических тегов и устранение дубликатов на одном слайде
+        if name in ALLOWED_MORPH_TAGS:
+            if name in seen_tags:
+                sh.name = f"{name.lstrip('!')}_dup"
+                fixed += 1
+            else:
+                seen_tags.add(name)
+            continue
+
+        # 6. Если тег не канонический и не парный офф-канвас !!stage_*
+        if not name.startswith("!!stage_"):
+            sh.name = name.lstrip("!")
+            fixed += 1
+
+    return fixed
+
+
+def sanitize_presentation_morph_tags(prs: Any) -> Dict[str, Any]:
+    """
+    Выполняет пакетную очистку всех 16 слайдов презентации от лишних '!!'-тегов,
+    гарантируя соответствие правилу 5-10 сквозных Morph-сущностей и 0 дубликатов на Слайде 06.
+    """
+    total_fixed = 0
+    per_slide = {}
+    for idx, slide in enumerate(prs.slides, 1):
+        cnt = sanitize_slide_morph_tags(slide, idx)
+        per_slide[idx] = cnt
+        total_fixed += cnt
+    return {"total_fixed": total_fixed, "per_slide": per_slide}
+
+
+# ==============================================================================
+# 8. ФАБРИКА СБОРКИ СКВОЗНОЙ ТОПОЛОГИИ НА СЛАЙДЕ
 # ==============================================================================
 
 def apply_scene_morph_topology(
@@ -389,6 +488,9 @@ def apply_scene_morph_topology(
         color=hub_color,
         icon_char=hub_info.get("icon", "⚡")
     )
+    # КРИТИЧЕСКИ ВАЖНО: Ореол свечения не должен иметь префикс '!!',
+    # чтобы не конкурировать с ядром !!hub_core и устранить дубль на Слайде 06:
+    halo.name = "s06_hub_halo" if slide_idx == 6 else "hub_core_halo"
     result["hub_halo"] = halo
     result["hub_core"] = hub
 
@@ -460,7 +562,8 @@ def apply_scene_morph_topology(
 
 def verify_continuous_morph_topology(prs: Any) -> Dict[str, Any]:
     """
-    Аудирует презентацию на непрерывность всех сквозных морф-тегов v2 (16/16 слайдов).
+    Аудирует презентацию на непрерывность всех сквозных морф-тегов v2 (16/16 слайдов),
+    проверяет правило 5-10 устойчивых сущностей и отсутствие дублей (включая !!hub_core_halo на Слайде 06).
     """
     EMU = 914400.0
     report: Dict[str, Any] = {
@@ -469,12 +572,16 @@ def verify_continuous_morph_topology(prs: Any) -> Dict[str, Any]:
         "tag_presence": {},
         "transition_deltas": [],
         "offcanvas_shapes": [],
+        "tag_counts_per_slide": {},
+        "duplicates": [],
         "errors": [],
+        "warnings": [],
     }
 
     found_by_tag: Dict[str, Dict[int, Tuple[float, float]]] = {}
 
     for sidx, slide in enumerate(prs.slides, 1):
+        names_on_slide = []
         for sh in slide.shapes:
             sh_name = sh.name or ""
             x = (sh.left or 0) / EMU
@@ -495,9 +602,39 @@ def verify_continuous_morph_topology(prs: Any) -> Dict[str, Any]:
                     "y": round(y, 2),
                 })
 
+            if sh_name.startswith("!!"):
+                names_on_slide.append(sh_name)
+
             for req_tag in CORE_MORPH_TAGS:
                 if sh_name.startswith(req_tag):
                     found_by_tag.setdefault(req_tag, {})[sidx] = (round(x, 2), round(y, 2))
+
+        # Проверка дубликатов на слайде
+        seen = set()
+        for tag in names_on_slide:
+            if tag in seen:
+                dup_msg = f"Слайд {sidx:02d}: Обнаружен дубликат морф-тега '{tag}'"
+                report["duplicates"].append(dup_msg)
+                report["errors"].append(dup_msg)
+                report["status"] = "FAIL"
+            seen.add(tag)
+
+        # Контроль дубля !!hub_core_halo на Слайде 06
+        if sidx == 6:
+            halo_count = sum(1 for n in names_on_slide if "hub_core_halo" in n)
+            if halo_count > 1:
+                dup_halo = f"Слайд 06: КРИТИЧЕСКИЙ ДУБЛЬ !!hub_core_halo ({halo_count} шт.)"
+                report["duplicates"].append(dup_halo)
+                report["errors"].append(dup_halo)
+                report["status"] = "FAIL"
+
+        # Проверка правила 5-10 устойчивых сквозных сущностей
+        tag_count = len(names_on_slide)
+        report["tag_counts_per_slide"][sidx] = tag_count
+        if tag_count > 12:
+            report["warnings"].append(
+                f"Слайд {sidx:02d}: Слишком много '!!'-тегов ({tag_count} шт., рекомендуется 5-10)"
+            )
 
     expected = set(range(1, len(prs.slides) + 1))
     for req_tag in CORE_MORPH_TAGS:

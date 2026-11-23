@@ -1,21 +1,30 @@
 """
 cinema_v2_morph_engine.py
 ==========================
-Continuous OOXML Morph Engine for SkillUp Cinema v2 (Track B / PPTX Only).
+Continuous OOXML Morph Engine for SkillUp Cinema v2 (Track B / Dual-Build).
 
-Guarantees:
-1. Continuous 15-Transition Morph Choreography across all 16 slides:
-   - Slide 01: High-fidelity cinematic entrance (standard <p:transition> fade).
-   - Slides 02–16: 100% continuous Morph transitions via <mc:AlternateContent>:
-     * Modern PowerPoint 365/2021/2024 Choice: <p:transition><p159:morph option="byObject"/></p:transition>
-     * WPS Presentation / Legacy Fallback: <p:transition><p:push dir="l"/></p:transition>
-2. Strict ECMA-376 CT_Slide Schema Ordering:
+Architectural Mission & Compatibility Guarantees:
+1. Dual Compatibility Modes:
+   - compat_mode="morph" (Modern PowerPoint 365/2021/2024 + WPS Presentation):
+     * Slide 01: Standard ECMA-376 transition (<p:transition spd="med" advClick="1"><p:fade/></p:transition>)
+     * Slides 02–16: <mc:AlternateContent> with:
+         <mc:Choice Requires="p159"> -> <p:transition spd="med" advClick="1"><p159:morph option="byObject"/></p:transition>
+         <mc:Fallback> -> <p:transition spd="med" advClick="1"><p:push dir="l"/></p:transition>
+   - compat_mode="safe_ecma376" (100% Strict ECMA-376 Part 1, 0 MCE, zero repair prompts on classroom PCs):
+     * Slide 01: Standard <p:transition spd="med" advClick="1"><p:fade/></p:transition>
+     * Slides 02–16: Standard <p:transition spd="med" advClick="1"><p:push dir="l"/></p:transition> (or wipe/fade)
+
+2. Complete Elimination of p14:dur:
+   - ALL <p:transition> tags in Choice, Fallback, and standalone transitions use ONLY standard ECMA-376
+     attributes: spd="med" (or "fast"/"slow") and advClick="1".
+   - Completely removes p14:dur and xmlns:p14 from transition elements, resolving MCE / XML repair prompts.
+
+3. Strict ECMA-376 CT_Slide Schema Ordering:
    cSld -> clrMapOvr -> AlternateContent / transition -> timing -> extLst
-   Guaranteed 0 XML schema violations in PowerPoint and WPS Presentation.
-3. Universal Root Binding:
-   mc:Ignorable="p159" on root <p:sld> with clean namespace declarations (p, a, r, mc, p14, p159).
-4. Validation & Auditing:
-   validate_presentation_morphs(prs) provides immediate diagnostic verification across all slides.
+   Guaranteed 0 XML schema ordering violations.
+
+4. Universal Root Binding:
+   In morph mode, mc:Ignorable="p159" is bound on root <p:sld> with clean namespace declarations.
 """
 
 from __future__ import annotations
@@ -162,33 +171,28 @@ def remove_transitions(slide_or_sld: Any) -> None:
 
 
 # ==============================================================================
-# MORPH TRANSITION GENERATOR & INSERTER
+# MORPH TRANSITION GENERATOR & INSERTER (CLEAN ECMA-376, NO p14:dur)
 # ==============================================================================
 
 def build_morph_alternate_content(
     spd: str = "med",
     fallback: str = "push_left",
     option: str = "byObject",
-    dur_ms: Optional[int] = None,
     adv_click: bool = True,
     fallback_dir: Optional[str] = None,
+    dur_ms: Optional[int] = None,
+    duration_ms: Optional[int] = None,
 ) -> etree._Element:
     """
-    Build an OOXML <mc:AlternateContent> XML element containing:
-      - Modern PowerPoint Choice: <p:transition><p159:morph option="..."/></p:transition>
-      - WPS / Fallback:          <p:transition>...fallback standard transition...</p:transition>
+    Build a clean OOXML <mc:AlternateContent> XML element:
+      - Modern Choice: <p:transition spd="med" advClick="1"><p159:morph option="byObject"/></p:transition>
+      - Fallback:      <p:transition spd="med" advClick="1"><p:push dir="l"/></p:transition>
 
-    Parameters:
-      - spd: Transition speed ('fast', 'med', 'slow').
-      - fallback: Fallback transition key ('push_left', 'wipe_right', 'fade', etc.)
-                  or a raw XML string snippet like '<p:push dir="l"/>'.
-      - option: Morph matching scope ('byObject', 'byWord', 'byChar').
-      - dur_ms: Optional explicit duration in milliseconds via p14:dur (PowerPoint 2010+).
-      - adv_click: Whether to advance on click (default True).
-      - fallback_dir: Optional shortcut for push direction (e.g. 'l', 'r', 'u', 'd').
+    NOTE: dur_ms and duration_ms are accepted for backward compatibility, but intentionally
+    ignored: p14:dur is completely omitted from both Choice and Fallback to prevent
+    MCE / XML repair prompts on classroom PCs.
     """
     adv_attr = ' advClick="1"' if adv_click else ' advClick="0"'
-    dur_attr = f' xmlns:p14="{NS_P14}" p14:dur="{dur_ms}"' if dur_ms is not None else ""
 
     if fallback_dir is not None:
         fallback_xml = f'<p:push dir="{fallback_dir}"/>'
@@ -199,12 +203,12 @@ def build_morph_alternate_content(
 
     xml_str = f"""<mc:AlternateContent xmlns:mc="{NS_MC}">
   <mc:Choice xmlns:p159="{NS_P159}" Requires="p159">
-    <p:transition xmlns:p="{NS_P}" spd="{spd}"{dur_attr}{adv_attr}>
+    <p:transition xmlns:p="{NS_P}" spd="{spd}"{adv_attr}>
       <p159:morph option="{option}"/>
     </p:transition>
   </mc:Choice>
   <mc:Fallback>
-    <p:transition xmlns:p="{NS_P}" spd="{spd}"{dur_attr}{adv_attr}>
+    <p:transition xmlns:p="{NS_P}" spd="{spd}"{adv_attr}>
       {fallback_xml}
     </p:transition>
   </mc:Fallback>
@@ -218,36 +222,44 @@ def apply_morph_transition(
     spd: str = "med",
     fallback: str = "push_left",
     option: str = "byObject",
-    dur_ms: Optional[int] = None,
     adv_click: bool = True,
     fallback_dir: Optional[str] = None,
+    dur_ms: Optional[int] = None,
+    duration_ms: Optional[int] = None,
+    compat_mode: str = "morph",
 ) -> etree._Element:
     """
-    Apply a cinematic Morph transition wrapped in <mc:AlternateContent> to a slide.
+    Apply transition to a slide supporting both 'morph' and 'safe_ecma376' modes.
+
+    - In 'safe_ecma376' mode:
+      Generates pure standard ECMA-376 <p:transition> with fallback transition (e.g. push_left).
+      NO <mc:AlternateContent> or extension namespaces.
     
-    Guarantees:
-      1. Root <p:sld> receives mc:Ignorable="p159" namespace binding.
-      2. Choice Requires="p159" contains <p159:morph option="{option}"/>.
-      3. Fallback contains standard WPS/PowerPoint transition.
-      4. Cleans up any existing slide transitions.
-      5. Strict OOXML schema element ordering: cSld -> clrMapOvr -> AlternateContent -> timing -> extLst.
-    
-    Returns the created <mc:AlternateContent> etree element.
+    - In 'morph' mode:
+      Generates clean <mc:AlternateContent> with <mc:Choice Requires="p159"> and <mc:Fallback>.
+      Root <p:sld> receives mc:Ignorable="p159".
+      Zero p14:dur attributes.
+
+    Returns the inserted transition or AlternateContent element.
     """
     sld = _get_element(slide)
-    ensure_slide_namespaces(sld)
     remove_transitions(sld)
 
+    if compat_mode == "safe_ecma376":
+        # Pure ECMA-376 transition without AlternateContent
+        fb_kind = f"push_{fallback_dir}" if fallback_dir else fallback
+        return apply_standard_transition(sld, kind=fb_kind, spd=spd, adv_click=adv_click)
+
+    # Otherwise 'morph' mode
+    ensure_slide_namespaces(sld)
     alt_el = build_morph_alternate_content(
         spd=spd,
         fallback=fallback,
         option=option,
-        dur_ms=dur_ms,
         adv_click=adv_click,
         fallback_dir=fallback_dir,
     )
 
-    # Insert before timing or extLst if present
     timing_el = sld.find(f"{{{NS_P}}}timing")
     ext_el = sld.find(f"{{{NS_P}}}extLst")
 
@@ -265,31 +277,32 @@ def apply_morph_transition(
 
 
 # ==============================================================================
-# STANDARD SLIDE TRANSITION (FOR SLIDE 1 TITLE SCENE)
+# STANDARD SLIDE TRANSITION (CLEAN ECMA-376, NO p14:dur)
 # ==============================================================================
 
 def apply_standard_transition(
     slide: Any,
     kind: str = "fade",
     spd: str = "med",
-    dur_ms: Optional[int] = None,
     adv_click: bool = True,
+    dur_ms: Optional[int] = None,
+    duration_ms: Optional[int] = None,
 ) -> etree._Element:
     """
-    Apply a standard ECMA-376 transition (<p:transition>) without AlternateContent.
-    Typically used for Scene 01 (title slide) or non-morph scenes.
+    Apply a standard pure ECMA-376 transition (<p:transition>) without AlternateContent.
+    Used for Scene 01 (fade entrance) or across all slides in 'safe_ecma376' mode.
+    NO p14:dur attributes.
     """
     sld = _get_element(slide)
     remove_transitions(sld)
 
     adv_attr = ' advClick="1"' if adv_click else ' advClick="0"'
-    dur_attr = f' xmlns:p14="{NS_P14}" p14:dur="{dur_ms}"' if dur_ms is not None else ""
 
     inner_xml = TRANSITION_FALLBACK_MAP.get(kind, kind).strip()
     if not inner_xml.startswith("<"):
         inner_xml = f'<p:{inner_xml}/>'
 
-    xml_str = f'<p:transition xmlns:p="{NS_P}" spd="{spd}"{dur_attr}{adv_attr}>{inner_xml}</p:transition>'
+    xml_str = f'<p:transition xmlns:p="{NS_P}" spd="{spd}"{adv_attr}>{inner_xml}</p:transition>'
     tr_el = etree.fromstring(xml_str.strip())
 
     timing_el = sld.find(f"{{{NS_P}}}timing")
@@ -313,12 +326,12 @@ add_slide_transition = apply_standard_transition
 
 
 # ==============================================================================
-# CONTINUOUS MORPH ORCHESTRATOR FOR V2
+# CONTINUOUS MORPH ORCHESTRATOR FOR V2 (DUAL-BUILD COMPATIBLE)
 # ==============================================================================
 
 def apply_continuous_morph(
     target: Any,
-    duration_ms: Optional[int] = 1200,
+    duration_ms: Optional[int] = None,
     option: str = "byObject",
     fallback_dir: str = "l",
     spd: str = "med",
@@ -327,17 +340,22 @@ def apply_continuous_morph(
     start_idx: int = 1,
     slide1_kind: str = "fade",
     slide1_spd: str = "med",
+    compat_mode: str = "morph",
 ) -> Any:
     """
-    Universal Continuous Morph application function:
+    Universal Continuous Morph application function for Dual-Build:
     
-    1. If target is a Slide (has ._element or is an XML element):
-       Applies Morph transition to that individual slide with fallback.
-       
-    2. If target is a Presentation (has .slides):
-       Applies fade transition to Slide 0 (Scene 01), and Morph transition
-       to all subsequent slides (Slides start_idx .. N-1).
-       Returns the count of Morph transitions applied.
+    Parameters:
+      - target: Presentation object (with .slides) or single Slide.
+      - compat_mode: 'morph' (PowerPoint 365/2021 + WPS) or 'safe_ecma376' (Pure ECMA-376).
+      - spd: Transition speed ('med', 'fast', 'slow'). Pure ECMA-376 speed attribute.
+      - fallback: Fallback transition for WPS or safe mode (default 'push_left').
+      - option: Morph matching scope ('byObject', 'byWord', 'byChar').
+      - fallback_dir: Push direction ('l', 'r', 'u', 'd').
+      - slide1_kind: Transition for Slide 01 (default 'fade').
+      - slide1_spd: Speed for Slide 01 transition (default 'med').
+    
+    Returns the count of transitions applied (if target is Presentation) or the element.
     """
     # Check if target is a Presentation
     if hasattr(target, "slides"):
@@ -346,33 +364,31 @@ def apply_continuous_morph(
         if len(slides) == 0:
             return 0
 
-        # Slide 1 entrance
+        # Slide 1: always clean standard entrance (fade)
         apply_standard_transition(slides[0], kind=slide1_kind, spd=slide1_spd)
 
         morph_count = 0
-        effective_dur = dur_ms if dur_ms is not None else duration_ms
         for idx in range(start_idx, len(slides)):
             apply_morph_transition(
                 slides[idx],
                 spd=spd,
                 fallback=fallback,
                 option=option,
-                dur_ms=effective_dur,
                 fallback_dir=fallback_dir if fallback_dir != "l" else None,
+                compat_mode=compat_mode,
             )
             morph_count += 1
         return morph_count
 
     # Otherwise, target is a single Slide or Slide element
     slide = target
-    effective_dur = dur_ms if dur_ms is not None else duration_ms
     return apply_morph_transition(
         slide,
         spd=spd,
         fallback=fallback,
         option=option,
-        dur_ms=effective_dur,
         fallback_dir=fallback_dir,
+        compat_mode=compat_mode,
     )
 
 
@@ -392,6 +408,7 @@ def inspect_slide_transition(slide: Any) -> Dict[str, Any]:
         "spd": None,
         "morph_option": None,
         "fallback": None,
+        "has_p14_dur": False,
         "child_tags": [etree.QName(c).localname for c in sld],
         "is_order_valid": True,
     }
@@ -418,28 +435,35 @@ def inspect_slide_transition(slide: Any) -> Dict[str, Any]:
             tr = choice.find(f"{{{NS_P}}}transition")
             if tr is not None:
                 result["spd"] = tr.get("spd")
+                if tr.get(f"{{{NS_P14}}}dur") or tr.get("dur"):
+                    result["has_p14_dur"] = True
 
         fallback = alt.find(f"{{{NS_MC}}}Fallback")
         if fallback is not None:
             fb_tr = fallback.find(f"{{{NS_P}}}transition")
-            if fb_tr is not None and len(fb_tr) > 0:
-                result["fallback"] = etree.QName(fb_tr[0]).localname
+            if fb_tr is not None:
+                if fb_tr.get(f"{{{NS_P14}}}dur") or fb_tr.get("dur"):
+                    result["has_p14_dur"] = True
+                if len(fb_tr) > 0:
+                    result["fallback"] = etree.QName(fb_tr[0]).localname
 
     # Check for standard p:transition
     tr = sld.find(f"{{{NS_P}}}transition")
     if tr is not None:
         result["has_transition"] = True
         result["spd"] = tr.get("spd")
+        if tr.get(f"{{{NS_P14}}}dur") or tr.get("dur"):
+            result["has_p14_dur"] = True
         if len(tr) > 0:
             result["fallback"] = etree.QName(tr[0]).localname
 
     return result
 
 
-def validate_slide_ooxml(slide: Any) -> Tuple[bool, List[str]]:
+def validate_slide_ooxml(slide: Any, compat_mode: str = "morph") -> Tuple[bool, List[str]]:
     """
-    Perform a complete OOXML schema validation of the slide transition and element order.
-    Returns (is_valid, list_of_errors).
+    Perform complete OOXML schema validation of the slide transition and element order.
+    Checks that p14:dur is completely absent in both modes.
     """
     sld = _get_element(slide)
     errors: List[str] = []
@@ -457,12 +481,15 @@ def validate_slide_ooxml(slide: Any) -> Tuple[bool, List[str]]:
     if order_indices != sorted(order_indices):
         errors.append(f"Invalid child tag order in <p:sld>: {tags}")
 
-    # Verify transition
     alt_contents = sld.findall(f"{{{NS_MC}}}AlternateContent")
     tr_elements = sld.findall(f"{{{NS_P}}}transition")
 
     if not alt_contents and not tr_elements:
         errors.append("Slide is missing transition element (<p:transition> or <mc:AlternateContent>)")
+
+    # In safe_ecma376 mode, AlternateContent MUST NOT be present
+    if compat_mode == "safe_ecma376" and alt_contents:
+        errors.append("AlternateContent present on slide in safe_ecma376 mode")
 
     for alt in alt_contents:
         choices = alt.findall(f"{{{NS_MC}}}Choice")
@@ -476,22 +503,38 @@ def validate_slide_ooxml(slide: Any) -> Tuple[bool, List[str]]:
                 morphs = ch.findall(f".//{{{NS_P159}}}morph")
                 if not morphs:
                     errors.append("<mc:Choice> does not contain <p159:morph>")
+                for tr in ch.findall(f".//{{{NS_P}}}transition"):
+                    if tr.get(f"{{{NS_P14}}}dur") or tr.get("dur"):
+                        errors.append("<mc:Choice> transition contains forbidden p14:dur attribute")
 
         fallbacks = alt.findall(f"{{{NS_MC}}}Fallback")
         if not fallbacks:
             errors.append("<mc:AlternateContent> is missing <mc:Fallback>")
+        else:
+            for fb in fallbacks:
+                for tr in fb.findall(f".//{{{NS_P}}}transition"):
+                    if tr.get(f"{{{NS_P14}}}dur") or tr.get("dur"):
+                        errors.append("<mc:Fallback> transition contains forbidden p14:dur attribute")
+
+    for tr in tr_elements:
+        if tr.get(f"{{{NS_P14}}}dur") or tr.get("dur"):
+            errors.append("<p:transition> contains forbidden p14:dur attribute")
 
     return (len(errors) == 0, errors)
 
 
-def validate_presentation_morphs(prs: Any) -> Tuple[bool, List[str], Dict[str, Any]]:
+def validate_presentation_morphs(
+    prs: Any,
+    compat_mode: str = "morph"
+) -> Tuple[bool, List[str], Dict[str, Any]]:
     """
-    Validate continuous morph setup across all slides of a presentation.
+    Validate transition setup across all slides of a presentation for Dual-Build:
     
     Verifies:
-      1. Slide 1 has a valid transition.
-      2. Slides 2..N have valid <mc:AlternateContent> morph transitions.
-      3. All slides have valid ECMA-376 child element order.
+      1. Slide 1 has a standard transition (fade).
+      2. Slides 2..N have valid transitions corresponding to compat_mode.
+      3. No p14:dur attributes exist in any transitions.
+      4. All slides have valid ECMA-376 child element order.
     
     Returns (all_valid, list_of_errors, stats_dict).
     """
@@ -502,6 +545,8 @@ def validate_presentation_morphs(prs: Any) -> Tuple[bool, List[str], Dict[str, A
         "standard_slides": 0,
         "missing_transitions": 0,
         "schema_order_violations": 0,
+        "p14_dur_violations": 0,
+        "compat_mode": compat_mode,
     }
 
     for idx, slide in enumerate(prs.slides, start=1):
@@ -518,10 +563,20 @@ def validate_presentation_morphs(prs: Any) -> Tuple[bool, List[str], Dict[str, A
         else:
             stats["standard_slides"] += 1
 
-        valid, slide_errs = validate_slide_ooxml(slide)
+        if info["has_p14_dur"]:
+            errors.append(f"Slide {idx}: contains forbidden p14:dur attribute")
+            stats["p14_dur_violations"] += 1
+
+        valid, slide_errs = validate_slide_ooxml(slide, compat_mode=compat_mode)
         if not valid:
             for err in slide_errs:
                 errors.append(f"Slide {idx}: {err}")
+
+    if compat_mode == "safe_ecma376" and stats["morph_slides"] > 0:
+        errors.append(f"safe_ecma376 mode contains {stats['morph_slides']} morph transitions (expected 0)")
+
+    if compat_mode == "morph" and len(prs.slides) > 1 and stats["morph_slides"] != len(prs.slides) - 1:
+        errors.append(f"morph mode has {stats['morph_slides']} morph slides (expected {len(prs.slides) - 1})")
 
     all_valid = (len(errors) == 0)
     return (all_valid, errors, stats)
