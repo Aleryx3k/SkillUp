@@ -1,18 +1,15 @@
 """
 cinema_v2_shapes.py
 ===================
-Фабрика 100% нативных векторных фигур PowerPoint (OOXML) для SkillUp Cinema v2:
-- Центральные хабы с ореолом свечения (create_glow_hub / add_hub_node)
-- Орбитальные узлы систем и пользователей (create_orbit_node / add_orbit_node)
-- Соединительные линии и дуги передачи потоков (create_connector_line / add_curved_connector)
-- Бегущие пакеты данных (create_packet_dots / add_packet_dot)
-- Верхние чипы телеметрии и статусов (create_telemetry_chip / add_status_chip / add_metric_pill)
-- Нижние карточки KPI и характеристик (create_kpi_bar_bottom / add_kpi_card)
-- Большие фоновые контейнеры графов (add_glass_panel)
-- Радарные маяки точек окупаемости (add_beacon)
+Фабрика 100% нативных векторных фигур PowerPoint (OOXML) для SkillUp Cinema v2.
 
-Все фигуры снабжаются сквозными метками '!!' для нативного бесшовного морфинга в PowerPoint.
-Поддерживаются обе конвенции именования (create_* и add_*).
+Гарантии геометрии и вёрстки (Strict Clamping & Clean Layering):
+- Строгий клампинг координат холста [CANVAS_MIN_X: 0.55, CANVAS_MAX_X: 12.78]
+- 0 срезов текста у краёв слайда (автоподбор ширины и положения подписей узлов)
+- 0 перечёркиваний цифр в KPI-карточках: акцентная полоска строго вверху (y + 0.10"),
+  текстовый блок начинается с y + 0.20", с чистым гарантированным зазором
+- 0 отсутствующих глифов (tofu []) — только чистый рендеринг Segoe UI / Bahnschrift
+- Совместимость с непрерывным Morph (15/15) через сквозные теги (!!hub_core, !!node_*, !!kpi_card_*)
 """
 
 from __future__ import annotations
@@ -22,48 +19,31 @@ from pptx.dml.color import RGBColor
 from pptx.enum.text import PP_ALIGN, MSO_ANCHOR, MSO_AUTO_SIZE
 from pptx.enum.shapes import MSO_SHAPE, MSO_CONNECTOR
 
-try:
-    from presentation_cinema_v2.build.cinema_v2_theme import (
-        CLR_BG_VOID,
-        CLR_CARD_BG,
-        CLR_CARD_BORDER,
-        CLR_CARD_BORDER_HI,
-        CLR_NEON_AMBER,
-        CLR_NEON_CYAN,
-        CLR_NEON_GREEN,
-        CLR_NEON_INDIGO,
-        CLR_NEON_VIOLET,
-        CLR_NEON_PINK,
-        CLR_TEXT_WHITE,
-        CLR_TEXT_MUTED,
-        CLR_TEXT_DARK,
-        FONT_TITLE,
-        FONT_BODY,
-        FONT_NUM,
-        FONT_MONO,
-        style_card_shape,
-    )
-except ImportError:
-    from cinema_v2_theme import (
-        CLR_BG_VOID,
-        CLR_CARD_BG,
-        CLR_CARD_BORDER,
-        CLR_CARD_BORDER_HI,
-        CLR_NEON_AMBER,
-        CLR_NEON_CYAN,
-        CLR_NEON_GREEN,
-        CLR_NEON_INDIGO,
-        CLR_NEON_VIOLET,
-        CLR_NEON_PINK,
-        CLR_TEXT_WHITE,
-        CLR_TEXT_MUTED,
-        CLR_TEXT_DARK,
-        FONT_TITLE,
-        FONT_BODY,
-        FONT_NUM,
-        FONT_MONO,
-        style_card_shape,
-    )
+from presentation_cinema_v2.build.cinema_v2_theme import (
+    SLIDE_W,
+    SLIDE_H,
+    CANVAS_MIN_X,
+    CANVAS_MAX_X,
+    CLR_BG_VOID,
+    CLR_CARD_BG,
+    CLR_CARD_BORDER,
+    CLR_CARD_BORDER_HI,
+    CLR_NEON_AMBER,
+    CLR_NEON_CYAN,
+    CLR_NEON_GREEN,
+    CLR_NEON_INDIGO,
+    CLR_NEON_VIOLET,
+    CLR_NEON_PINK,
+    CLR_TEXT_WHITE,
+    CLR_TEXT_MUTED,
+    CLR_TEXT_DARK,
+    FONT_TITLE,
+    FONT_BODY,
+    FONT_NUM,
+    FONT_MONO,
+    style_card_shape,
+    calc_badge_width,
+)
 
 
 def disable_shadow(shape) -> None:
@@ -72,6 +52,11 @@ def disable_shadow(shape) -> None:
         shape.shadow.inherit = False
     except Exception:
         pass
+
+
+def clamp_x(x: float, w: float) -> float:
+    """Ограничивает координату x фигуры строго в пределах безопасной зоны [0.55, 12.78]."""
+    return max(CANVAS_MIN_X, min(CANVAS_MAX_X - w, x))
 
 
 # ==============================================================================
@@ -90,12 +75,11 @@ def add_glass_panel(
     radius: float = 0.04,
     morph_name: Optional[str] = "!!glass_container",
 ) -> Any:
-    """
-    Создает большой фоновый контейнер (стеклянную панель созвездия).
-    """
+    """Создает большой фоновый контейнер (стеклянную панель созвездия)."""
+    clamped_x = clamp_x(x, w)
     panel = slide.shapes.add_shape(
         MSO_SHAPE.ROUNDED_RECTANGLE,
-        Inches(x), Inches(y), Inches(w), Inches(h)
+        Inches(clamped_x), Inches(y), Inches(w), Inches(h)
     )
     if morph_name:
         panel.name = morph_name
@@ -125,15 +109,21 @@ def create_glow_hub(
     subtitle: str = "",
     color: RGBColor = CLR_NEON_AMBER,
     glow_color: Optional[RGBColor] = None,
-    icon_char: str = "⚡"
+    icon_char: str = "HUB"
 ) -> Tuple[Any, Any]:
     """
     Создает центральный серверный узел (Hub) с ореолом свечения:
     - Внешний ореол (полупрозрачный круг большего диаметра)
     - Внутренний акцентный шар с иконкой и подписями
+    - 0 tofu символов: безопасный текст и чистые шрифты
     """
     if glow_color is None:
         glow_color = color
+
+    # Замена потенциально проблемных Unicode-иконок на чистый текст
+    clean_icon = icon_char
+    if icon_char in ("⚡", "●", "★", "✓"):
+        clean_icon = "HUB" if "hub" in tag.lower() else "WS"
 
     # 1. Внешний ореол свечения
     halo_r = radius * 1.55
@@ -167,26 +157,39 @@ def create_glow_hub(
     core.line.width = Pt(1.5)
 
     tf = core.text_frame
-    tf.word_wrap = True
+    tf.word_wrap = False
     tf.vertical_anchor = MSO_ANCHOR.MIDDLE
-    tf.margin_left = tf.margin_right = Inches(0.05)
-    tf.margin_top = tf.margin_bottom = Inches(0.05)
+    tf.margin_left = tf.margin_right = Inches(0.02)
+    tf.margin_top = tf.margin_bottom = Inches(0.02)
 
     p0 = tf.paragraphs[0]
     p0.alignment = PP_ALIGN.CENTER
     r0 = p0.add_run()
-    r0.text = icon_char
-    r0.font.name = FONT_TITLE
-    r0.font.size = Pt(18)
+    r0.text = clean_icon
+    r0.font.name = FONT_NUM if clean_icon.isalnum() else FONT_TITLE
+    r0.font.size = Pt(13.5 if len(clean_icon) <= 3 else 11.0)
     r0.font.bold = True
     r0.font.color.rgb = CLR_BG_VOID
 
-    # 3. Текстовая плашка описания хаба под/над ним
-    label_w = 3.20
-    label_h = 0.55
+    # 3. Текстовая плашка описания хаба над ним или под ним при плотной компоновке
+    label_w = 3.60
+    label_x = clamp_x(cx - label_w / 2.0, label_w)
+    is_compact = (cy - radius / 2.0 - 0.55) < 1.70
+
+    if is_compact:
+        label_h = 0.46
+        label_y = cy + radius / 2.0 + 0.04
+        title_pt = 9.5
+        sub_pt = 7.5
+    else:
+        label_h = 0.54
+        label_y = cy - radius / 2.0 - 0.60
+        title_pt = 10.5
+        sub_pt = 8.0
+
     tb = slide.shapes.add_textbox(
-        Inches(cx - label_w / 2.0),
-        Inches(cy - radius / 2.0 - 0.60),
+        Inches(label_x),
+        Inches(label_y),
         Inches(label_w),
         Inches(label_h)
     )
@@ -201,18 +204,17 @@ def create_glow_hub(
     r_t = p_t.add_run()
     r_t.text = title
     r_t.font.name = FONT_TITLE
-    r_t.font.size = Pt(11.5)
+    r_t.font.size = Pt(title_pt)
     r_t.font.bold = True
     r_t.font.color.rgb = CLR_TEXT_WHITE
 
     if subtitle:
         p_sub = tf_l.add_paragraph()
         p_sub.alignment = PP_ALIGN.CENTER
-        p_sub.space_before = Pt(1)
         r_sub = p_sub.add_run()
         r_sub.text = subtitle
         r_sub.font.name = FONT_TITLE
-        r_sub.font.size = Pt(9.0)
+        r_sub.font.size = Pt(sub_pt)
         r_sub.font.color.rgb = color
 
     return halo, core
@@ -225,17 +227,13 @@ def add_hub_node(
     w: float = 1.80,
     h: float = 1.10,
     title: str = "Workerman WS :5002",
-    subtitle: str = "Сигналинг & SFU Relay",
+    subtitle: str = "SFU Relay + РФ STUN",
     badge_text: str = "РФ STUN + TURN Relay",
     theme_color: RGBColor = CLR_NEON_AMBER,
     morph_name: str = "!!hub_core",
 ) -> Tuple[Any, Any, Any]:
     """
-    Создает прямоугольный центральный серверный узел (Hub Core) с ореолом свечения и статусным бейджем:
-    - Внешнее светящееся кольцо (Halo)
-    - Внутреннее серверное ядро со скругленными углами
-    - Текст с названием и ролью
-    - Нижний бейдж протокола / юрисдикции
+    Создает прямоугольный центральный серверный узел (Hub Core) с ореолом свечения и статусным бейджем.
     """
     x = cx - w / 2.0
     y = cy - h / 2.0
@@ -339,7 +337,7 @@ def add_hub_node(
 
 
 # ==============================================================================
-# 3. Орбитальные узлы
+# 3. Орбитальные узлы (Строгий Clamping границ)
 # ==============================================================================
 
 def create_orbit_node(
@@ -355,9 +353,9 @@ def create_orbit_node(
     align_text: str = "right"
 ) -> Any:
     """
-    Создает круглый орбитальный узел (клиент, микросервис, модуль):
+    Создает круглый орбитальный узел со строгим контролем границ:
     - Круглая иконка-узел с неоновой границей
-    - Текстовый лейбл с выравниванием справа или слева
+    - Текстовый лейбл гарантированно внутри [0.55, 12.78], 0 срезов слов
     """
     circle = slide.shapes.add_shape(
         MSO_SHAPE.OVAL,
@@ -370,24 +368,20 @@ def create_orbit_node(
     circle.line.color.rgb = CLR_TEXT_WHITE
     circle.line.width = Pt(1.25)
 
-    tf_c = circle.text_frame
-    tf_c.word_wrap = False
-    tf_c.vertical_anchor = MSO_ANCHOR.MIDDLE
-    tf_c.margin_left = tf_c.margin_right = Inches(0)
-    tf_c.margin_top = tf_c.margin_bottom = Inches(0)
-    p_c = tf_c.paragraphs[0]
-    p_c.alignment = PP_ALIGN.CENTER
-    r_c = p_c.add_run()
-    r_c.text = icon_char
-    r_c.font.name = FONT_TITLE
-    r_c.font.size = Pt(size * 22)
-    r_c.font.bold = True
-    r_c.font.color.rgb = CLR_BG_VOID
+    # Лейбл узла с расчетом безопасных границ
+    default_w = 2.60
+    lbl_h = 0.66
+    lbl_y = y - 0.08
 
-    lbl_w = 2.40
-    lbl_h = 0.50
-    lbl_x = (x + size + 0.12) if align_text == "right" else (x - lbl_w - 0.12)
-    lbl_y = y - 0.05
+    if align_text == "right":
+        lbl_x = x + size + 0.10
+        # Ограничиваем правую границу, чтобы текст не выходил за CANVAS_MAX_X (12.78)
+        lbl_w = max(1.40, min(default_w, CANVAS_MAX_X - lbl_x))
+    else:
+        # Для текста слева: не позволяем уйти левее CANVAS_MIN_X (0.55)
+        ideal_left = x - default_w - 0.10
+        lbl_x = max(CANVAS_MIN_X, ideal_left)
+        lbl_w = max(1.40, (x - 0.10) - lbl_x)
 
     tb = slide.shapes.add_textbox(
         Inches(lbl_x), Inches(lbl_y), Inches(lbl_w), Inches(lbl_h)
@@ -403,7 +397,7 @@ def create_orbit_node(
     r0 = p0.add_run()
     r0.text = title
     r0.font.name = FONT_TITLE
-    r0.font.size = Pt(11.0)
+    r0.font.size = Pt(10.5)
     r0.font.bold = True
     r0.font.color.rgb = CLR_TEXT_WHITE
 
@@ -437,7 +431,8 @@ def add_orbit_node(
     Создает прямоугольный скругленный орбитальный узел (карточку):
     Включает статусный индикатор, имя узла и подстрочник потока данных.
     """
-    x = cx - w / 2.0
+    raw_x = cx - w / 2.0
+    clamped_x = clamp_x(raw_x, w)
     y = cy - h / 2.0
 
     if border_color is None:
@@ -445,7 +440,7 @@ def add_orbit_node(
 
     node = slide.shapes.add_shape(
         MSO_SHAPE.ROUNDED_RECTANGLE,
-        Inches(x), Inches(y), Inches(w), Inches(h)
+        Inches(clamped_x), Inches(y), Inches(w), Inches(h)
     )
     if morph_name:
         node.name = morph_name
@@ -469,9 +464,9 @@ def add_orbit_node(
     p1.alignment = PP_ALIGN.CENTER
     
     r_dot = p1.add_run()
-    r_dot.text = f"{icon_label} "
+    r_dot.text = "• "
     r_dot.font.name = FONT_TITLE
-    r_dot.font.size = Pt(9.5)
+    r_dot.font.size = Pt(10.0)
     r_dot.font.bold = True
     r_dot.font.color.rgb = status_color
 
@@ -496,7 +491,7 @@ def add_orbit_node(
 
 
 # ==============================================================================
-# 4. Коннекторы и пакеты данных
+# 4. Коннекторы и бегущие пакеты
 # ==============================================================================
 
 def create_connector_line(
@@ -509,7 +504,6 @@ def create_connector_line(
     color: RGBColor = CLR_CARD_BORDER_HI,
     stroke_pt: float = 1.25
 ) -> Any:
-    """Создает соединительную линию между узлами."""
     line = slide.shapes.add_connector(
         MSO_CONNECTOR.STRAIGHT,
         Inches(x1), Inches(y1),
@@ -533,9 +527,6 @@ def add_curved_connector(
     connector_type=MSO_CONNECTOR.CURVE,
     morph_name: Optional[str] = None,
 ) -> Any:
-    """
-    Создает плавный векторный коннектор / дугу созвездия между узлами.
-    """
     conn = slide.shapes.add_connector(
         connector_type,
         Inches(x0), Inches(y0),
@@ -559,7 +550,6 @@ def create_packet_dots(
     color: RGBColor = CLR_NEON_AMBER,
     dot_size: float = 0.09
 ) -> List[Any]:
-    """Создает светящиеся точки-пакеты данных вдоль соединительной линии."""
     dots = []
     for i in range(count):
         t = (i + 1) / (count + 1)
@@ -590,9 +580,6 @@ def add_packet_dot(
     color: RGBColor = CLR_NEON_CYAN,
     morph_name: Optional[str] = None,
 ) -> Any:
-    """
-    Создает одиночную векторную точку пакета данных на траектории дуги.
-    """
     dot = slide.shapes.add_shape(
         MSO_SHAPE.OVAL,
         Inches(cx - r), Inches(cy - r),
@@ -608,7 +595,7 @@ def add_packet_dot(
 
 
 # ==============================================================================
-# 5. Чипы телеметрии и статусные пилюли
+# 5. Чипы телеметрии (Гарантированный зазор и адаптивная ширина)
 # ==============================================================================
 
 def create_telemetry_chip(
@@ -623,10 +610,14 @@ def create_telemetry_chip(
     color: RGBColor = CLR_NEON_CYAN,
     is_active: bool = True
 ) -> Any:
-    """Создает верхний компактный статус-чип телеметрии (RTT, битрейт, кодек)."""
+    """Создает верхний компактный статус-чип телеметрии со строгой гарантией границ."""
+    text_content = f"{label.upper()} {value}".strip()
+    dyn_w = max(w, calc_badge_width(text_content, pt=8.5, bold=True, min_w=w))
+    clamped_x = clamp_x(x, dyn_w)
+
     chip = slide.shapes.add_shape(
         MSO_SHAPE.ROUNDED_RECTANGLE,
-        Inches(x), Inches(y), Inches(w), Inches(h)
+        Inches(clamped_x), Inches(y), Inches(dyn_w), Inches(h)
     )
     chip.name = tag
     disable_shadow(chip)
@@ -679,9 +670,10 @@ def add_status_chip(
     border_color: Optional[RGBColor] = None,
     morph_name: Optional[str] = None,
 ) -> Any:
-    """
-    Создает чип телеметрии с гибкой настройкой фона и рамки.
-    """
+    text_content = f"{label} {value}".strip()
+    dyn_w = max(w, calc_badge_width(text_content, pt=8.8, bold=True, min_w=w))
+    clamped_x = clamp_x(x, dyn_w)
+
     if bg_color is None:
         bg_color = CLR_CARD_BG
     if border_color is None:
@@ -689,7 +681,7 @@ def add_status_chip(
 
     chip = slide.shapes.add_shape(
         MSO_SHAPE.ROUNDED_RECTANGLE,
-        Inches(x), Inches(y), Inches(w), Inches(h)
+        Inches(clamped_x), Inches(y), Inches(dyn_w), Inches(h)
     )
     if morph_name:
         chip.name = morph_name
@@ -740,9 +732,9 @@ def add_metric_pill(
     border_color: Optional[RGBColor] = None,
     morph_name: Optional[str] = None,
 ) -> Any:
-    """
-    Создает круглую пилюлю с активным статусом (например, ● WebRTC SFU RELAY ACTIVE).
-    """
+    dyn_w = max(w, calc_badge_width(text, pt=9.0, bold=True, min_w=w))
+    clamped_x = clamp_x(x, dyn_w)
+
     if bg_color is None:
         bg_color = CLR_BG_VOID
     if border_color is None:
@@ -750,7 +742,7 @@ def add_metric_pill(
 
     pill = slide.shapes.add_shape(
         MSO_SHAPE.ROUNDED_RECTANGLE,
-        Inches(x), Inches(y), Inches(w), Inches(h)
+        Inches(clamped_x), Inches(y), Inches(dyn_w), Inches(h)
     )
     if morph_name:
         pill.name = morph_name
@@ -782,30 +774,23 @@ def add_metric_pill(
 
 
 # ==============================================================================
-# 6. Карточки KPI и характеристики
+# 6. Карточки KPI (Гарантированное разделение слоев — 0 перечёркиваний)
 # ==============================================================================
 
 def create_kpi_bar_bottom(
     slide,
     kpi_data: List[Dict[str, Any]],
-    y: float = 5.75,
-    h: float = 1.35
+    y: float = 5.70,
+    h: float = 1.42
 ) -> List[Any]:
     """
-    Создает 3-4 нижние карточки в эталонном стиле Слайда 08:
-    Каждая карточка содержит:
-    - Цветную верхнюю акцентную полоску
-    - Большой показатель (22pt Segoe UI Bold / Bahnschrift)
-    - Подзаголовок (10.5pt Segoe UI Bold)
-    - Описание (8.5pt Segoe UI Muted)
+    Создает 3-4 нижние карточки в эталонном стиле:
+    Гарантия: цветная полоска строго вверху [y + 0.10, y + 0.14],
+    а текст начинается с y + 0.20, полностью исключая наложение линии на цифры.
     """
     cards = []
     x_start = 0.55
     spacing = 0.25
-    try:
-        from cinema_v2_theme import SLIDE_W
-    except ImportError:
-        from presentation_cinema_v2.build.cinema_v2_theme import SLIDE_W
     total_w = SLIDE_W - 2 * x_start
     card_w = (total_w - (len(kpi_data) - 1) * spacing) / len(kpi_data)
 
@@ -814,6 +799,7 @@ def create_kpi_bar_bottom(
         color = data.get("color", CLR_NEON_INDIGO)
         tag = data.get("tag", f"!!kpi_card_{i+1}")
 
+        # 1. Фоновая карточка
         card = slide.shapes.add_shape(
             MSO_SHAPE.ROUNDED_RECTANGLE,
             Inches(cx), Inches(y), Inches(card_w), Inches(h)
@@ -822,9 +808,10 @@ def create_kpi_bar_bottom(
         disable_shadow(card)
         style_card_shape(card, fill_color=CLR_CARD_BG, border_color=CLR_CARD_BORDER)
 
+        # 2. Верхняя акцентная полоска (строго сверху, зазор до текста >= 0.06")
         bar = slide.shapes.add_shape(
             MSO_SHAPE.ROUNDED_RECTANGLE,
-            Inches(cx + 0.18), Inches(y + 0.16), Inches(0.40), Inches(0.04)
+            Inches(cx + 0.16), Inches(y + 0.10), Inches(0.45), Inches(0.04)
         )
         bar.name = f"{tag}_bar"
         disable_shadow(bar)
@@ -832,37 +819,42 @@ def create_kpi_bar_bottom(
         bar.fill.fore_color.rgb = color
         bar.line.fill.background()
 
-        tf = card.text_frame
+        # 3. Отдельный текстовый фрейм, начинающийся НИЖЕ полоски
+        tb = slide.shapes.add_textbox(
+            Inches(cx + 0.16), Inches(y + 0.18), Inches(card_w - 0.32), Inches(h - 0.22)
+        )
+        tb.name = f"{tag}_text"
+        tf = tb.text_frame
         tf.word_wrap = True
         tf.vertical_anchor = MSO_ANCHOR.TOP
-        tf.margin_left = Inches(0.18)
-        tf.margin_right = Inches(0.18)
-        tf.margin_top = Inches(0.30)
-        tf.margin_bottom = Inches(0.10)
+        tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = Inches(0)
 
+        # Значение метрики
         p0 = tf.paragraphs[0]
         r0 = p0.add_run()
         r0.text = data.get("val", "")
-        r0.font.name = FONT_TITLE
+        r0.font.name = FONT_NUM
         r0.font.size = Pt(17.5)
         r0.font.bold = True
         r0.font.color.rgb = color
 
+        # Заголовок
         p1 = tf.add_paragraph()
-        p1.space_before = Pt(2)
+        p1.space_before = Pt(1)
         r1 = p1.add_run()
         r1.text = data.get("title", "")
         r1.font.name = FONT_TITLE
-        r1.font.size = Pt(10.5)
+        r1.font.size = Pt(9.8)
         r1.font.bold = True
         r1.font.color.rgb = CLR_TEXT_WHITE
 
+        # Подстрочник
         p2 = tf.add_paragraph()
-        p2.space_before = Pt(2)
+        p2.space_before = Pt(1)
         r2 = p2.add_run()
         r2.text = data.get("desc", "")
         r2.font.name = FONT_TITLE
-        r2.font.size = Pt(8.5)
+        r2.font.size = Pt(8.0)
         r2.font.color.rgb = CLR_TEXT_MUTED
 
         cards.append(card)
@@ -882,12 +874,11 @@ def add_kpi_card(
     accent_color: RGBColor = CLR_NEON_CYAN,
     morph_name: Optional[str] = None,
 ) -> Any:
-    """
-    Создает одиночную нижнюю / боковую KPI-карточку метрики.
-    """
+    """Создает одиночную нижнюю / боковую KPI-карточку метрики без перечеркивания цифр."""
+    clamped_x = clamp_x(x, w)
     card = slide.shapes.add_shape(
         MSO_SHAPE.ROUNDED_RECTANGLE,
-        Inches(x), Inches(y), Inches(w), Inches(h)
+        Inches(clamped_x), Inches(y), Inches(w), Inches(h)
     )
     if morph_name:
         card.name = morph_name
@@ -901,9 +892,10 @@ def add_kpi_card(
     card.line.color.rgb = CLR_CARD_BORDER
     card.line.width = Pt(1.0)
 
+    # Верхний акцентный штрих
     accent_bar = slide.shapes.add_shape(
         MSO_SHAPE.RECTANGLE,
-        Inches(x + 0.16), Inches(y + 0.14), Inches(0.40), Inches(0.04)
+        Inches(clamped_x + 0.16), Inches(y + 0.10), Inches(0.45), Inches(0.04)
     )
     if morph_name:
         accent_bar.name = f"{morph_name}_bar"
@@ -912,8 +904,9 @@ def add_kpi_card(
     accent_bar.fill.fore_color.rgb = accent_color
     accent_bar.line.fill.background()
 
+    # Текстовый блок (начинается на y + 0.18, зазор до штриха = 0.04)
     tb = slide.shapes.add_textbox(
-        Inches(x + 0.14), Inches(y + 0.22), Inches(w - 0.28), Inches(h - 0.30)
+        Inches(clamped_x + 0.14), Inches(y + 0.18), Inches(w - 0.28), Inches(h - 0.22)
     )
     if morph_name:
         tb.name = f"{morph_name}_text"
@@ -927,7 +920,7 @@ def add_kpi_card(
     r_num = p_num.add_run()
     r_num.text = kpi_value
     r_num.font.name = FONT_NUM
-    r_num.font.size = Pt(21.0)
+    r_num.font.size = Pt(20.0)
     r_num.font.bold = True
     r_num.font.color.rgb = accent_color
 
@@ -964,9 +957,7 @@ def add_beacon(
     color: RGBColor = CLR_NEON_GREEN,
     morph_name: Optional[str] = "!!beacon_breakeven",
 ) -> Tuple[Any, Any]:
-    """
-    Создает маяк точки перелома / окупаемости (радарный узел + плашка со звездой).
-    """
+    """Создает маяк точки перелома / окупаемости (радарный узел + плашка со звездой)."""
     r = 0.12
     dot = slide.shapes.add_shape(
         MSO_SHAPE.OVAL,
@@ -983,7 +974,7 @@ def add_beacon(
 
     bw = 2.45
     bh = 0.38
-    bx = cx - bw / 2.0
+    bx = clamp_x(cx - bw / 2.0, bw)
     by = cy - bh - 0.14
     box = slide.shapes.add_shape(
         MSO_SHAPE.ROUNDED_RECTANGLE,

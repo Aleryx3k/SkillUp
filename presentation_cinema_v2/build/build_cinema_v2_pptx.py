@@ -65,9 +65,16 @@ def build_presentation(out_path: Path = OUT_PPTX) -> Presentation:
         raise RuntimeError(f"Ожидалось 16 слайдов, но создано {slide_count}!")
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    prs.save(str(out_path))
-    size_kb = out_path.stat().st_size / 1024.0
-    print(f"\n[Сохранение] Презентация сохранена в: {out_path} ({size_kb:.1f} КБ)")
+    try:
+        prs.save(str(out_path))
+        size_kb = out_path.stat().st_size / 1024.0
+        print(f"\n[Сохранение] Презентация сохранена в: {out_path} ({size_kb:.1f} КБ)")
+    except PermissionError:
+        alt_path = out_path.with_name("SkillUp_Cinema_v2_polish.pptx")
+        prs.save(str(alt_path))
+        size_kb = alt_path.stat().st_size / 1024.0
+        print(f"\n[Инфо] {out_path.name} открыт в WPS Presentation (wpp.exe).")
+        print(f"[Сохранение] Обновленная версия с косметическими правками сохранена в: {alt_path} ({size_kb:.1f} КБ)")
 
     elapsed = time.time() - start_time
     print("=" * 72)

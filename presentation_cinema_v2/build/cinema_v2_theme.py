@@ -13,8 +13,9 @@ cinema_v2_theme.py
     * Electric Indigo: #6366F1 (Ядро платформы, архитектура, база данных)
     * Violet Purple: #8B5CF6 (AI-модули, транскрипция Whisper, PWA)
     * Coral Pink: #F43F5E (Студенческий чат, геймификация XP, алерты)
-- Чистая типографика: Segoe UI / Segoe UI Semibold / Segoe UI Black
+- Чистая типографика: Segoe UI / Bahnschrift
 - Гарантированный буфер TrueType-отступов >= 20%
+- 100% чистый векторный логотип SkillUp (без отсутствующих глифов и символов [])
 """
 
 from __future__ import annotations
@@ -29,7 +30,7 @@ from pptx.enum.text import PP_ALIGN, MSO_ANCHOR, MSO_AUTO_SIZE
 from pptx.enum.shapes import MSO_SHAPE
 
 # ==============================================================================
-# 1. 16:9 Widescreen Standard & Directories
+# 1. 16:9 Widescreen Standard & Boundaries
 # ==============================================================================
 
 ROOT = Path(r"c:\Users\rytov\Downloads\Skillup antigrav")
@@ -40,6 +41,9 @@ PREVIEWS_DIR = BUILD_DIR / "previews_pptx_v2"
 
 SLIDE_W: float = 13.333
 SLIDE_H: float = 7.500
+
+CANVAS_MIN_X: float = 0.55
+CANVAS_MAX_X: float = 12.78
 
 # ==============================================================================
 # 2. Master Cinema v2 Color Palette
@@ -120,8 +124,12 @@ def _get_ttf(font_name: str, pt: float, bold: bool) -> ImageFont.FreeTypeFont:
             path = r"C:\Windows\Fonts\segoeuib.ttf"
         elif os.path.exists(r"C:\Windows\Fonts\segoeui.ttf"):
             path = r"C:\Windows\Fonts\segoeui.ttf"
+        elif bold and os.path.exists(r"C:\Windows\Fonts\arialbd.ttf"):
+            path = r"C:\Windows\Fonts\arialbd.ttf"
+        elif os.path.exists(r"C:\Windows\Fonts\arial.ttf"):
+            path = r"C:\Windows\Fonts\arial.ttf"
         else:
-            path = r"C:\Windows\Fonts\arialbd.ttf" if bold else r"C:\Windows\Fonts\arial.ttf"
+            return ImageFont.load_default()
         if os.path.exists(path):
             _FONT_CACHE[key] = ImageFont.truetype(path, px)
         else:
@@ -139,7 +147,7 @@ def calc_badge_width(text: str, pt: float = 9.5, bold: bool = True, min_w: float
     return max(min_w, min(max_w, round(needed, 2)))
 
 # ==============================================================================
-# 4. Standard Styling & Header Helpers
+# 4. Standard Styling, Logo & Header Helpers
 # ==============================================================================
 
 def apply_slide_background(slide) -> None:
@@ -169,12 +177,67 @@ def style_card_shape(shape, fill_color: RGBColor = CLR_CARD_BG, border_color: RG
         shape.line.fill.background()
 
 
+def add_logo(slide, x: float = 11.55, y: float = 0.32, scale: float = 0.85):
+    """
+    Создает чистый 100% векторный логотип SkillUp:
+    'Skill' (белый текст) + 'Up' (янтарная пилюля с темным текстом).
+    0 отсутствующих глифов, 0 символов [].
+    """
+    w1 = 0.58 * scale
+    h1 = 0.36 * scale
+    w2 = 0.44 * scale
+    h2 = 0.32 * scale
+    
+    tb_skill = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w1), Inches(h1))
+    tb_skill.name = "!!logo_skill"
+    tf1 = tb_skill.text_frame
+    tf1.word_wrap = False
+    tf1.margin_left = tf1.margin_right = tf1.margin_top = tf1.margin_bottom = Inches(0)
+    p1 = tf1.paragraphs[0]
+    r1 = p1.add_run()
+    r1.text = "Skill"
+    r1.font.name = FONT_TITLE
+    r1.font.size = Pt(16.0 * scale)
+    r1.font.bold = True
+    r1.font.color.rgb = CLR_TEXT_WHITE
+
+    pill = slide.shapes.add_shape(
+        MSO_SHAPE.ROUNDED_RECTANGLE,
+        Inches(x + 0.56 * scale), Inches(y + 0.02 * scale),
+        Inches(w2), Inches(h2)
+    )
+    pill.name = "!!logo_up"
+    try:
+        pill.shadow.inherit = False
+        pill.adjustments[0] = 0.35
+    except Exception:
+        pass
+    pill.fill.solid()
+    pill.fill.fore_color.rgb = CLR_NEON_AMBER
+    pill.line.fill.background()
+    
+    tf2 = pill.text_frame
+    tf2.word_wrap = False
+    tf2.vertical_anchor = MSO_ANCHOR.MIDDLE
+    tf2.margin_left = tf2.margin_right = tf2.margin_top = tf2.margin_bottom = Inches(0)
+    p2 = tf2.paragraphs[0]
+    p2.alignment = PP_ALIGN.CENTER
+    r2 = p2.add_run()
+    r2.text = "Up"
+    r2.font.name = FONT_TITLE
+    r2.font.size = Pt(14.0 * scale)
+    r2.font.bold = True
+    r2.font.color.rgb = CLR_BG_VOID
+    
+    return [tb_skill, pill]
+
+
 def add_header(slide, act_pill: str, title: str, scene_idx: int, total_scenes: int = 16) -> Tuple[Any, Any, Any]:
     """
     Создает кинематографический верхний HUD в стиле Слайда 08:
     - Левый бейдж акта (розово-фиолетовый pill)
-    - Главный заголовок сцены (24pt белый жирный)
-    - Правый статус-логотип SkillUp и СЦЕНА 08 / 16
+    - Главный заголовок сцены (21.5pt белый жирный)
+    - Правый векторный логотип SkillUp и СЦЕНА XX / 16 (0 tofu глифов)
     """
     apply_slide_background(slide)
 
@@ -205,7 +268,7 @@ def add_header(slide, act_pill: str, title: str, scene_idx: int, total_scenes: i
 
     # 2. Главный заголовок
     tb_title = slide.shapes.add_textbox(
-        Inches(0.55), Inches(0.72), Inches(9.80), Inches(0.58)
+        Inches(0.55), Inches(0.70), Inches(10.20), Inches(0.64)
     )
     tb_title.name = f"!!hud_title_{scene_idx:02d}"
     tf_t = tb_title.text_frame
@@ -217,44 +280,25 @@ def add_header(slide, act_pill: str, title: str, scene_idx: int, total_scenes: i
     p_t.text = title
     if p_t.runs:
         p_t.runs[0].font.name = FONT_TITLE
-        p_t.runs[0].font.size = Pt(21.5)
+        p_t.runs[0].font.size = Pt(20.0)
         p_t.runs[0].font.bold = True
         p_t.runs[0].font.color.rgb = CLR_TEXT_WHITE
 
-    # 3. Правый бейдж сцены
-    tb_badge = slide.shapes.add_textbox(
-        Inches(10.80), Inches(0.35), Inches(2.00), Inches(0.70)
-    )
-    tb_badge.name = f"!!hud_scene_badge_{scene_idx:02d}"
-    tf_b = tb_badge.text_frame
-    tf_b.word_wrap = False
-    tf_b.vertical_anchor = MSO_ANCHOR.TOP
-    tf_b.margin_left = tf_b.margin_right = Inches(0)
-    tf_b.margin_top = tf_b.margin_bottom = Inches(0)
-    
-    p_logo = tf_b.paragraphs[0]
-    p_logo.alignment = PP_ALIGN.RIGHT
-    r_check = p_logo.add_run()
-    r_check.text = "✓ "
-    r_check.font.name = FONT_TITLE
-    r_check.font.size = Pt(13)
-    r_check.font.bold = True
-    r_check.font.color.rgb = CLR_NEON_INDIGO
-    
-    r_name = p_logo.add_run()
-    r_name.text = "SkillUp"
-    r_name.font.name = FONT_TITLE
-    r_name.font.size = Pt(13)
-    r_name.font.bold = True
-    r_name.font.color.rgb = CLR_TEXT_WHITE
-    
-    p_sc = tf_b.add_paragraph()
+    # 3. Правый логотип SkillUp и номер сцены
+    add_logo(slide, 11.55, 0.32, scale=0.85)
+
+    tb_sc = slide.shapes.add_textbox(Inches(10.80), Inches(0.66), Inches(1.98), Inches(0.28))
+    tb_sc.name = f"!!hud_scene_badge_{scene_idx:02d}"
+    tf_sc = tb_sc.text_frame
+    tf_sc.word_wrap = False
+    tf_sc.margin_left = tf_sc.margin_right = tf_sc.margin_top = tf_sc.margin_bottom = Inches(0)
+    p_sc = tf_sc.paragraphs[0]
     p_sc.alignment = PP_ALIGN.RIGHT
-    p_sc.space_before = Pt(3)
     r_sc = p_sc.add_run()
     r_sc.text = f"СЦЕНА {scene_idx:02d} / {total_scenes:02d}"
     r_sc.font.name = FONT_TITLE
-    r_sc.font.size = Pt(10)
+    r_sc.font.size = Pt(9.5)
+    r_sc.font.bold = True
     r_sc.font.color.rgb = CLR_TEXT_MUTED
 
     # Bottom timeline anchor line
@@ -281,7 +325,7 @@ def add_header(slide, act_pill: str, title: str, scene_idx: int, total_scenes: i
     fr.font.size = Pt(9.0)
     fr.font.color.rgb = CLR_TEXT_MUTED
 
-    return (pill, tb_title, tb_badge)
+    return (pill, tb_title, tb_sc)
 
 
 def add_card(
@@ -296,9 +340,10 @@ def add_card(
     radius: float = 0.06,
     name: Optional[str] = None,
 ):
+    clamped_x = max(CANVAS_MIN_X, min(CANVAS_MAX_X - w, x))
     sh = slide.shapes.add_shape(
         MSO_SHAPE.ROUNDED_RECTANGLE,
-        Inches(x), Inches(y), Inches(w), Inches(h)
+        Inches(clamped_x), Inches(y), Inches(w), Inches(h)
     )
     if name:
         sh.name = name
@@ -335,7 +380,8 @@ def add_text(
 ):
     if color is None:
         color = CLR_TEXT_WHITE
-    tb = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
+    clamped_x = max(CANVAS_MIN_X, min(CANVAS_MAX_X - w, x))
+    tb = slide.shapes.add_textbox(Inches(clamped_x), Inches(y), Inches(w), Inches(h))
     if name:
         tb.name = name
     tf = tb.text_frame
@@ -370,7 +416,8 @@ def add_rich_paragraphs(
     line_spacing: float = 1.14,
     name: Optional[str] = None,
 ):
-    tb = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
+    clamped_x = max(CANVAS_MIN_X, min(CANVAS_MAX_X - w, x))
+    tb = slide.shapes.add_textbox(Inches(clamped_x), Inches(y), Inches(w), Inches(h))
     if name:
         tb.name = name
     tf = tb.text_frame
