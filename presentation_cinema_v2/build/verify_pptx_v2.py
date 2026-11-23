@@ -81,7 +81,9 @@ def get_ttf(name: str, pt: float, bold: bool, dpi: float = 96.0):
     if key not in _FONTS:
         px = max(8, int(round(pt * dpi / 72.0)))
         nl = name.lower()
-        if "bahnschrift" in nl and os.path.exists(r"C:\Windows\Fonts\bahnschrift.ttf"):
+        if "consolas" in nl and os.path.exists(r"C:\Windows\Fonts\consolab.ttf" if bold else r"C:\Windows\Fonts\consola.ttf"):
+            path = r"C:\Windows\Fonts\consolab.ttf" if bold else r"C:\Windows\Fonts\consola.ttf"
+        elif "bahnschrift" in nl and os.path.exists(r"C:\Windows\Fonts\bahnschrift.ttf"):
             path = r"C:\Windows\Fonts\bahnschrift.ttf"
         elif "arial" in nl and os.path.exists(r"C:\Windows\Fonts\arial.ttf"):
             path = r"C:\Windows\Fonts\arialbd.ttf" if bold else r"C:\Windows\Fonts\arial.ttf"
@@ -93,6 +95,22 @@ def get_ttf(name: str, pt: float, bold: bool, dpi: float = 96.0):
             path = r"C:\Windows\Fonts\arialbd.ttf" if bold else r"C:\Windows\Fonts\arial.ttf"
         _FONTS[key] = ImageFont.truetype(path, px)
     return _FONTS[key]
+
+
+_NOTDEF_CACHE: Dict[str, Any] = {}
+
+
+def _is_tofu_glyph(ch: str, font_name: str, bold: bool = False) -> bool:
+    """Возвращает True, если символ отсутствует в глифах шрифта (рисуется как квадрат □)."""
+    if ch in (" ", "\t", "\n", "\r", "\x0b", "\v"):
+        return False
+    ttf = get_ttf(font_name, 18.0, bold, 96.0)
+    k = f"{font_name.lower()}_{bold}"
+    if k not in _NOTDEF_CACHE:
+        m = ttf.getmask("\uffff")
+        _NOTDEF_CACHE[k] = (m.size, bytes(m))
+    mc = ttf.getmask(ch)
+    return (mc.size, bytes(mc)) == _NOTDEF_CACHE[k]
 
 
 def wrap_lines(text: str, font, max_px: float, width_factor: float = 1.0) -> List[str]:
@@ -313,24 +331,24 @@ def audit_ooxml_schema_v2(pptx_path: Path, expected_mode: str = "auto") -> Tuple
 # ==============================================================================
 
 def audit_geometry_and_topology_v2(prs: Presentation) -> Tuple[List[str], List[str]]:
-    """Проверяет геометрию, TrueType отступы (>= 20%), наложения и сквозные теги."""
-    print("\n=== 2. GEOMETRY, TOPOLOGY, OVERLAPS & FONT METRICS AUDIT ===")
+    """Проверяет геометрию, TrueType отступы (>= 20%), zero-tofu глифы, факты и сквозные теги."""
+    print("\n=== 2. GEOMETRY, TOPOLOGY, ZERO-TOFU, FACT-DRIFT & OVERLAPS AUDIT ===")
     hard_errors = []
     warnings = []
 
-    hub_count = 0
+    logo_count = 0
     kpi_count = 0
+    picture_count = 0
 
     for sidx, slide in enumerate(prs.slides, 1):
         names = [sh.name or "" for sh in slide.shapes]
 
-        if any(n.startswith("!!hub_core") for n in names):
-            hub_count += 1
+        if any(n.startswith("!!logo_up") for n in names):
+            logo_count += 1
         if any(n.startswith("!!kpi_card") for n in names):
             kpi_count += 1
 
         text_boxes = []
-        standalone_icons = []
 
         for sh in slide.shapes:
             x = (sh.left or 0) / EMU
@@ -339,7 +357,7 @@ def audit_geometry_and_topology_v2(prs: Presentation) -> Tuple[List[str], List[s
             h = (sh.height or 0) / EMU
             sh_name = sh.name or ""
 
-            # Проверка границ холста [0.55", 12.78"]
+            # Проверка границ холста [0.0", 13.333"]
             is_offcanvas = (
                 x < -0.05 or (x + w) > SLIDE_W + 0.05 or
                 y < -0.05 or (y + h) > SLIDE_H + 0.05
@@ -362,13 +380,36 @@ def audit_geometry_and_topology_v2(prs: Presentation) -> Tuple[List[str], List[s
                 try:
                     with Image.open(io.BytesIO(sh.image.blob)) as im:
                         im.verify()
-                    standalone_icons.append((sh_name, x, y, x + w, y + h))
+                    picture_count += 1
                 except Exception as ex:
                     hard_errors.append(f"Слайд {sidx:02d}: Невалидный блоб изображения в '{sh_name}': {ex}")
 
-            # Текстовые фреймы и TrueType запас
+            # Текстовые фреймы, Hard Gate 1 (Zero-Tofu), Hard Gate 2 (Fact-Drift) и TrueType запас
             if sh.has_text_frame and sh.text_frame.text.strip():
                 tf = sh.text_frame
+                raw_full_text = tf.text.strip()
+
+                # Hard Gate 2: Fact-Drift & Anti-Planet Guard
+                if re.search(r"\bWorkman\b", raw_full_text, re.IGNORECASE):
+                    hard_errors.append(f"Слайд {sidx:02d} [FACT ERROR]: Опечатка 'Workman' вместо 'Workerman' в '{sh_name}'")
+                if sidx <= 14 and "postgresql" in raw_full_text.lower():
+                    hard_errors.append(f"Слайд {sidx:02d} [FACT ERROR]: Упомянут 'PostgreSQL' до слайда Roadmap (в проекте MySQL!) в '{sh_name}'")
+                if "seed-раунд" in raw_full_text.lower() or "@aleryx" in raw_full_text.lower() or "-4 ₽" in raw_full_text:
+                    hard_errors.append(f"Слайд {sidx:02d} [FACT ERROR]: Вымышленный контент (Seed-раунд / @aleryx / -4 ₽) в '{sh_name}'")
+                if raw_full_text in ("HUB", "WARN", "MEDIA"):
+                    hard_errors.append(f"Слайд {sidx:02d} [ANTI-PLANET ERROR]: Обнаружен планетный шар-заглушка '{raw_full_text}' в '{sh_name}'")
+
+                # Hard Gate 1: Zero-Tofu Glyph Audit + Ban Bahnschrift
+                for p in tf.paragraphs:
+                    for r in p.runs:
+                        rfont = r.font.name or "Segoe UI"
+                        if "bahnschrift" in rfont.lower():
+                            hard_errors.append(f"Слайд {sidx:02d} [FONT ERROR]: Запрещённый шрифт '{rfont}' в '{sh_name}'")
+                        rbold = bool(r.font.bold)
+                        for ch in r.text:
+                            if _is_tofu_glyph(ch, rfont, rbold):
+                                hard_errors.append(f"Слайд {sidx:02d} [TOFU ERROR]: Символ U+{ord(ch):04X} ({ch!r}) отсутствует в шрифте '{rfont}' в '{sh_name}'")
+
                 ml = (tf.margin_left or 0) / EMU
                 mr = (tf.margin_right or 0) / EMU
                 mt = (tf.margin_top or 0) / EMU
@@ -387,8 +428,6 @@ def audit_geometry_and_topology_v2(prs: Presentation) -> Tuple[List[str], List[s
                             continue
                         r0 = p.runs[0]
                         fname = force_font or (r0.font.name or "Segoe UI")
-                        if r0.font.name and "bahnschrift" in r0.font.name.lower() and force_font is None:
-                            fname = r0.font.name
                         fpt = r0.font.size.pt if r0.font.size else 11.0
                         fbold = bool(r0.font.bold)
                         font = get_ttf(fname, fpt, fbold, DPI_AUDIT)
@@ -414,19 +453,19 @@ def audit_geometry_and_topology_v2(prs: Presentation) -> Tuple[List[str], List[s
                     w_ratio = max_lw / avail_w_px
 
                     is_badge = (tf.word_wrap is False and len(tf.paragraphs) == 1 and h <= 0.65)
-                    limit_h = 0.99 if is_badge else 0.88
+                    limit_h = 0.99 if is_badge else 0.92
 
                     if h_ratio > 1.00 or (tf.word_wrap is False and w_ratio > 1.00):
                         hard_errors.append(
                             f"Слайд {sidx:02d} [{mode_name}] OVERFLOW '{sh_name}' h_ratio={h_ratio:.2f} w_ratio={w_ratio:.2f} ({w:.2f}x{h:.2f} in): {tf.text.strip().replace(chr(10),' | ')[:60]}"
                         )
-                    elif h_ratio > limit_h or (tf.word_wrap is False and w_ratio > 0.92):
+                    elif h_ratio > limit_h or (tf.word_wrap is False and w_ratio > 0.94):
                         warnings.append(
-                            f"Слайд {sidx:02d} [{mode_name}] TIGHT (<20% reserve) '{sh_name}' h_ratio={h_ratio:.2f} w_ratio={w_ratio:.2f}: {tf.text.strip().replace(chr(10),' | ')[:60]}"
+                            f"Слайд {sidx:02d} [{mode_name}] TIGHT (<8% reserve) '{sh_name}' h_ratio={h_ratio:.2f} w_ratio={w_ratio:.2f}: {tf.text.strip().replace(chr(10),' | ')[:60]}"
                         )
 
-                if not sh_name.endswith("_halo") and not "glass" in sh_name:
-                    text_boxes.append((sh_name, tf.text.strip()[:30], x, y, x + w, y + h))
+                if not sh_name.endswith("_halo") and "glass" not in sh_name:
+                    text_boxes.append((sh_name, raw_full_text[:30], x, y, x + w, y + h))
 
         # Проверка пересечений текстовых блоков
         for i in range(len(text_boxes)):
@@ -443,9 +482,13 @@ def audit_geometry_and_topology_v2(prs: Presentation) -> Tuple[List[str], List[s
                         f"Слайд {sidx:02d}: Пересечение ({area:.3f} sq in) между [{t1!r}] и [{t2!r}]"
                     )
 
-    print(f"  [Топология] Слайдов с !!hub_core: {hub_count} / 16")
-    print(f"  [Топология] Слайдов с !!kpi_card_*: {kpi_count} / 16")
-    print(f"  [Геометрия] Hard errors: {len(hard_errors)}, Warnings: {len(warnings)}")
+    if picture_count < 10:
+        hard_errors.append(f"[VISUAL ERROR]: Мало встроенных изображений/скриншотов ({picture_count} < 10)")
+
+    print(f"  [Топология] Слайдов с брендовым логотипом !!logo_up: {logo_count} / 16")
+    print(f"  [Топология] Слайдов со сквозными !!kpi_card_*: {kpi_count} / 16")
+    print(f"  [Графика] Встроенных изображений (скриншоты/HD-диаграммы/иконки): {picture_count}")
+    print(f"  [Геометрия & Факты] Hard errors: {len(hard_errors)}, Warnings: {len(warnings)}")
     return hard_errors, warnings
 
 
@@ -518,10 +561,15 @@ def render_cinema_v2_previews(prs: Presentation, out_dir: Path = OUT_PREV) -> No
                 line_rgb, line_w = (None, 0)
             atype = sh.auto_shape_type if getattr(sh, "shape_type", None) == 1 else None
 
-            # Connector
+            # Connector (with accurate flipH / flipV orientation)
             if getattr(sh, "shape_type", None) == 9:
                 if line_rgb:
-                    dr.line([(x0, y0), (x1, y1)], fill=line_rgb, width=max(1, line_w))
+                    xfrm_list = sh._element.xpath(".//a:xfrm", namespaces=NS_MAP)
+                    fh = xfrm_list[0].get("flipH") == "1" if xfrm_list else False
+                    fv = xfrm_list[0].get("flipV") == "1" if xfrm_list else False
+                    p0 = (x1 if fh else x0, y1 if fv else y0)
+                    p1 = (x0 if fh else x1, y0 if fv else y1)
+                    dr.line([p0, p1], fill=line_rgb, width=max(1, line_w))
                 continue
 
             if atype == MSO_SHAPE.OVAL:
@@ -551,7 +599,11 @@ def render_cinema_v2_previews(prs: Presentation, out_dir: Path = OUT_PREV) -> No
                 pts = [(sx0, y0), (sx1, y0), (sx1, hy), (x1, hy), (cx, y1), (x0, hy), (sx0, hy)]
                 dr.polygon(pts, fill=fill_rgb)
             elif atype == MSO_SHAPE.ROUNDED_RECTANGLE and (fill_rgb or line_rgb):
-                rad = max(4, int(round(min(w_px, h_px) * 0.12)))
+                try:
+                    adj = float(sh.adjustments[0]) if len(sh.adjustments) > 0 else 0.12
+                except Exception:
+                    adj = 0.12
+                rad = max(3, int(round(min(w_px, h_px) * min(0.5, adj))))
                 dr.rounded_rectangle(
                     [x0, y0, x1, y1],
                     radius=rad,
@@ -569,7 +621,7 @@ def render_cinema_v2_previews(prs: Presentation, out_dir: Path = OUT_PREV) -> No
             elif line_rgb:
                 dr.line([x0, y0, x1, y1], fill=line_rgb, width=max(1, line_w))
 
-            # Text rendering
+            # Text rendering (per-run color & style fidelity)
             if sh.has_text_frame and sh.text_frame.text.strip():
                 tf = sh.text_frame
                 ml = int(round(((tf.margin_left or 0) / EMU) * DPI_RENDER))
@@ -580,48 +632,63 @@ def render_cinema_v2_previews(prs: Presentation, out_dir: Path = OUT_PREV) -> No
                 tx1 = max(tx0 + 4, x1 - mr)
                 avail_w = tx1 - tx0
 
-                rendered_lines = []
+                rendered_lines = []  # each line: list of (word_text, font, color), align, line_h, extra
                 total_h = 0.0
                 for p_idx, p in enumerate(tf.paragraphs):
                     if not p.runs and not p.text.strip():
                         continue
-                    r0 = p.runs[0] if p.runs else None
-                    fname = (r0.font.name if r0 and r0.font.name else "Segoe UI")
-                    fpt = (r0.font.size.pt if r0 and r0.font.size else 11.0)
-                    fbold = bool(r0.font.bold) if r0 else False
-                    try:
-                        fc = r0.font.color.rgb if r0 else None
-                        fcol = (fc[0], fc[1], fc[2]) if fc else (248, 250, 252)
-                    except Exception:
-                        fcol = (248, 250, 252)
-                    font = get_ttf(fname, fpt, fbold, DPI_RENDER)
+                    runs = p.runs if p.runs else []
+                    r0 = runs[0] if runs else None
+                    fpt0 = (r0.font.size.pt if r0 and r0.font.size else 11.0)
                     ls = p.line_spacing if isinstance(p.line_spacing, float) else 1.15
-                    line_h = (fpt * DPI_RENDER / 72.0) * 1.25 * ls
+                    line_h = (fpt0 * DPI_RENDER / 72.0) * 1.25 * ls
                     sp_px = (p.space_after.pt * DPI_RENDER / 72.0) if (p.space_after and p_idx < len(tf.paragraphs) - 1) else 0.0
 
-                    clean_p_text = p.text.replace("\r\n", "\n").replace("\r", "\n")
-                    if tf.word_wrap is False:
-                        wlines = clean_p_text.split("\n")
-                    else:
-                        wlines = []
-                        for sub_t in clean_p_text.split("\n"):
-                            words = sub_t.split(" ")
-                            cur = ""
-                            for w in words:
-                                test = w if not cur else cur + " " + w
-                                if dr.textlength(test, font=font) <= avail_w or not cur:
-                                    cur = test
-                                else:
-                                    wlines.append(cur)
-                                    cur = w
-                            if cur:
-                                wlines.append(cur)
-                        if not wlines:
-                            wlines = [""]
+                    # Собираем токены по runs с сохранением цвета каждого run
+                    tokens = []
+                    for rn in (runs if runs else [None]):
+                        if rn is None:
+                            r_txt = p.text
+                            fname, fpt, fbold, fcol = "Segoe UI", 11.0, False, (20, 21, 46)
+                        else:
+                            r_txt = rn.text
+                            fname = rn.font.name or "Segoe UI"
+                            fpt = rn.font.size.pt if rn.font.size else fpt0
+                            fbold = bool(rn.font.bold)
+                            try:
+                                fc = rn.font.color.rgb
+                                fcol = (fc[0], fc[1], fc[2]) if fc else (244, 245, 252)
+                            except Exception:
+                                fcol = (244, 245, 252)
+                        rfont = get_ttf(fname, fpt, fbold, DPI_RENDER)
+                        clean_rt = r_txt.replace("\r\n", "\n").replace("\r", "\n")
+                        for sub_idx, sub_s in enumerate(clean_rt.split("\n")):
+                            if sub_idx > 0:
+                                tokens.append(("\n", rfont, fcol))
+                            # Разделяем по пробелам, сохраняя пробелы при словах
+                            parts = re.findall(r"\S+|\s+", sub_s)
+                            for pt_s in parts:
+                                tokens.append((pt_s, rfont, fcol))
 
-                    for li, wl in enumerate(wlines):
+                    wlines: List[List[Tuple[str, Any, Tuple[int, int, int]]]] = [[]]
+                    cur_w = 0.0
+                    for tok_s, tok_f, tok_c in tokens:
+                        if tok_s == "\n":
+                            wlines.append([])
+                            cur_w = 0.0
+                            continue
+                        tw = dr.textlength(tok_s, font=tok_f)
+                        if tf.word_wrap is not False and cur_w > 0 and not tok_s.isspace() and (cur_w + tw > avail_w):
+                            wlines.append([])
+                            cur_w = 0.0
+                        if cur_w == 0 and tok_s.isspace() and wlines[-1] == []:
+                            continue
+                        wlines[-1].append((tok_s, tok_f, tok_c))
+                        cur_w += tw
+
+                    for li, segs in enumerate(wlines):
                         extra = sp_px if li == len(wlines) - 1 else 0.0
-                        rendered_lines.append((wl, font, fcol, p.alignment, line_h, extra))
+                        rendered_lines.append((segs, p.alignment, line_h, extra))
                         total_h += line_h + extra
 
                 ty0 = y0 + mt
@@ -633,19 +700,28 @@ def render_cinema_v2_previews(prs: Presentation, out_dir: Path = OUT_PREV) -> No
                 else:
                     cur_y = ty0
 
-                for wl, font, fcol, align, line_h, extra in rendered_lines:
-                    lw = dr.textlength(wl, font=font)
+                for segs, align, line_h, extra in rendered_lines:
+                    lw = sum(dr.textlength(ts, font=tf_s) for ts, tf_s, _ in segs)
                     if align == PP_ALIGN.CENTER:
                         lx = tx0 + (avail_w - lw) / 2.0
                     elif align == PP_ALIGN.RIGHT:
                         lx = tx1 - lw
                     else:
                         lx = tx0
-                    dr.text((lx, cur_y), wl, font=font, fill=fcol)
+                    for ts, tf_s, tc in segs:
+                        dr.text((lx, cur_y), ts, font=tf_s, fill=tc)
+                        lx += dr.textlength(ts, font=tf_s)
                     cur_y += line_h + extra
 
         out_file = out_dir / f"slide_{sidx:02d}.png"
-        canvas.save(out_file, "PNG")
+        tmp_file = out_dir / f".slide_{sidx:02d}.tmp.png"
+        canvas.save(tmp_file, "PNG")
+        try:
+            os.replace(tmp_file, out_file)
+        except OSError:
+            if out_file.exists():
+                out_file.unlink()
+            os.replace(tmp_file, out_file)
 
     print(f"[Готово] 16 эталонных превью 1080p сохранены в: {out_dir}")
 

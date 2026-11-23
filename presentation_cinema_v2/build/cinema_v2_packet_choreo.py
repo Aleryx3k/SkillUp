@@ -150,16 +150,18 @@ def get_connector_endpoints(connector: Any) -> tuple[tuple[float, float], tuple[
 
 
 def find_shape_by_name(slide: Any, name: str) -> Optional[Any]:
-    """Find a single shape by exact name."""
+    """Find a single shape matching name either with or without leading '!!'."""
+    clean_target = name.lstrip("!")
     for sh in slide.shapes:
-        if sh.name == name:
+        if sh.name == name or sh.name.lstrip("!") == clean_target:
             return sh
     return None
 
 
 def find_shapes_by_prefix(slide: Any, prefix: str) -> list[Any]:
-    """Find all shapes whose name starts with prefix, sorted naturally by name."""
-    matching = [sh for sh in slide.shapes if sh.name.startswith(prefix)]
+    """Find all shapes whose clean name starts with clean prefix, sorted naturally."""
+    clean_prefix = prefix.lstrip("!")
+    matching = [sh for sh in slide.shapes if sh.name.lstrip("!").startswith(clean_prefix)]
     matching.sort(key=lambda s: s.name)
     return matching
 

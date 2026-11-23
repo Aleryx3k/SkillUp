@@ -593,22 +593,22 @@ def audit_presentation_file(
 # ==============================================================================
 
 SCENE_NAMES = {
-    1: "Титульная витрина / SkillUp Cinema",
-    2: "Executive Summary / Проблема & Решение",
-    3: "Рыночный ландшафт / EdTech Edges",
-    4: "4-Уровневая Архитектура / Core Bus",
-    5: "Продуктовая Воронка / Conversion Flow",
-    6: "Мокап Кабинета / HLS Player & XP",
-    7: "Сетевой Стек / Low-Latency Pipeline",
-    8: "WebRTC Топология / SFU Mesh Streaming",
-    9: "Информационная Безопасность / DLP Zero-Trust",
-    10: "Матрица Технологического Стека / Grid",
-    11: "Дорожная Карта / 4 Квартала Релиза",
-    12: "Стресс-Тест Нагрузки / 500 Онлайн",
-    13: "Финансовая Модель / Unit Economics",
-    14: "График TCO & Окупаемость 6.7 Месяцев",
-    15: "Команда Реализации / Key Roles",
-    16: "Финальный Оффер / Демо QR-Код",
+    1: "Титульная витрина / SkillUp Platform",
+    2: "Структура / 5 ключевых блоков",
+    3: "Миссия & Ценность / Проблемы & Решение",
+    4: "4-Слойная Архитектура и Стек",
+    5: "Путь студента / 6 этапов & Скриншоты",
+    6: "Личный кабинет (/cabinet) & Мотивация",
+    7: "PDF-сертификаты А4 & QR-верификация",
+    8: "WebRTC-вебинары / Workerman Hub :5002",
+    9: "Интерактивный чат, опросы & Нагрузка",
+    10: "QuizEngine / 4 типа тестов & /lesson",
+    11: "Защита доступа / 152-ФЗ, 2FA, OWASP",
+    12: "Медиаконвейер HLS AES-128 & FileStorage",
+    13: "Стандарты безопасности & 48 тестов CI",
+    14: "Экономика внедрения (TCO & ROI +257%)",
+    15: "Дорожная карта развития (12–18 мес.)",
+    16: "Итоги защиты проекта / /health = OK",
 }
 
 
@@ -685,7 +685,11 @@ def print_comparative_matrix(
         m_tr = (m_s.transition_summary if m_s else "-")[:14]
         s_tr = (s_s.transition_summary if s_s else "-")[:13]
 
-        timing_ok = "OK" if (m_s and m_s.has_timing and s_s and s_s.has_timing) else "FAIL"
+        timing_ok = "OK" if (
+            (not m_s or m_s.has_timing) and
+            (not s_s or s_s.has_timing) and
+            (m_s or s_s)
+        ) else "FAIL"
         anim_str = f"{m_s.anim_element_count if m_s else 0}/{s_s.anim_element_count if s_s else 0}"
 
         spid_ok = "100%" if (
@@ -731,6 +735,19 @@ def print_comparative_matrix(
 # ==============================================================================
 # CLI DISPATCHER
 # ==============================================================================
+
+def _serialize_report(rep: Optional[FileAuditReport]) -> Optional[Dict[str, Any]]:
+    """Helper to convert FileAuditReport into fully JSON-serializable dict."""
+    if rep is None:
+        return None
+    d = asdict(rep)
+    for s in d.get("slides", []):
+        if isinstance(s.get("spids_in_tree"), (set, list)):
+            s["spids_in_tree"] = sorted(list(s["spids_in_tree"]))
+        if isinstance(s.get("referenced_spids_in_timing"), (set, list)):
+            s["referenced_spids_in_timing"] = sorted(list(s["referenced_spids_in_timing"]))
+    return d
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(
@@ -778,7 +795,7 @@ def main() -> None:
     if args.file is not None:
         rep = audit_presentation_file(args.file, mode=args.mode)
         if args.json:
-            print(json.dumps(asdict(rep), indent=2, ensure_ascii=False))
+            print(json.dumps(_serialize_report(rep), indent=2, ensure_ascii=False))
         else:
             if rep.edition_mode == "safe_ecma376":
                 print_comparative_matrix(None, rep, verbose=args.verbose)
@@ -792,8 +809,8 @@ def main() -> None:
 
     if args.json:
         data = {
-            "morph_edition": asdict(morph_rep) if morph_rep else None,
-            "safe_edition": asdict(safe_rep) if safe_rep else None,
+            "morph_edition": _serialize_report(morph_rep),
+            "safe_edition": _serialize_report(safe_rep),
             "both_pass": bool(
                 morph_rep and safe_rep and
                 morph_rep.overall_status == "PASS" and

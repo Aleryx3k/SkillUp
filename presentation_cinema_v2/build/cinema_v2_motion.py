@@ -56,11 +56,15 @@ SLIDE_H = 7.5
 
 # Persistent cross-slide Morph entities that must NOT receive entrance animations
 PERSISTENT_MORPH_PREFIXES = (
+    "!!logo_skill",
+    "!!logo_up",
+    "!!act_badge",
+    "!!kpi_card",
+    "!!cta_banner",
     "!!hub_core",
     "!!node_user",
     "!!node_peer",
     "!!node_webrtc",
-    "!!kpi_card",
     "!!bus_link",
     "!!beacon",
     "!!s06_cab_frame",
