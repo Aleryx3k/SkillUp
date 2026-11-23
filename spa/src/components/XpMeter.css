@@ -1,0 +1,126 @@
+/*
+ * XpMeter.css
+ * Styling for the interactive XP meter, progress bar fill, sheen shine, and pill badge.
+ * Ported from skillup2/public/landing2.html.
+ */
+
+.xp-meter-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.xp-meter-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill, 999px);
+  font-size: 11.5px;
+  font-weight: 700;
+  background: rgb(var(--cobalt-soft, 232 237 255));
+  color: rgb(var(--link, 47 75 255));
+  line-height: 1.2;
+}
+
+.pill-lm {
+  background: var(--lemon, #FFE45C);
+  color: var(--lemon-ink, #14152E);
+}
+
+.pill-pk {
+  background: rgb(var(--pink-soft, 253 231 242));
+  color: rgb(var(--pink, 216 27 122));
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.xp-pill {
+  transform-origin: center center;
+  user-select: none;
+  font-weight: 700;
+  border: 1px solid rgba(20, 21, 46, 0.08);
+}
+
+:root[data-theme="dark"] .xp-pill {
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.xp-meter {
+  position: relative;
+  height: 9px;
+  border-radius: var(--radius-pill, 999px);
+  background: rgb(var(--border, 214 221 240));
+  overflow: hidden;
+  width: 100%;
+}
+
+:root[data-theme="dark"] .xp-meter {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.xp-meter-fill {
+  position: relative;
+  overflow: hidden;
+  height: 100%;
+  width: 20%;
+  border-radius: var(--radius-pill, 999px);
+  background: linear-gradient(90deg, rgb(var(--cobalt, 47 75 255)) 0%, #D81B7A 52%, #FFE45C 100%);
+  transition: width 0.56s var(--spring-glide, cubic-bezier(0.22, 1, 0.36, 1)), box-shadow 0.35s ease;
+}
+
+.xp-meter-fill.is-full {
+  box-shadow: 0 0 14px rgba(255, 228, 92, 0.55);
+}
+
+.xp-meter-fill.is-full::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.6), transparent);
+  transform: translate3d(-120%, 0, 0);
+  animation: xp-full-sheen 2.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes xp-full-sheen {
+  0% { transform: translate3d(-120%, 0, 0); opacity: 0; }
+  16% { opacity: 1; }
+  84% { opacity: 1; }
+  100% { transform: translate3d(255%, 0, 0); opacity: 0; }
+}
+
+@keyframes xp-bump {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.28); }
+  100% { transform: scale(1); }
+}
+
+.xp-bump {
+  animation: xp-bump 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xp-meter-fill {
+    transition: none !important;
+  }
+  .xp-meter-fill.is-full::after {
+    display: none !important;
+  }
+  .xp-bump {
+    animation: none !important;
+  }
+}

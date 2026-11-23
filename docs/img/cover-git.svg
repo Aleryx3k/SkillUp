@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450" role="img" aria-label="Обложка курса по Git и командной работе">
+  <defs>
+    <linearGradient id="c2bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#14152E"/>
+      <stop offset="1" stop-color="#1F2140"/>
+    </linearGradient>
+    <pattern id="c2grid" width="36" height="36" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.4" fill="#B9C3FF" opacity=".18"/>
+    </pattern>
+  </defs>
+
+  <rect width="800" height="450" fill="url(#c2bg)"/>
+  <rect width="800" height="450" fill="url(#c2grid)"/>
+  <circle cx="700" cy="60" r="130" fill="#2F4BFF" opacity=".28"/>
+  <circle cx="80" cy="410" r="110" fill="#FFE45C" opacity=".12"/>
+
+  <!-- граф веток -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M150 320h140c40 0 60-20 60-52V186" stroke="#2F4BFF" stroke-width="7"/>
+    <path d="M350 186h160c40 0 60 20 60 52v70" stroke="#FFE45C" stroke-width="7"/>
+    <path d="M350 134h210" stroke="#5D7BFF" stroke-width="7" opacity=".7"/>
+  </g>
+  <g>
+    <circle cx="150" cy="320" r="17" fill="#14152E" stroke="#FFE45C" stroke-width="6"/>
+    <circle cx="350" cy="186" r="17" fill="#14152E" stroke="#2F4BFF" stroke-width="6"/>
+    <circle cx="350" cy="134" r="13" fill="#14152E" stroke="#5D7BFF" stroke-width="5"/>
+    <circle cx="570" cy="256" r="17" fill="#14152E" stroke="#FFE45C" stroke-width="6"/>
+    <circle cx="560" cy="134" r="11" fill="#14152E" stroke="#5D7BFF" stroke-width="4"/>
+  </g>
+
+  <!-- карточка коммита -->
+  <g>
+    <rect x="120" y="70" width="250" height="96" rx="18" fill="#1F2140" stroke="#3A3E64"/>
+    <text x="144" y="102" font-family="'Golos Text', Arial, sans-serif" font-size="12" font-weight="700" fill="#8FE3BE" letter-spacing="1">FEAT: КОМАНДНАЯ РАБОТА</text>
+    <text x="144" y="126" font-family="'Golos Text', Arial, sans-serif" font-size="12" fill="#A3A7C8">merge request · 3 файла</text>
+    <rect x="144" y="138" width="120" height="7" rx="3.5" fill="#3A3E64"/>
+    <rect x="272" y="138" width="46" height="7" rx="3.5" fill="#FFE45C" opacity=".8"/>
+  </g>
+
+  <!-- терминал -->
+  <g>
+    <rect x="470" y="300" width="230" height="96" rx="18" fill="#0E1030" stroke="#3A3E64"/>
+    <circle cx="494" cy="322" r="5" fill="#D81B7A"/>
+    <circle cx="512" cy="322" r="5" fill="#FFE45C"/>
+    <circle cx="530" cy="322" r="5" fill="#8FE3BE"/>
+    <text x="494" y="352" font-family="'Golos Text', Arial, sans-serif" font-size="12" fill="#B9C3FF">$ git checkout -b feature</text>
+    <text x="494" y="374" font-family="'Golos Text', Arial, sans-serif" font-size="12" fill="#8FE3BE">✓ branch created</text>
+  </g>
+
+  <rect x="150" y="360" width="64" height="8" rx="4" fill="#5D7BFF" opacity=".6"/>
+</svg>

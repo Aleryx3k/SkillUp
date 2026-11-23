@@ -1,0 +1,161 @@
+/* ============================================================
+   StudioBackdrop Styles
+   Ported from skillup2/public/landing2.html (§9 Ambient Studio Orbs & Canvas Stage)
+   ============================================================ */
+
+.studio-backdrop {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+  z-index: 0;
+}
+
+.orb {
+  position: absolute;
+  border-radius: 999px;
+  filter: blur(76px);
+  opacity: .62;
+  animation: orb-drift 15s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.orb-a {
+  width: 480px;
+  height: 480px;
+  left: -110px;
+  top: -130px;
+  background: rgba(47, 75, 255, .32);
+}
+
+.orb-b {
+  width: 420px;
+  height: 420px;
+  right: -90px;
+  bottom: -120px;
+  background: rgba(255, 228, 92, .25);
+  animation-delay: -5.5s;
+}
+
+.orb-c {
+  width: 300px;
+  height: 300px;
+  right: 22%;
+  top: -90px;
+  background: rgba(216, 27, 122, .20);
+  animation-delay: -9.5s;
+}
+
+.studio-grid {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image: radial-gradient(rgba(128, 138, 185, .20) 1px, transparent 1px);
+  background-size: 26px 26px;
+  mask-image: radial-gradient(circle at center, black 38%, transparent 90%);
+  -webkit-mask-image: radial-gradient(circle at center, black 38%, transparent 90%);
+  transition: opacity .35s ease;
+}
+
+html.has-stage-canvas .studio-grid {
+  opacity: 0;
+}
+
+.stage-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  display: block;
+}
+
+.cursor-aurora,
+.cursor-mist {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 999px;
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.cursor-aurora {
+  width: 440px;
+  height: 440px;
+  filter: blur(78px);
+  background: radial-gradient(
+    circle at 40% 40%,
+    rgba(47, 75, 255, .36),
+    rgba(122, 92, 255, .25) 45%,
+    rgba(255, 228, 92, .22) 70%,
+    transparent 78%
+  );
+}
+
+:root[data-theme="dark"] .cursor-aurora {
+  background: radial-gradient(
+    circle at 40% 40%,
+    rgba(72, 100, 255, .52),
+    rgba(216, 27, 122, .32) 48%,
+    rgba(255, 228, 92, .24) 73%,
+    transparent 80%
+  );
+}
+
+.cursor-mist {
+  width: 220px;
+  height: 220px;
+  filter: blur(42px);
+  background: radial-gradient(
+    circle,
+    rgba(255, 228, 92, .42),
+    rgba(216, 27, 122, .22) 55%,
+    transparent 78%
+  );
+}
+
+:root[data-theme="dark"] .cursor-mist {
+  background: radial-gradient(
+    circle,
+    rgba(255, 228, 92, .44),
+    rgba(72, 100, 255, .32) 54%,
+    transparent 78%
+  );
+}
+
+.backdrop-pulse {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 220px;
+  height: 220px;
+  margin: -110px 0 0 -110px;
+  border-radius: 999px;
+  pointer-events: none;
+  filter: blur(28px);
+  will-change: transform, opacity;
+}
+
+@keyframes orb-drift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(42px, 28px, 0) scale(1.12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orb {
+    animation: none !important;
+  }
+  .cursor-aurora,
+  .cursor-mist,
+  .backdrop-pulse {
+    display: none !important;
+  }
+}
