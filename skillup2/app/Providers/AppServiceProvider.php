@@ -35,9 +35,20 @@ class AppServiceProvider extends ServiceProvider
         // Дата, попавшая в ответ напрямую (не через модель), сериализуется так же, как у Prisma.
         Carbon::serializeUsing(fn (Carbon $date) => ApiDate::format($date));
 
+        $this->applySystemSettings();
         $this->guardConfiguration();
         $this->configureRateLimits();
         $this->registerPublicCacheInvalidation();
+    }
+
+    /** Системные параметры из БД переопределяют config('reports.*'); до миграций таблицы может не быть. */
+    private function applySystemSettings(): void
+    {
+        try {
+            \App\Services\Settings::apply();
+        } catch (Throwable $exception) {
+            // Первый запуск или миграции: работаем на значениях из config.
+        }
     }
 
     /**

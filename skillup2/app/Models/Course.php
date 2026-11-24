@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
@@ -60,5 +61,11 @@ class Course extends Model
     public function enrollments(): HasMany
     {
         return $this->hasMany(Enrollment::class, 'course_id');
+    }
+
+    /** Категории курса: направление, формат и уровень (ПР №16, фильтрация каталога). */
+    public function categories(): BelongsToMany
+    {
+        return $this->belongsToMany(Category::class, 'category_course', 'course_id', 'category_id');
     }
 }

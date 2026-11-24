@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="ru" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Отчётность SkillUp — практическая работа №16</title>
+<meta name="description" content="Три отчёта SkillUp с обязательными реквизитами и выгрузкой в PDF, DOCX, XLSX, CSV, JSON, XML и ZIP.">
+<meta name="theme-color" content="#F2F4FB">
+<link rel="icon" href="/favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700;800&amp;family=Unbounded:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+  :root {
+    --neon-600: #2F4BFF; --neon-200: #B9C3FF; --neon-50: #E8ECFF; --lemon: #FFE45C; --ink: #14152E;
+    --pink: #D81B7A; --slate-900: #14152E; --slate-700: #33364F; --slate-500: #5B5E78;
+    --slate-300: #C9CDE2; --slate-200: #DFE2F0; --slate-50: #F2F4FB; --surface: #FFFFFF;
+    --ok-bg: #D6F5E8; --ok-fg: #0B5C41;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--slate-50); color: var(--slate-900); font-family: 'Golos Text', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif; font-size: 15px; line-height: 1.55; }
+  a { color: var(--neon-600); }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 20px; }
+  header.top { position: sticky; top: 0; z-index: 10; background: rgba(242, 244, 251, .92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--slate-200); }
+  .top-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 20px; max-width: 1160px; margin: 0 auto; }
+  .brand { font-family: 'Unbounded', sans-serif; font-weight: 700; font-size: 20px; letter-spacing: -.03em; text-decoration: none; color: var(--slate-900); }
+  .brand b { background: var(--lemon); color: var(--ink); border-radius: 6px; padding: 0 5px; }
+  .top-note { font-size: 13px; color: var(--slate-500); }
+  h1 { font-family: 'Unbounded', sans-serif; font-size: clamp(1.5rem, 3.2vw, 2.2rem); line-height: 1.15; letter-spacing: -.02em; margin: 0 0 10px; }
+  .lead { color: var(--slate-500); max-width: 720px; margin: 0 0 8px; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; padding: 5px 12px; font-size: 12.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .pill-neon { background: var(--neon-50); color: var(--neon-600); }
+  .hero { padding: 34px 0 10px; }
+  .stats { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); margin: 18px 0 6px; }
+  .stat { background: var(--surface); border: 1px solid var(--slate-200); border-radius: 16px; padding: 14px 16px; }
+  .stat b { display: block; font-family: 'Unbounded', sans-serif; font-size: 22px; line-height: 1.15; color: var(--neon-600); }
+  .stat span { font-size: 13px; color: var(--slate-500); }
+  main { padding: 10px 0 40px; }
+  .report { background: var(--surface); border: 1px solid var(--slate-200); border-radius: 22px; padding: 22px; margin-top: 18px; box-shadow: 0 20px 44px -34px rgba(20, 21, 46, .5); }
+  .report-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .report h2 { font-family: 'Unbounded', sans-serif; font-size: 18px; margin: 0; letter-spacing: -.01em; }
+  .report .purpose { color: var(--slate-500); margin: 6px 0 14px; font-size: 14px; }
+  .req { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-bottom: 14px; }
+  .req td { border: 1px solid var(--slate-200); padding: 6px 9px; vertical-align: top; }
+  .req td.n { width: 26px; text-align: center; color: var(--neon-600); font-weight: 700; background: var(--neon-50); }
+  .req td.l { width: 32%; background: var(--slate-50); color: var(--slate-700); }
+  .totals { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .total { border-radius: 10px; background: var(--slate-50); padding: 6px 10px; font-size: 13px; }
+  .files { display: flex; flex-wrap: wrap; gap: 8px; }
+  .file { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; border: 1px solid var(--slate-200); border-radius: 12px; padding: 8px 12px; font-size: 13px; font-weight: 600; color: var(--slate-900); background: var(--surface); transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
+  .file:hover { transform: translateY(-2px); border-color: var(--neon-200); box-shadow: 0 12px 24px -18px rgba(20, 21, 46, .5); }
+  .file .tag { font-size: 11px; font-weight: 800; letter-spacing: .08em; color: var(--neon-600); }
+  .file.is-zip .tag { color: var(--pink); }
+  .file small { color: var(--slate-500); font-weight: 500; }
+  .panel { margin-top: 26px; background: var(--ink); color: #F1F2FB; border-radius: 22px; padding: 24px; }
+  .panel h2 { font-family: 'Unbounded', sans-serif; font-size: 18px; margin: 0 0 10px; }
+  .panel p { color: rgba(241, 242, 251, .75); margin: 0 0 12px; font-size: 14px; }
+  .panel code { background: rgba(255, 255, 255, .12); border-radius: 6px; padding: 2px 6px; font-size: 12.5px; }
+  .panel ul { margin: 0; padding-left: 20px; color: rgba(241, 242, 251, .82); font-size: 14px; }
+  .panel li { margin-bottom: 6px; }
+  .panel a { color: var(--lemon); }
+  footer { border-top: 1px solid var(--slate-200); background: var(--surface); }
+  .foot { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; padding: 18px 20px; max-width: 1160px; margin: 0 auto; font-size: 13px; color: var(--slate-500); }
+  .muted { color: var(--slate-500); font-size: 13px; }
+  .error { background: #FDECEF; border: 1px solid #F5C2CC; color: #8A1C34; border-radius: 14px; padding: 14px 16px; margin-top: 16px; font-size: 14px; }
+  @media (max-width: 640px) { .report { padding: 16px; } .req td.l { width: 42%; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <a class="brand" href="/landing.html">Skill<b>Up</b></a>
+    <span class="top-note">Практическая работа №16 · отчётность системы</span>
+  </div>
+</header>
+
+<div class="wrap hero">
+  <span class="pill pill-neon">Отчёты и наполнение системы</span>
+  <h1 style="margin-top:12px">Отчётность SkillUp</h1>
+  <p class="lead">Три отчёта разных типов с обязательными реквизитами (пп. 9–16) и выгрузкой в PDF, DOCX, XLSX, CSV, JSON, XML, а также ZIP-архивом с периодом в имени по маске <b>YYYYMMDD-YYYYMMDD</b>.</p>
+  <p class="muted">Файлы сформированы командой <code>php artisan reports:generate</code> на данных живой базы системы.</p>
+  <div class="stats">
+    <div class="stat"><b id="stat-reports">—</b><span>отчёта в комплекте</span></div>
+    <div class="stat"><b id="stat-formats">—</b><span>форматов выгрузки</span></div>
+    <div class="stat"><b id="stat-period">—</b><span>отчётный период</span></div>
+    <div class="stat"><b id="stat-date">—</b><span>дата формирования</span></div>
+  </div>
+</div>
+
+<main class="wrap" id="reports">
+  <p class="muted">Загружаем отчёты…</p>
+</main>
+
+<section class="wrap">
+  <div class="panel">
+    <h2>Импорт исходных данных</h2>
+    <p>Загрузка выгрузок из внешних систем с проверкой структуры и обязательных полей. Без флага <code>--commit</code> выполняется только проверка (dry-run).</p>
+    <ul>
+      <li>Набор <code>enrollments</code>: обязательные поля <code>email;courseTitle;progress;completed;enrolledAt</code>.</li>
+      <li>Команда: <code>php artisan reports:import storage/app/import/enrollments-sample.csv</code> — проверка, затем с <code>--commit</code> — запись.</li>
+      <li>API: <code>POST /v1/admin/reports/import</code> (multipart: <code>source</code> — файл CSV или JSON, <code>dataset=enrollments</code>, <code>commit=1</code> для записи, токен администратора).</li>
+      <li>Пример файла: <a href="/reports/import-sample.csv">import-sample.csv</a> (3 корректные строки и 2 с ошибками — видно, как работает валидация).</li>
+    </ul>
+  </div>
+
+  <div class="panel" style="background:#FFFFFF;color:#14152E;border:1px solid #DFE2F0">
+    <h2>API отчётов</h2>
+    <p style="color:#5B5E78">Все методы требуют токен администратора (роль <code>ADMIN</code>). Период задаётся параметрами <code>?from=2026-10-01&amp;to=2026-11-17</code>, код причины — <code>&amp;reason=CODE_CHANGE</code>.</p>
+    <ul style="color:#33364F">
+      <li><code>GET /v1/admin/reports</code> — список отчётов, форматов и правил импорта;</li>
+      <li><code>GET /v1/admin/reports/{code}</code> — данные отчёта (JSON);</li>
+      <li><code>GET /v1/admin/reports/{code}/download/{format}</code> — файл: <code>pdf</code>, <code>docx</code>, <code>xlsx</code>, <code>csv</code>, <code>json</code>, <code>xml</code>;</li>
+      <li><code>GET /v1/admin/reports/{code}/archive</code> — ZIP со всеми форматами.</li>
+    </ul>
+  </div>
+</section>
+
+<footer>
+  <div class="foot">
+    <span>© <span id="year">2026</span> SkillUp · учебный отдел</span>
+    <span>Информационная система SkillUp · идентификатор SKILLUP-WEB-01 · /reports.html</span>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var host = document.getElementById('reports');
+  var year = document.getElementById('year');
+  if (year) { year.textContent = String(new Date().getFullYear()); }
+
+  var esc = function (value) {
+    return String(value === null || value === undefined ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  };
+  var size = function (bytes) {
+    var value = Number(bytes) || 0;
+    if (value < 1024) { return value + ' Б'; }
+    if (value < 1048576) { return (value / 1024).toFixed(1) + ' КБ'; }
+    return (value / 1048576).toFixed(1) + ' МБ';
+  };
+  var typeClass = function (type) {
+    if (type === 'дифференциальный') { return 'pill-lemon'; }
+    if (type === 'событийный') { return 'pill-ok'; }
+    return 'pill-neon';
+  };
+
+  fetch('reports/manifest.json', { headers: { Accept: 'application/json' } })
+    .then(function (response) {
+      if (!response.ok) { throw new Error('HTTP ' + response.status); }
+      return response.json();
+    })
+    .then(function (data) {
+      document.getElementById('stat-reports').textContent = String((data.reports || []).length);
+      document.getElementById('stat-formats').textContent = String(Object.keys(data.formats || {}).length);
+      document.getElementById('stat-period').textContent = (data.period || {}).label || '—';
+      document.getElementById('stat-date').textContent = data.generatedAt || '—';
+
+      host.innerHTML = (data.reports || []).map(function (report) {
+        var requisites = (report.requisites || []).map(function (item) {
+          return '<tr><td class="n">' + esc(item.n) + '.</td><td class="l">' + esc(item.label) + '</td><td>' + esc(item.value) + '</td></tr>';
+        }).join('');
+
+        var totals = Object.keys(report.totals || {}).map(function (key) {
+          return '<span class="total"><b>' + esc(key) + ':</b> ' + esc(report.totals[key]) + '</span>';
+        }).join('');
+
+        var files = (report.files || []).map(function (file) {
+          var isArchive = file.format === 'zip';
+          var label = isArchive ? 'Архив со всеми форматами' : file.name.replace('report_' + report.code + '_', '');
+          return '<a class="file' + (isArchive ? ' is-zip' : '') + '" href="reports/' + encodeURIComponent(file.name) + '" download>'
+            + '<span class="tag">' + esc(String(file.format).toUpperCase()) + '</span>'
+            + '<span>' + esc(label) + '</span>'
+            + '<small>' + size(file.size) + '</small></a>';
+        }).join('');
+
+        return '<article class="report">'
+          + '<div class="report-head"><div>'
+          + '<span class="pill ' + typeClass(report.type) + '">' + esc(report.type) + ' отчёт</span>'
+          + '<h2 style="margin-top:8px">' + esc(report.title) + '</h2>'
+          + '</div><span class="muted">строк: ' + esc(report.rows) + '</span></div>'
+          + '<p class="purpose">' + esc(report.purpose) + '</p>'
+          + '<table class="req">' + requisites + '</table>'
+          + '<div class="totals">' + totals + '</div>'
+          + '<div class="files">' + files + '</div>'
+          + '</article>';
+      }).join('');
+    })
+    .catch(function () {
+      host.innerHTML = '<div class="error">Не удалось загрузить <code>reports/manifest.json</code>. '
+        + 'Сформируйте отчёты командой <code>php artisan reports:generate</code> и обновите страницу.</div>';
+    });
+})();
+</script>
+</body>
+</html>
+

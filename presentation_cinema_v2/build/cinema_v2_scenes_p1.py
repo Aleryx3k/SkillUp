@@ -1,1017 +1,706 @@
 """
 cinema_v2_scenes_p1.py
 ======================
-Генератор Сцен 01–08 для SkillUp Cinema v2 (PPTX Only).
-
-Каждая сцена построена на 100% нативных векторных фигурах в эталонном
-стиле созвездия узлов Слайда 08 WebRTC:
-- Слайд 01: Интро & Созвездие Платформы SkillUp
-- Слайд 02: Проблематика EdTech и разрывы SaaS (Контраст зоопарка сервисов)
-- Слайд 03: Решение SkillUp — Архитектурное ядро и 3 ролевые модели
-- Слайд 04: 4-Уровневая On-Premise архитектура с шиной связей !!bus_link
-- Слайд 05: Сквозной пайплайн и воронка студента (5 этапов с morph-траекторией)
-- Слайд 06: Личный кабинет студента: видеоплеер HLS, таймкод, XP-геймификация
-- Слайд 07: Медиаконвейер FFmpeg нарезки и локального Whisper AI
-- Слайд 08: WebRTC-вебинары (ТОЧНЕЙШЕЕ 1:1 воспроизведение референса пользователя)
-
-Строгие гарантии:
-- Безопасные границы [CANVAS_MIN_X: 0.55, CANVAS_MAX_X: 12.78]
-- 0 срезов текста у краёв, 0 наложений чипов телеметрии
-- 0 перечёркиваний цифр в нижних KPI-карточках
-- 100% непрерывный Morph (15/15) через сквозные теги (!!hub_core, !!node_user, !!node_peer, !!kpi_card_1..3)
+Сцены 01–08 для SkillUp Cinema v2 (100% ДНК бренда SkillUp, Light/Dark ритм,
+3x Hi-DPI графика Playwright + реальные скриншоты продукта + нативная кинематика).
 """
 
 from __future__ import annotations
-from typing import Any, Dict, List, Optional
+
+import json
+from typing import Any, List, Tuple
+
 from pptx import Presentation
-from pptx.util import Inches, Pt
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE
-from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
+from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.util import Inches, Pt
 
-import presentation_cinema_v2.build.cinema_v2_theme as ct
-import presentation_cinema_v2.build.cinema_v2_shapes as cs
-import presentation_cinema_v2.build.cinema_v2_morph_engine as morph
-import presentation_cinema_v2.build.cinema_v2_motion as motion
+import cinema_v2_theme as ct
+import cinema_v2_shapes as cs
+import cinema_v2_morph_engine as morph
+import cinema_v2_motion as motion
 
 
-# ==============================================================================
-# ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ВЁРСТКИ СЦЕН
-# ==============================================================================
-
-def _add_safe_telemetry_bar(
-    slide,
-    chips: List[Dict[str, Any]],
-    y: float = 1.35,
-    start_x: float = 0.55,
-    h: float = 0.34,
-    gap: float = 0.16
-) -> List[Any]:
-    """Размещает чипы телеметрии строго последовательно без взаимных наложений."""
-    created = []
-    cur_x = start_x
-    for ch in chips:
-        tag = ch.get("tag", "!!chip")
-        lbl = ch.get("label", "")
-        val = ch.get("val", "")
-        color = ch.get("color", ct.CLR_NEON_CYAN)
-        min_w = ch.get("w", 2.00)
-        text_content = f"{lbl.upper()} {val}".strip()
-        dyn_w = max(min_w, ct.calc_badge_width(text_content, pt=8.5, bold=True, min_w=min_w))
-        if cur_x + dyn_w > ct.CANVAS_MAX_X:
-            dyn_w = max(1.10, ct.CANVAS_MAX_X - cur_x)
-        chip = cs.create_telemetry_chip(slide, cur_x, y, dyn_w, h, tag, lbl, val, color)
-        created.append(chip)
-        cur_x += dyn_w + gap
-    return created
+def _hex_to_rgb(hx: str) -> RGBColor:
+    h = hx.lstrip("#")
+    return RGBColor(int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
 
 
 # ==============================================================================
-# СЛАЙД 01: ИНТРО & СОЗВЕЗДИЕ ПЛАТФОРМЫ SKILLUP
+# СЛАЙД 01 (DARK): ТИТУЛЬНАЯ ВИТРИНА SKILLUP
 # ==============================================================================
 
 def build_slide_01(prs: Presentation) -> Any:
-    """Слайд 01: Интро-ядро SkillUp Platform."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    ct.apply_slide_background(slide)
+    ct.apply_slide_background(slide, dark=True)
+    morph.apply_standard_transition(slide, kind="fade", spd="med")
 
-    ct.add_header(slide, "АКТ 01 · ВВОДНАЯ ЧАСТЬ", "SkillUp — Автономная EdTech платформа полного цикла", 1)
+    # Логотип в левом верхнем углу (выровнен точно по левой направляющей 0.55")
+    logo_s, logo_u = ct.add_brand_logo(slide, x=0.55, y=0.40, dark=True, morph=True, scale=1.28, align_left=True)
 
-    # Верхние статус-чипы
-    _add_safe_telemetry_bar(slide, [
-        {"tag": "!!s01_chip_stat", "label": "СТАТУС", "val": "PRODUCTION READY", "color": ct.CLR_NEON_GREEN, "w": 2.30},
-        {"tag": "!!s01_chip_arch", "label": "ТИП", "val": "100% ON-PREMISE", "color": ct.CLR_NEON_CYAN, "w": 2.20},
-        {"tag": "!!s01_chip_sub", "label": "ПОДПИСКИ", "val": "0 ₽ ВНЕШНИХ", "color": ct.CLR_NEON_AMBER, "w": 2.10},
-    ])
-
-    # Центральный хаб платформы
-    halo, core = cs.create_glow_hub(
-        slide, cx=6.666, cy=3.35, radius=1.85,
-        tag="!!hub_core", title="SkillUp Platform Core",
-        subtitle="Автономный серверный монолит :5002",
-        color=ct.CLR_NEON_AMBER, icon_char="HUB"
+    # Пилл акта
+    act_pill = cs.add_pill(
+        slide, 0.55, 0.96, 4.20, 0.30,
+        "ОБРАЗОВАТЕЛЬНАЯ ПЛАТФОРМА · ЗАЩИТА ПРОЕКТА",
+        ct.COBALT_DARK_SOFT, ct.COBALT_LIGHT_TXT, pt=8.5, bold=True, name="!!act_badge",
     )
 
-    # 4 Орбитальных узла
-    n_expert = cs.create_orbit_node(slide, 2.30, 2.25, 0.68, "!!node_peer", "Преподаватель", "Автор курсов & Host", "P", ct.CLR_NEON_INDIGO, "left")
-    n_student = cs.create_orbit_node(slide, 10.30, 2.25, 0.68, "!!node_user", "Студент", "PWA Web / Мобильный", "U", ct.CLR_NEON_CYAN, "right")
-    n_lms = cs.create_orbit_node(slide, 2.30, 4.25, 0.68, "!!node_lms", "LMS & Интерактив", "Квизы, трекинг и XP", "L", ct.CLR_NEON_VIOLET, "left")
-    n_webrtc = cs.create_orbit_node(slide, 10.30, 4.25, 0.68, "!!node_webrtc", "WebRTC Стриминг", "SFU / P2P вебинары", "W", ct.CLR_NEON_GREEN, "right")
+    # Главный заголовок
+    tb_title = slide.shapes.add_textbox(Inches(0.55), Inches(1.40), Inches(5.90), Inches(2.00))
+    tb_title.name = "s01_hero_title"
+    tf = tb_title.text_frame
+    tf.word_wrap = True
+    tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = Inches(0)
+    for idx, (line, clr) in enumerate([
+        ("SkillUp — удобное", ct.DARK_INK),
+        ("онлайн-образование", ct.DARK_INK),
+        ("с защищённым доступом", ct.LEMON),
+    ]):
+        p = tf.paragraphs[0] if idx == 0 else tf.add_paragraph()
+        p.line_spacing = 1.06
+        r = p.add_run()
+        r.text = line
+        r.font.name = ct.FONT_TITLE
+        r.font.size = Pt(28.5)
+        r.font.bold = True
+        r.font.color.rgb = clr
 
-    # Соединительные линии
-    cs.create_connector_line(slide, 2.98, 2.59, 5.74, 3.35, "!!link_hub_peer", ct.CLR_NEON_INDIGO)
-    cs.create_connector_line(slide, 7.59, 3.35, 10.30, 2.59, "!!link_hub_user", ct.CLR_NEON_CYAN)
-    cs.create_connector_line(slide, 2.98, 4.59, 5.74, 3.35, "!!link_hub_lms", ct.CLR_NEON_VIOLET)
-    cs.create_connector_line(slide, 7.59, 3.35, 10.30, 4.59, "!!link_hub_rtc", ct.CLR_NEON_GREEN)
+    tb_sub = cs.add_textbox(
+        slide, 0.55, 3.44, 5.75, 1.18,
+        "Автономная LMS-платформа полного цикла: курсы, встроенные WebRTC-вебинары, "
+        "защищённое HLS AES-128 видео, автопроверка знаний и PDF-сертификаты с QR-верификацией.",
+        pt=12.0, bold=False, color=ct.DARK_MUTED, line_spacing=1.28, name="s01_hero_sub",
+    )
 
-    # Бегущие точки пакетов
-    cs.create_packet_dots(slide, 2.98, 2.59, 5.74, 3.35, "!!pkt_p1", 3, ct.CLR_NEON_INDIGO)
-    cs.create_packet_dots(slide, 7.59, 3.35, 10.30, 2.59, "!!pkt_p2", 3, ct.CLR_NEON_CYAN)
+    # Фирменный мотив «4 ступени роста SkillUp» + бейдж деплоя
+    steps = cs.add_steps_motif(slide, 0.55, 4.72, scale=0.82, name="s01_steps")
+    deploy_pill = cs.add_pill(
+        slide, 1.80, 4.92, 3.60, 0.34,
+        "PHP 7.4 · Laravel 8 · React 18 · MySQL",
+        ct.DARK_SOFT, ct.DARK_INK, pt=9.0, bold=True,
+        border_color=ct.DARK_BORDER, name="s01_stack_pill",
+    )
 
-    # 3 Нижние KPI карточки
-    cs.create_kpi_bar_bottom(slide, [
-        {"val": "75–82%", "title": "Маржинальность школы", "desc": "Вся выручка остаётся у владельца, без комиссий платформ", "color": ct.CLR_NEON_GREEN, "tag": "!!kpi_card_1"},
-        {"val": "< 50 мс", "title": "Задержка вебинаров", "desc": "Собственный WebRTC-сервер SFU без внешних облаков", "color": ct.CLR_NEON_CYAN, "tag": "!!kpi_card_2"},
-        {"val": "6.7 мес.", "title": "Окупаемость On-Premise", "desc": "Полная независимость от зарубежных блокировок и SaaS", "color": ct.CLR_NEON_AMBER, "tag": "!!kpi_card_3"},
-    ])
+    # Справа — реальный скриншот тёмной главной страницы сайта
+    mock_card, mock_pic = cs.add_mockup_frame(
+        slide, 6.62, 0.42, 6.16, 4.86,
+        ct.ASSETS_DIR / "mockup_landing_dark.png",
+        dark=True, border_color=ct.DARK_BORDER, name="s01_mockup_card",
+    )
+
+    # 4 нижние KPI-карточки (сквозные !!kpi_card_1..4)
+    kpis = cs.add_kpi_strip(slide, [
+        {"val": "114", "title": "API-маршрутов /v1/*", "desc": "22 контроллера Laravel 8, DTO и Policies", "color": ct.COBALT_LIGHT_TXT, "tag": "!!kpi_card_1"},
+        {"val": "38", "title": "таблиц базы данных", "desc": "MySQL 5.7+ / 8.0, ключи UUIDv7 и индексы", "color": ct.LEMON, "tag": "!!kpi_card_2"},
+        {"val": "AES-128", "title": "шифрование видео", "desc": "Поток HLS + подписанные ключи TTL 300с", "color": ct.EMERALD_DARK, "tag": "!!kpi_card_3"},
+        {"val": "0 ₽", "title": "на лицензии ВКС", "desc": "Свой WebRTC поверх Workerman WS (:5002)", "color": ct.PINK_DARK, "tag": "!!kpi_card_4"},
+    ], y=5.56, h=1.28, dark=True, gap=0.18, morph_tags=True)
+
+    ct.add_footer(slide, scene_num=1, dark=True)
 
     slide.notes_slide.notes_text_frame.text = (
-        "[КЛИК 1] Добро пожаловать на презентацию SkillUp — автономной EdTech платформы полного цикла. "
-        "В центре системы — собственное ядро, объединяющее LMS, потоковый WebRTC и аналитику без единой внешней зависимости."
+        "[КЛИК 1] Приветствие комиссии. Представляем SkillUp — автономную отечественную LMS-платформу "
+        "полного цикла (PHP 7.4, Laravel 8, React 18 SPA, MySQL 5.7+/8.0, Workerman WS :5002). "
+        "114 API-маршрутов, 38 таблиц БД, видео HLS AES-128 и встроенные вебинары без затрат на Zoom."
     )
+
+    auto_items = [
+        (logo_s, "fade", 0),
+        (logo_u, "zoom_pop", 30),
+        (act_pill, "float_up", 60),
+        (tb_title, "fly_right", 90),
+        (tb_sub, "float_up", 140),
+        (deploy_pill, "float_up", 180),
+        (mock_card, "zoom_pop", 120),
+    ] + [(st, "float_up", 160 + i * 45) for i, st in enumerate(steps)]
+    if mock_pic is not None:
+        auto_items.append((mock_pic, "fade", 160))
+
+    click1 = [(k, "float_up", i * 55) for i, k in enumerate(kpis)]
+    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[click1])
     return slide
 
 
 # ==============================================================================
-# СЛАЙД 02: БОЛИ И ВЫЗОВЫ EDTECH (ФРАГМЕНТАЦИЯ SAAS)
+# СЛАЙД 02 (LIGHT): СТРУКТУРА ПРЕЗЕНТАЦИИ — 5 БЛОКОВ
 # ==============================================================================
 
 def build_slide_02(prs: Presentation) -> Any:
-    """Слайд 02: Проблематика EdTech и разрывы SaaS."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    ct.apply_slide_background(slide)
-    morph.apply_continuous_morph(slide)
+    ct.apply_slide_background(slide, dark=False)
+    morph.apply_continuous_morph(slide, fallback="push_left")
 
-    ct.add_header(slide, "АКТ 01 · БОЛИ И ВЫЗОВЫ", "Ключевые барьеры типовых LMS и риски внешних сервисов", 2)
-
-    # Статус-чипы тревоги
-    _add_safe_telemetry_bar(slide, [
-        {"tag": "!!s01_chip_stat", "label": "РИСК", "val": "БЛОКИРОВКИ ВКС", "color": ct.CLR_NEON_PINK, "w": 2.30},
-        {"tag": "!!s01_chip_arch", "label": "ПОТЕРИ", "val": "ДО 35% ВЫРУЧКИ", "color": ct.CLR_NEON_AMBER, "w": 2.30},
-        {"tag": "!!s01_chip_sub", "label": "ШТРАФЫ", "val": "18 МЛН ₽ 152-ФЗ", "color": ct.CLR_NEON_PINK, "w": 2.30},
-    ])
-
-    # Левая зона: Разрозненный зоопарк SaaS-сервисов (достаточный зазор между узлами)
-    halo, core = cs.create_glow_hub(
-        slide, cx=3.45, cy=3.35, radius=1.65,
-        tag="!!hub_core", title="SaaS-Агрегаторы",
-        subtitle="Разрозненный зоопарк сервисов",
-        color=ct.CLR_NEON_PINK, icon_char="WARN"
+    _, hdr_title, _ = ct.add_header(
+        slide, "АКТ 01 · СТРУКТУРА ПРЕЗЕНТАЦИИ",
+        "Пять ключевых блоков презентации SkillUp", 2, dark=False,
     )
 
-    # Орбитальные узлы проблем с компактными подписями под узлами
-    # Узел 1: Онлайн-школа
-    c1 = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(0.85), Inches(2.05), Inches(0.60), Inches(0.60))
-    c1.name = "!!node_peer"
-    cs.disable_shadow(c1)
-    c1.fill.solid()
-    c1.fill.fore_color.rgb = ct.CLR_NEON_AMBER
-    c1.line.color.rgb = ct.CLR_TEXT_WHITE
-    c1.line.width = Pt(1.2)
-    tb1 = slide.shapes.add_textbox(Inches(0.60), Inches(2.70), Inches(1.35), Inches(0.55))
-    tb1.name = "!!node_peer_label"
-    tf1 = tb1.text_frame
-    tf1.word_wrap = True
-    tf1.margin_left = tf1.margin_right = tf1.margin_top = tf1.margin_bottom = Inches(0)
-    p_tb1 = tf1.paragraphs[0]
-    p_tb1.alignment = PP_ALIGN.CENTER
-    r_tb1 = p_tb1.add_run()
-    r_tb1.text = "Онлайн-школа\nКомиссии 35%"
-    r_tb1.font.name = ct.FONT_TITLE
-    r_tb1.font.size = Pt(8.2)
-    r_tb1.font.bold = True
-    r_tb1.font.color.rgb = ct.CLR_TEXT_WHITE
-
-    # Узел 2: Студент
-    c2 = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(0.85), Inches(3.75), Inches(0.60), Inches(0.60))
-    c2.name = "!!node_user"
-    cs.disable_shadow(c2)
-    c2.fill.solid()
-    c2.fill.fore_color.rgb = ct.CLR_NEON_PINK
-    c2.line.color.rgb = ct.CLR_TEXT_WHITE
-    c2.line.width = Pt(1.2)
-    tb2 = slide.shapes.add_textbox(Inches(0.60), Inches(4.40), Inches(1.35), Inches(0.55))
-    tb2.name = "!!node_user_label"
-    tf2 = tb2.text_frame
-    tf2.word_wrap = True
-    tf2.margin_left = tf2.margin_right = tf2.margin_top = tf2.margin_bottom = Inches(0)
-    p_tb2 = tf2.paragraphs[0]
-    p_tb2.alignment = PP_ALIGN.CENTER
-    r_tb2 = p_tb2.add_run()
-    r_tb2.text = "Студент\nСбои CDN"
-    r_tb2.font.name = ct.FONT_TITLE
-    r_tb2.font.size = Pt(8.2)
-    r_tb2.font.bold = True
-    r_tb2.font.color.rgb = ct.CLR_TEXT_WHITE
-
-    # Прерывистые разрывные линии к хабу
-    cs.create_connector_line(slide, 1.45, 2.35, 2.62, 3.35, "!!link_hub_peer", ct.CLR_NEON_PINK, stroke_pt=1.5)
-    cs.create_connector_line(slide, 1.45, 4.05, 2.62, 3.35, "!!link_hub_user", ct.CLR_NEON_PINK, stroke_pt=1.5)
-
-    # Правая зона: 4 Структурированные карточки барьеров
-    pains = [
-        ("01. Риски блокировок ВКС", "Зависимость от Zoom/Teams. Внезапный отзыв лицензий парализует учебный процесс.", ct.CLR_NEON_PINK),
-        ("02. Утечка платных видео", "Обычные LMS отдают открытые mp4. Курсы мгновенно скачиваются через браузер.", ct.CLR_NEON_AMBER),
-        ("03. Вендорлок и комиссии", "SaaS навязывают комиссии за каждого ученика, забирая существенную маржу школы.", ct.CLR_NEON_CYAN),
-        ("04. Риски по 152-ФЗ", "Хранение персональных данных в сторонних зарубежных облаках влечет крупные штрафы.", ct.CLR_NEON_INDIGO),
+    blocks = [
+        {
+            "num": "01", "rng": "Слайды 3–4", "icon": "layers", "col": ct.COBALT, "bg": ct.COBALT_SOFT,
+            "title": "Обзор платформы и миссия",
+            "desc": "Формулировка миссии, решение проблем типовых SaaS LMS, ролевая модель и 4-слойная архитектура системы.",
+        },
+        {
+            "num": "02", "rng": "Слайды 5–7", "icon": "users", "col": ct.EMERALD, "bg": ct.EMERALD_SOFT,
+            "title": "Путь студента",
+            "desc": "Этапы от регистрации с капчей и каталога курсов до кабинета, трекинга прогресса, XP-рейтинга и PDF-сертификата с QR.",
+        },
+        {
+            "num": "03", "rng": "Слайды 8–10", "icon": "video", "col": ct.PINK, "bg": ct.PINK_SOFT,
+            "title": "Интерактивные технологии",
+            "desc": "Живые вебинары на своём WebRTC-сигналинге (Workerman WS), антифлуд-чат, опросы и QuizEngine (4 типа тестов).",
+        },
+        {
+            "num": "04", "rng": "Слайды 11–13", "icon": "shield", "col": ct.INDIGO, "bg": ct.INDIGO_SOFT,
+            "title": "Надёжность и безопасность",
+            "desc": "JWT HS256 + 2FA TOTP, RBAC Policies, шифрование видео HLS AES-128, проверка Magic Bytes, 152-ФЗ, OWASP и 48 автотестов.",
+        },
+        {
+            "num": "05", "rng": "Слайды 14–15", "icon": "trending", "col": ct.LEMON_INK, "bg": ct.LEMON,
+            "title": "Окупаемость и развитие",
+            "desc": "Сравнение TCO (-82% затрат к SaaS), точка окупаемости 6,7 мес. (ROI +257% за 24 мес.) и дорожная карта на 12–18 мес.",
+        },
     ]
 
-    rx = 5.60
-    rw = 7.15
-    for i, (p_title, p_desc, acc_col) in enumerate(pains):
-        ry = 1.85 + i * 0.94
-        card = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(rx), Inches(ry), Inches(rw), Inches(0.84))
-        card.name = f"!!pain_card_{i+1}"
-        cs.disable_shadow(card)
-        try:
-            card.adjustments[0] = 0.08
-        except Exception:
-            pass
-        card.fill.solid()
-        card.fill.fore_color.rgb = ct.CLR_CARD_BG
-        card.line.color.rgb = ct.CLR_CARD_BORDER
-        card.line.width = Pt(1.0)
+    cards: List[Any] = []
+    # Верхний ряд: 3 карточки (x=0.55, 4.71, 8.87; w=3.91, h=2.56)
+    for i in range(3):
+        b = blocks[i]
+        cx = 0.55 + i * (3.91 + 0.25)
+        cy, cw, ch = 1.40, 3.91, 2.54
+        card = cs.add_surface_card(
+            slide, cx, cy, cw, ch, dark=False,
+            accent_left=ct.LEMON if b["num"] == "05" else b["col"],
+            radius=0.07, name=f"s02_block_{i+1}",
+        )
+        p_num = cs.add_pill(slide, cx + 0.24, cy + 0.22, 0.52, 0.28, b["num"], b["bg"], b["col"], pt=9.5, auto_w=False, name=f"s02_num_{i+1}")
+        p_rng = cs.add_pill(slide, cx + cw - 1.38, cy + 0.22, 1.16, 0.28, b["rng"], ct.LIGHT_SOFT, ct.LIGHT_MUTED, pt=8.5, auto_w=False, name=f"s02_rng_{i+1}")
+        ico_bg, ico_pic = cs.add_icon_badge(slide, cx + 0.88, cy + 0.20, 0.34, b["icon"], b["col"], ink_icon=False, name=f"s02_ico_{i+1}")
+        tb_t = cs.add_textbox(slide, cx + 0.24, cy + 0.70, cw - 0.44, 0.42, b["title"], pt=14.0, bold=True, color=ct.LIGHT_INK, name=f"s02_bt_{i+1}")
+        tb_d = cs.add_textbox(slide, cx + 0.24, cy + 1.18, cw - 0.44, 1.18, b["desc"], pt=10.5, bold=False, color=ct.LIGHT_MUTED, line_spacing=1.25, name=f"s02_bd_{i+1}")
+        cards.extend([card, p_num, p_rng, ico_bg, tb_t, tb_d])
+        if ico_pic:
+            cards.append(ico_pic)
 
-        # Акцентная черта слева
-        bar = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(rx + 0.14), Inches(ry + 0.16), Inches(0.06), Inches(0.52))
-        bar.name = f"!!pain_bar_{i+1}"
-        cs.disable_shadow(bar)
-        bar.fill.solid()
-        bar.fill.fore_color.rgb = acc_col
-        bar.line.fill.background()
-
-        tb = slide.shapes.add_textbox(Inches(rx + 0.32), Inches(ry + 0.10), Inches(rw - 0.46), Inches(0.64))
-        tb.name = f"!!pain_text_{i+1}"
-        tf = tb.text_frame
-        tf.word_wrap = True
-        tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = Inches(0)
-        p0 = tf.paragraphs[0]
-        r0 = p0.add_run()
-        r0.text = p_title
-        r0.font.name = ct.FONT_TITLE
-        r0.font.size = Pt(10.2)
-        r0.font.bold = True
-        r0.font.color.rgb = ct.CLR_TEXT_WHITE
-
-        p1 = tf.add_paragraph()
-        p1.space_before = Pt(1)
-        r1 = p1.add_run()
-        r1.text = p_desc
-        r1.font.name = ct.FONT_TITLE
-        r1.font.size = Pt(8.5)
-        r1.font.color.rgb = ct.CLR_TEXT_MUTED
-
-    # 3 Нижние KPI карточки
-    cs.create_kpi_bar_bottom(slide, [
-        {"val": "−35%", "title": "Потери маржи на SaaS", "desc": "Комиссии агрегаторов, эквайринг и плата за каждого ученика", "color": ct.CLR_NEON_PINK, "tag": "!!kpi_card_1"},
-        {"val": "152-ФЗ", "title": "Угроза блокировки БД", "desc": "Хранение ПДн на зарубежных серверах грозит штрафами", "color": ct.CLR_NEON_AMBER, "tag": "!!kpi_card_2"},
-        {"val": "0 Дней", "title": "Гарантии работы ВКС", "desc": "Зарубежные сервисы видеосвязи могут отключить аккаунт в любой день", "color": ct.CLR_NEON_PINK, "tag": "!!kpi_card_3"},
-    ])
+    # Нижний ряд: 2 карточки по центру (w=5.00, h=2.54, gap=0.40)
+    for j in range(2):
+        b = blocks[3 + j]
+        cx = 1.465 + j * (5.00 + 0.40)
+        cy, cw, ch = 4.20, 5.00, 2.54
+        is_lemon = (b["num"] == "05")
+        card = cs.add_surface_card(
+            slide, cx, cy, cw, ch, dark=False,
+            accent_left=ct.LEMON if is_lemon else b["col"],
+            radius=0.07, name=f"s02_block_{4+j}",
+        )
+        p_num = cs.add_pill(slide, cx + 0.24, cy + 0.22, 0.52, 0.28, b["num"], b["bg"], b["col"], pt=9.5, auto_w=False, name=f"s02_num_{4+j}")
+        p_rng = cs.add_pill(slide, cx + cw - 1.44, cy + 0.22, 1.22, 0.28, b["rng"], ct.LIGHT_SOFT, ct.LIGHT_MUTED, pt=8.5, auto_w=False, name=f"s02_rng_{4+j}")
+        ico_bg, ico_pic = cs.add_icon_badge(
+            slide, cx + 0.88, cy + 0.20, 0.34, b["icon"],
+            ct.LEMON if is_lemon else b["col"], ink_icon=is_lemon, name=f"s02_ico_{4+j}",
+        )
+        tb_t = cs.add_textbox(slide, cx + 0.24, cy + 0.70, cw - 0.44, 0.42, b["title"], pt=14.0, bold=True, color=ct.LIGHT_INK, name=f"s02_bt_{4+j}")
+        tb_d = cs.add_textbox(slide, cx + 0.24, cy + 1.18, cw - 0.44, 1.18, b["desc"], pt=10.5, bold=False, color=ct.LIGHT_MUTED, line_spacing=1.25, name=f"s02_bd_{4+j}")
+        cards.extend([card, p_num, p_rng, ico_bg, tb_t, tb_d])
+        if ico_pic:
+            cards.append(ico_pic)
 
     slide.notes_slide.notes_text_frame.text = (
-        "[КЛИК 1] Ключевой вызов EdTech-рынка: традиционные SaaS-сервисы забирают до 35% чистой прибыли, "
-        "хранят персональные данные вне РФ и не дают контроля над трансляциями."
+        "Навигация по защите: 5 логических блоков — от миссии и 4-слойной архитектуры до пути студента, "
+        "интерактивного WebRTC/QuizEngine, безопасности по 152-ФЗ/OWASP и расчёта окупаемости TCO."
     )
+
+    auto_items = [(hdr_title, "fly_right", 20)] + [(el, "float_up", 60 + idx * 18) for idx, el in enumerate(cards[:18])]
+    click1 = [(el, "float_up", idx * 20) for idx, el in enumerate(cards[18:])]
+    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[click1])
     return slide
 
 
 # ==============================================================================
-# СЛАЙД 03: РЕШЕНИЕ SKILLUP — АРХИТЕКТУРНОЕ ЯДРО
+# СЛАЙД 03 (LIGHT): МИССИЯ И ЦЕННОСТНОЕ ПРЕДЛОЖЕНИЕ
 # ==============================================================================
 
 def build_slide_03(prs: Presentation) -> Any:
-    """Слайд 03: Решение SkillUp — Архитектурное ядро и 3 ролевые модели."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    ct.apply_slide_background(slide)
-    morph.apply_continuous_morph(slide)
+    ct.apply_slide_background(slide, dark=False)
+    morph.apply_continuous_morph(slide, fallback="push_left")
 
-    ct.add_header(slide, "АКТ 02 · АРХИТЕКТУРА", "SkillUp — Единая защищённая образовательная экосистема", 3)
-
-    # Верхние статус-чипы
-    _add_safe_telemetry_bar(slide, [
-        {"tag": "!!s01_chip_stat", "label": "СУВЕРЕНИТЕТ", "val": "100% ON-PREMISE", "color": ct.CLR_NEON_GREEN, "w": 2.40},
-        {"tag": "!!s01_chip_arch", "label": "ЛИЦЕНЗИИ", "val": "0 ₽ ВНЕШНИХ", "color": ct.CLR_NEON_CYAN, "w": 2.20},
-        {"tag": "!!s01_chip_sub", "label": "СТЕК", "val": "PHP 8.2 + LARAVEL 11", "color": ct.CLR_NEON_INDIGO, "w": 2.40},
-    ])
-
-    # 3 Ролевые колонки слева
-    roles = [
-        ("STUDENT · СТУДЕНТ", "Личный кабинет, просмотр HLS AES-128, квизы, XP и PDF-сертификаты с QR.", ct.CLR_NEON_CYAN, "!!node_user"),
-        ("TEACHER · ПРЕПОДАВАТЕЛЬ", "Конструктор курсов, вебинарная комната с экраном и чатом, проверка практических ДЗ.", ct.CLR_NEON_INDIGO, "!!node_peer"),
-        ("ADMIN · АДМИНИСТРАТОР", "Управление ролями RBAC, журнал аудита сессий, сброс 2FA TOTP и экспорт по 152-ФЗ.", ct.CLR_NEON_AMBER, "!!node_lms"),
-    ]
-
-    for i, (r_title, r_desc, r_col, r_tag) in enumerate(roles):
-        ry = 1.90 + i * 1.18
-        card = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.55), Inches(ry), Inches(5.80), Inches(1.05))
-        card.name = f"!!role_card_{i+1}"
-        cs.disable_shadow(card)
-        try:
-            card.adjustments[0] = 0.08
-        except Exception:
-            pass
-        card.fill.solid()
-        card.fill.fore_color.rgb = ct.CLR_CARD_BG
-        card.line.color.rgb = ct.CLR_CARD_BORDER
-        card.line.width = Pt(1.0)
-
-        # Орбитальный узел роли внутри карточки
-        circle = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(0.75), Inches(ry + 0.22), Inches(0.60), Inches(0.60))
-        circle.name = r_tag
-        cs.disable_shadow(circle)
-        circle.fill.solid()
-        circle.fill.fore_color.rgb = r_col
-        circle.line.color.rgb = ct.CLR_TEXT_WHITE
-        circle.line.width = Pt(1.2)
-        ctf = circle.text_frame
-        ctf.word_wrap = False
-        ctf.vertical_anchor = MSO_ANCHOR.MIDDLE
-        cp = ctf.paragraphs[0]
-        cp.alignment = PP_ALIGN.CENTER
-        cr = cp.add_run()
-        cr.text = r_title[0]
-        cr.font.name = ct.FONT_TITLE
-        cr.font.size = Pt(11.0)
-        cr.font.bold = True
-        cr.font.color.rgb = ct.CLR_BG_VOID
-
-        # Просторный текстовый блок (ширина 4.70" — гарантия отсутствия переполнения)
-        tb = slide.shapes.add_textbox(Inches(1.50), Inches(ry + 0.12), Inches(4.70), Inches(0.80))
-        tb.name = f"{r_tag}_label"
-        tf = tb.text_frame
-        tf.word_wrap = True
-        tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = Inches(0)
-        p0 = tf.paragraphs[0]
-        r0 = p0.add_run()
-        r0.text = r_title
-        r0.font.name = ct.FONT_TITLE
-        r0.font.size = Pt(10.2)
-        r0.font.bold = True
-        r0.font.color.rgb = ct.CLR_TEXT_WHITE
-
-        p1 = tf.add_paragraph()
-        p1.space_before = Pt(1)
-        r1 = p1.add_run()
-        r1.text = r_desc
-        r1.font.name = ct.FONT_TITLE
-        r1.font.size = Pt(8.5)
-        r1.font.color.rgb = ct.CLR_TEXT_MUTED
-
-    # Правая зона: Архитектурное ядро платформы
-    halo, core = cs.create_glow_hub(
-        slide, cx=9.50, cy=3.45, radius=1.95,
-        tag="!!hub_core", title="Архитектурное ядро",
-        subtitle="Единый защищённый монолит :5002",
-        color=ct.CLR_NEON_INDIGO, icon_char="CORE"
+    _, hdr_title, _ = ct.add_header(
+        slide, "АКТ 01 · БЛОК 01 · ОБЗОР ПЛАТФОРМЫ",
+        "Миссия и ценностное предложение SkillUp", 3, dark=False,
     )
 
-    # Связи от ролей к ядру
-    cs.create_connector_line(slide, 6.35, 2.42, 8.52, 3.45, "!!link_hub_user", ct.CLR_NEON_CYAN, stroke_pt=2.0)
-    cs.create_connector_line(slide, 6.35, 3.60, 8.52, 3.45, "!!link_hub_peer", ct.CLR_NEON_INDIGO, stroke_pt=2.0)
-    cs.create_connector_line(slide, 6.35, 4.78, 8.52, 3.45, "!!link_hub_lms", ct.CLR_NEON_AMBER, stroke_pt=1.5)
+    # Левая колонка: Миссия + Сравнение + 3 Роли
+    banner = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.55), Inches(1.34), Inches(6.80), Inches(1.40))
+    banner.name = "!!cta_banner"
+    cs.style_card_shape(banner, fill_color=ct.COBALT, border_color=None, radius=0.08)
 
-    cs.create_packet_dots(slide, 6.35, 2.42, 8.52, 3.45, "!!pkt_p1", 3, ct.CLR_NEON_CYAN)
-    cs.create_packet_dots(slide, 6.35, 3.60, 8.52, 3.45, "!!pkt_p2", 3, ct.CLR_NEON_INDIGO)
+    m_pill = cs.add_pill(slide, 0.78, 1.48, 2.00, 0.28, "МИССИЯ ПЛАТФОРМЫ", ct.LEMON, ct.LEMON_INK, pt=8.5, name="s03_mission_pill")
+    m_txt = cs.add_textbox(
+        slide, 0.78, 1.84, 6.36, 0.78,
+        "Удобное онлайн-образование с защищённым доступом — единая среда без утечки контента и зависимости от внешних ВКС.",
+        pt=13.0, bold=True, color=ct.WHITE, line_spacing=1.22, name="s03_mission_txt",
+    )
 
-    # 3 Нижние KPI карточки
-    cs.create_kpi_bar_bottom(slide, [
-        {"val": "112", "title": "REST API маршрутов", "desc": "22 контроллера на чистом Laravel 11 без внешних SaaS", "color": ct.CLR_NEON_CYAN, "tag": "!!kpi_card_1"},
-        {"val": "38", "title": "Таблиц базы данных", "desc": "Архитектура UUIDv7, строгие индексы и миграции", "color": ct.CLR_NEON_AMBER, "tag": "!!kpi_card_2"},
-        {"val": "0 ₽", "title": "Затрат на лицензии", "desc": "Полная автономия в РФ контуре без зарубежных подписок", "color": ct.CLR_NEON_GREEN, "tag": "!!kpi_card_3"},
-    ])
+    # Сравнение: Проблемы типовых LMS vs Решение SkillUp
+    c_prob = cs.add_surface_card(slide, 0.55, 2.86, 3.30, 2.40, dark=False, border_color=ct.LIGHT_BORDER, name="s03_card_prob")
+    p_prob = cs.add_pill(slide, 0.75, 3.00, 2.20, 0.27, "ПРОБЛЕМЫ ТИПОВЫХ LMS", ct.PINK_SOFT, ct.PINK, pt=8.0, name="s03_pill_prob")
+    b_prob = cs.add_bullet_list(slide, 0.75, 3.34, 2.94, 1.84, [
+        "Разрозненный стек: LMS + ВКС + видео",
+        "Блокировки и оплата зарубежных ВКС",
+        "Скачивание платных видео по прямой ссылке",
+        "Ежемесячные SaaS-комиссии за учеников",
+    ], dark=False, pt=8.9, bullet_color=ct.PINK, space_after_pt=2.5, name="s03_bul_prob")
+
+    c_sol = cs.add_surface_card(slide, 4.05, 2.86, 3.30, 2.40, dark=False, border_color=ct.EMERALD, border_pt=1.2, name="s03_card_sol")
+    p_sol = cs.add_pill(slide, 4.25, 3.00, 1.80, 0.27, "РЕШЕНИЕ SKILLUP", ct.EMERALD_SOFT, ct.EMERALD, pt=8.0, name="s03_pill_sol")
+    b_sol = cs.add_bullet_list(slide, 4.25, 3.34, 2.94, 1.84, [
+        "Единое окно: уроки, чат, тесты, практика",
+        "Свой WebRTC поверх WS (STUN РФ; TURN)",
+        "HLS AES-128 + HMAC-ссылки и водяной знак",
+        "Полное владение (self-hosted) и свой бренд",
+    ], dark=False, pt=8.9, bullet_color=ct.EMERALD, space_after_pt=2.5, name="s03_bul_sol")
+
+    # 3 Ролевые карточки снизу слева
+    roles = [
+        ("STUDENT", "Студент", "Курсы, эфиры, тесты, задания, XP и сертификаты", ct.COBALT),
+        ("TEACHER", "Преподаватель", "Конструктор курсов, вебинары, проверка работ", ct.EMERALD),
+        ("ADMIN", "Администратор", "Роли RBAC, аудит доступа, сброс 2FA и заявки", ct.PINK),
+    ]
+    role_shapes: List[Any] = []
+    for idx, (rk, rt, rd, rc) in enumerate(roles):
+        rx = 0.55 + idx * (2.14 + 0.19)
+        rcard = cs.add_surface_card(slide, rx, 5.42, 2.14, 1.44, dark=False, accent_top=rc, radius=0.07, name=f"s03_role_{idx+1}")
+        rk_tb = cs.add_textbox(slide, rx + 0.16, 5.56, 1.82, 0.20, rk, pt=8.0, bold=True, color=rc, name=f"s03_rk_{idx+1}")
+        rt_tb = cs.add_textbox(slide, rx + 0.16, 5.78, 1.82, 0.28, rt, pt=11.5, bold=True, color=ct.LIGHT_INK, name=f"s03_rt_{idx+1}")
+        rd_tb = cs.add_textbox(slide, rx + 0.16, 6.08, 1.82, 0.70, rd, pt=8.8, color=ct.LIGHT_MUTED, line_spacing=1.18, name=f"s03_rd_{idx+1}")
+        role_shapes.extend([rcard, rk_tb, rt_tb, rd_tb])
+
+    # Правая витрина с реальным светлым лендингом сайта
+    right_card, right_pic = cs.add_mockup_frame(
+        slide, 7.58, 1.34, 5.20, 5.52,
+        ct.ASSETS_DIR / "mockup_landing_light.png",
+        dark=False, top_title="Промо-витрина и точка входа студента",
+        border_color=ct.LIGHT_BORDER, name="s03_right_showcase",
+    )
+    # Подправим высоту картинки, чтобы аккуратно разместить нижний инфо-бокс внутри витрины
+    if right_pic is not None:
+        right_pic.top = Inches(1.80)
+        right_pic.height = Inches(3.52)
+        # Пропорционально пересчитаем ширину (1248/859 = 1.4528)
+        new_w = 3.52 * (1248.0 / 859.0)
+        if new_w > 4.86:
+            new_w = 4.86
+            right_pic.height = Inches(new_w / (1248.0 / 859.0))
+        right_pic.width = Inches(new_w)
+        right_pic.left = Inches(7.58 + (5.20 - new_w) / 2.0)
+
+    info_box = cs.add_surface_card(slide, 7.78, 5.48, 4.80, 1.20, dark=False, fill_color=ct.LIGHT_SOFT, border_color=ct.LIGHT_BORDER, name="s03_info_box")
+    info_bul = cs.add_bullet_list(slide, 7.94, 5.58, 4.48, 1.02, [
+        "Автономная поставка: единый домен для React SPA и API /v1/*",
+        "Светлая и тёмная темы интерфейса с мгновенным переключением",
+        "Быстрый запуск на Open Server 5.4.3 (Windows) или Linux",
+    ], dark=False, pt=9.0, bullet_color=ct.COBALT, space_after_pt=3.0, name="s03_info_bul")
 
     slide.notes_slide.notes_text_frame.text = (
-        "[КЛИК 1] Платформа SkillUp объединяет все инструменты онлайн-образования в едином защищённом контуре. "
-        "Три ролевые модели покрывают полный цикл: студент получает интерактив и сертификат с QR, преподаватель ведет курсы и вебинары, а администратор контролирует безопасность."
+        "[КЛИК 1] Миссия SkillUp: объединить курсы, вебинары, тесты и защиту контента на собственном сервере школы. "
+        "Убираем комиссии SaaS, риск отключения Zoom и пиратство видео. Справа — живой светлый лендинг платформы."
     )
+
+    auto_items = [
+        (hdr_title, "fly_right", 20),
+        (m_pill, "zoom_pop", 40), (m_txt, "float_up", 60),
+        (c_prob, "float_up", 90), (p_prob, "fade", 110), (b_prob, "float_up", 130),
+        (c_sol, "float_up", 110), (p_sol, "fade", 130), (b_sol, "float_up", 150),
+        (right_card, "zoom_pop", 120), (info_box, "float_up", 180), (info_bul, "float_up", 200),
+    ]
+    if right_pic:
+        auto_items.append((right_pic, "fade", 150))
+
+    click1 = [(rs, "float_up", i * 25) for i, rs in enumerate(role_shapes)]
+    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[click1])
     return slide
 
 
 # ==============================================================================
-# СЛАЙД 04: 4-УРОВНЕВАЯ АРХИТЕКТУРА ON-PREMISE С ШИНОЙ СВЯЗЕЙ
+# СЛАЙД 04 (LIGHT): 4-СЛОЙНАЯ АРХИТЕКТУРА И СТЕК
 # ==============================================================================
 
 def build_slide_04(prs: Presentation) -> Any:
-    """Слайд 04: 4-уровневый технологический стек On-Premise с анимированной шиной связей !!bus_link."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    ct.apply_slide_background(slide)
-    morph.apply_continuous_morph(slide)
+    ct.apply_slide_background(slide, dark=False)
+    morph.apply_continuous_morph(slide, fallback="push_left")
 
-    ct.add_header(slide, "АКТ 02 · СИСТЕМНАЯ АРХИТЕКТУРА", "4-уровневый технологический стек On-Premise", 4)
+    _, hdr_title, _ = ct.add_header(
+        slide, "АКТ 01 · БЛОК 01 · ОБЗОР ПЛАТФОРМЫ",
+        "4-слойная архитектура и технологический стек", 4, dark=False,
+    )
 
-    # Верхние статус-чипы
-    _add_safe_telemetry_bar(slide, [
-        {"tag": "!!s01_chip_stat", "label": "УРОВНЕЙ", "val": "4 ИЗОЛИРОВАННЫХ", "color": ct.CLR_NEON_INDIGO, "w": 2.40},
-        {"tag": "!!s01_chip_arch", "label": "ШИФРОВАНИЕ", "val": "TLS 1.3 + WSS", "color": ct.CLR_NEON_CYAN, "w": 2.40},
-        {"tag": "!!s01_chip_sub", "label": "БАЗА ДАННЫХ", "val": "POSTGRESQL 16", "color": ct.CLR_NEON_GREEN, "w": 2.30},
-    ])
-
-    # 4 Архитектурных уровня (Стек от x=0.65 до 11.20)
     layers = [
-        (
-            "01. CLIENT UI",
-            "Клиентский уровень представления (Presentation & UI Tier)",
-            "Blade + Vanilla JS ES6+ (Zero-CDN) · Tailwind CSS · Chart.js / Canvas · Адаптивность 4K и смартфоны",
-            ct.CLR_NEON_CYAN,
-            "!!node_user",
-        ),
-        (
-            "02. PROXY & GATE",
-            "Шлюз безопасности и балансировки (Gateway & Security Tier)",
-            "Nginx WSS Reverse Proxy · TLS 1.3 · Rate Limiting · Защита от DDoS · Статический кэш",
-            ct.CLR_NEON_AMBER,
-            "!!node_gate",
-        ),
-        (
-            "03. APP & MEDIA CORE",
-            "Ядро бизнес-логики и медиасервер (Application & Real-Time Tier)",
-            "Laravel 11 (PHP 8.2+) · 112 REST API маршрутов · Workerman WS :5002 · FFmpeg HLS AES-128",
-            ct.CLR_NEON_INDIGO,
-            "!!hub_core",
-        ),
-        (
-            "04. DATA & INFRA",
-            "Хранилище данных и изоляция (Data & Infrastructure Tier)",
-            "PostgreSQL 16 (38 таблиц, UUIDv7) · Redis 7.2 In-Memory · Docker Compose · 152-ФЗ контур",
-            ct.CLR_NEON_GREEN,
-            "!!node_peer",
-        ),
+        {
+            "pill": "СЛОЙ 1 · КЛИЕНТ И UX", "num": "01", "icon": "code", "col": ct.COBALT, "bg": ct.COBALT_SOFT,
+            "items": [
+                "React 18 + TypeScript + Vite SPA: бандл в public/assets/, светлая и тёмная темы, адаптив 375–2560 px.",
+                "Промо-витрины landing.html и landing2.html: каталог, спикеры, заявки с капчей.",
+                "WebRTC-модуль public/webinar-rtc.js: видео, экран, опросы и запись .webm.",
+            ],
+        },
+        {
+            "pill": "СЛОЙ 2 · ЯДРО И API", "num": "02", "icon": "server", "col": ct.EMERALD, "bg": ct.EMERALD_SOFT,
+            "items": [
+                "Laravel 8 · PHP 7.4 · 114 API: 22 контроллера, FormRequest валидация, ApiResponse и Policies.",
+                "Сервисы и движки: QuizEngine, CertificatePdf, FileStorage, TwoFactorService.",
+                "Защита доступа: JWT HS256 (HttpOnly), auth:api, 2FA TOTP, CourseAccess.",
+            ],
+        },
+        {
+            "pill": "СЛОЙ 3 · REAL-TIME И ОЧЕРЕДИ", "num": "03", "icon": "zap", "col": ct.PINK, "bg": ct.PINK_SOFT,
+            "items": [
+                "WebRTC Hub (WS): Workerman 4.1 WebSocket (порт 5002) для сигналинга, чата и реакций.",
+                "Очереди задач: асинхронные задания ProcessVideo, GenerateSubtitles, SendCourseNotification.",
+                "STUN / TURN: публичные STUN РФ (sipnet.ru, zadarma.com) и TURN (coturn) для закрытых сетей.",
+            ],
+        },
+        {
+            "pill": "СЛОЙ 4 · ДАННЫЕ И ЗАЩИТА", "num": "04", "icon": "database", "col": ct.INDIGO, "bg": ct.INDIGO_SOFT,
+            "items": [
+                "MySQL 5.7+ / 8.0: 38 таблиц (36+ миграций), ключи UUIDv7, индексы под 114 эндпоинтов.",
+                "Изоляция файлов: storage/app/files вне веб-рута, проверка Magic Bytes, раздача по HMAC.",
+                "Контроль качества: 48 автотестов PHPUnit, PHPStan Level 5, аудит согласий 152-ФЗ.",
+            ],
+        },
     ]
 
-    lx = 0.65
-    lw = 10.75
-    for i, (badge_t, title_t, desc_t, acc_col, node_tag) in enumerate(layers):
-        ly = 1.85 + i * 0.92
-        # Фоновая плашка уровня
-        card = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(lx), Inches(ly), Inches(lw), Inches(0.82))
-        card.name = f"!!arch_layer_{i+1}"
-        cs.disable_shadow(card)
-        try:
-            card.adjustments[0] = 0.08
-        except Exception:
-            pass
-        card.fill.solid()
-        card.fill.fore_color.rgb = ct.CLR_CARD_BG
-        card.line.color.rgb = ct.CLR_CARD_BORDER
-        card.line.width = Pt(1.0)
+    layer_shapes: List[Any] = []
+    for idx, ly in enumerate(layers):
+        lx = 0.55 + idx * (2.91 + 0.197)
+        card = cs.add_surface_card(
+            slide, lx, 1.36, 2.91, 4.56, dark=False,
+            accent_top=ly["col"], radius=0.06, name=f"s04_layer_{idx+1}",
+        )
+        pl = cs.add_pill(slide, lx + 0.16, 1.54, 2.14, 0.26, ly["pill"], ly["bg"], ly["col"], pt=7.6, auto_w=False, name=f"s04_pill_{idx+1}")
+        ib, ip = cs.add_icon_badge(slide, lx + 2.40, 1.50, 0.34, ly["icon"], ly["col"], name=f"s04_ico_{idx+1}")
+        bl = cs.add_bullet_list(slide, lx + 0.16, 1.94, 2.58, 3.84, ly["items"], dark=False, pt=9.5, bullet_color=ly["col"], space_after_pt=7.0, name=f"s04_bul_{idx+1}")
+        layer_shapes.extend([card, pl, ib, bl])
+        if ip:
+            layer_shapes.append(ip)
 
-        # Левый бейдж уровня (привязка Morph-тегов)
-        badge = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(lx + 0.16), Inches(ly + 0.18), Inches(1.85), Inches(0.46))
-        badge.name = node_tag
-        cs.disable_shadow(badge)
-        try:
-            badge.adjustments[0] = 0.2
-        except Exception:
-            pass
-        badge.fill.solid()
-        badge.fill.fore_color.rgb = RGBColor(0x14, 0x18, 0x24)
-        badge.line.color.rgb = acc_col
-        badge.line.width = Pt(1.2)
-        btf = badge.text_frame
-        btf.word_wrap = False
-        btf.vertical_anchor = MSO_ANCHOR.MIDDLE
-        btf.margin_left = btf.margin_right = btf.margin_top = btf.margin_bottom = Inches(0)
-        bp = btf.paragraphs[0]
-        bp.alignment = PP_ALIGN.CENTER
-        br = bp.add_run()
-        br.text = badge_t
-        br.font.name = ct.FONT_TITLE
-        br.font.size = Pt(8.5)
-        br.font.bold = True
-        br.font.color.rgb = acc_col
-
-        # Текстовое описание уровня
-        tb = slide.shapes.add_textbox(Inches(lx + 2.15), Inches(ly + 0.10), Inches(lw - 2.35), Inches(0.64))
-        tb.name = f"!!arch_text_{i+1}"
-        tf = tb.text_frame
-        tf.word_wrap = True
-        tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = Inches(0)
-        p0 = tf.paragraphs[0]
-        r0 = p0.add_run()
-        r0.text = title_t
-        r0.font.name = ct.FONT_TITLE
-        r0.font.size = Pt(10.0)
-        r0.font.bold = True
-        r0.font.color.rgb = ct.CLR_TEXT_WHITE
-
-        p1 = tf.add_paragraph()
-        p1.space_before = Pt(1)
-        r1 = p1.add_run()
-        r1.text = desc_t
-        r1.font.name = ct.FONT_TITLE
-        r1.font.size = Pt(8.2)
-        r1.font.color.rgb = ct.CLR_TEXT_MUTED
-
-    # Магистральная шина передачи данных !!bus_link справа
-    bus = cs.create_connector_line(slide, 11.90, 2.00, 11.90, 5.15, "!!bus_link", ct.CLR_NEON_CYAN, stroke_pt=2.5)
-    cs.create_packet_dots(slide, 11.90, 2.00, 11.90, 5.15, "!!pkt_bus", 4, ct.CLR_NEON_CYAN)
-
-    # 3 Нижние KPI карточки
-    cs.create_kpi_bar_bottom(slide, [
-        {"val": "4 Уровня", "title": "Полная изоляция контуров", "desc": "База данных закрыта от внешнего мира, доступ только через API", "color": ct.CLR_NEON_INDIGO, "tag": "!!kpi_card_1"},
-        {"val": "< 45 мс", "title": "Шина реального времени", "desc": "Сверхбыстрый WebSocket Workerman для чата, тестов и сигналинга", "color": ct.CLR_NEON_CYAN, "tag": "!!kpi_card_2"},
-        {"val": "100%", "title": "On-Premise суверенитет", "desc": "Развёртывание на собственных серверах в РФ под Docker Compose", "color": ct.CLR_NEON_GREEN, "tag": "!!kpi_card_3"},
-    ])
+    # Нижняя сводная строка стека
+    sum_card = cs.add_surface_card(slide, 0.55, 6.10, 12.23, 0.72, dark=False, accent_left=ct.COBALT, radius=0.08, name="s04_summary_card")
+    sum_txt = cs.add_textbox(
+        slide, 0.80, 6.32, 11.75, 0.30,
+        "Бэкенд: PHP 7.4 · Laravel 8 · Workerman 4.1 (:5002)   |   Фронтенд: React 18 · TS · WebRTC   |   Данные и медиа: MySQL 5.7+ (38 табл.) · HLS AES-128 · Whisper",
+        pt=9.8, bold=True, color=ct.LIGHT_INK, name="s04_summary_txt",
+    )
 
     slide.notes_slide.notes_text_frame.text = (
-        "[КЛИК 1] Архитектурный ландшафт SkillUp выстроен по классической 4-уровневой enterprise-модели с изолированными зонами ответственности. "
-        "Клиентский слой работает на чистом Vanilla JS и Tailwind, ядро реализовано на Laravel 11, медиаядро обслуживает Workerman WS :5002, а база данных изолирована по 152-ФЗ."
+        "[КЛИК 1] Разделение на 4 чистых слоя: React 18 TypeScript SPA на клиенте, Laravel 8 (PHP 7.4) "
+        "со 114 API на сервере, демон Workerman 4.1 на порту 5002 для WebRTC/чата и изолированное хранилище MySQL 5.7+ (38 таблиц)."
     )
+
+    auto_items = [(hdr_title, "fly_right", 20)] + [(sh, "float_up", 50 + i * 16) for i, sh in enumerate(layer_shapes[:10])]
+    click1 = [(sh, "float_up", i * 16) for i, sh in enumerate(layer_shapes[10:])] + [(sum_card, "float_up", 180), (sum_txt, "fade", 210)]
+    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[click1])
     return slide
 
 
 # ==============================================================================
-# СЛАЙД 05: СКВОЗНОЙ ПАЙПЛАЙН И ВОРОНКА СТУДЕНТА (5 ЭТАПОВ)
+# СЛАЙД 05 (LIGHT): ПУТЬ СТУДЕНТА — 6 ЭТАПОВ И ЖИВЫЕ ЭКРАНЫ
 # ==============================================================================
 
 def build_slide_05(prs: Presentation) -> Any:
-    """Слайд 05: Сквозной пайплайн и воронка студента: 5 этапов онбординга с morph-траекторией."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    ct.apply_slide_background(slide)
-    morph.apply_continuous_morph(slide)
+    ct.apply_slide_background(slide, dark=False)
+    morph.apply_continuous_morph(slide, fallback="push_left")
 
-    ct.add_header(slide, "АКТ 03 · ПРОДУКТОВЫЙ ПУТЬ", "Сквозной процесс обучения: от первого клика до сертификата", 5)
+    _, hdr_title, _ = ct.add_header(
+        slide, "АКТ 02 · БЛОК 02 · ПУТЬ СТУДЕНТА",
+        "Путь студента: 6 этапов от старта до сертификата", 5,
+        dark=False, badge_bg=ct.EMERALD_SOFT, badge_fg=ct.EMERALD,
+    )
 
-    # Верхние статус-чипы
-    _add_safe_telemetry_bar(slide, [
-        {"tag": "!!s01_chip_stat", "label": "ЭТАПОВ ВОРОНКИ", "val": "5 БЕСШОВНЫХ", "color": ct.CLR_NEON_CYAN, "w": 2.40},
-        {"tag": "!!s01_chip_arch", "label": "КОНВЕРСИЯ ВХОДА", "val": "88.4%", "color": ct.CLR_NEON_GREEN, "w": 2.20},
-        {"tag": "!!s01_chip_sub", "label": "ГЕЙМИФИКАЦИЯ", "val": "XP + КВИЗЫ", "color": ct.CLR_NEON_AMBER, "w": 2.20},
-    ])
-
-    # 5 Шагов воронки с независимыми непересекающимися колонками
-    steps = [
-        {"cx": 1.67, "cy": 2.70, "tag": "!!node_user", "title": "1. Старт", "sub": "1 клик вход", "icon": "S", "color": ct.CLR_NEON_CYAN},
-        {"cx": 4.17, "cy": 2.70, "tag": "!!node_peer", "title": "2. Каталог", "sub": "Выбор курса", "icon": "C", "color": ct.CLR_NEON_INDIGO},
-        {"cx": 6.666, "cy": 2.70, "tag": "!!hub_core", "title": "3. Видеоплеер", "sub": "HLS AES-128", "icon": "V", "color": ct.CLR_NEON_AMBER},
-        {"cx": 9.16, "cy": 2.70, "tag": "!!node_lms", "title": "4. Интерактив", "sub": "Квизы и XP", "icon": "Q", "color": ct.CLR_NEON_VIOLET},
-        {"cx": 11.65, "cy": 2.70, "tag": "!!node_webrtc", "title": "5. Сертификат", "sub": "QR-верификация", "icon": "D", "color": ct.CLR_NEON_GREEN},
+    steps_info = [
+        ("01", "Регистрация", "Капча, email, пароль, согласие 152-ФЗ", ct.COBALT),
+        ("02", "Каталог и старт", "Выбор курса, программа, силлабус", ct.INDIGO),
+        ("03", "Видеоуроки", "HLS AES-128, субтитры, конспекты", ct.PINK),
+        ("04", "Вебинары", "WebRTC, чат, экран, реакции", ct.COBALT),
+        ("05", "Тесты и практика", "4 типа тестов, файлы, XP-рейтинг", ct.EMERALD),
+        ("06", "Сертификат", "Именной PDF А4, QR-верификация", ct.LEMON_INK),
     ]
 
-    for i in range(len(steps) - 1):
-        cs.create_connector_line(
-            slide,
-            steps[i]["cx"] + 0.35, steps[i]["cy"],
-            steps[i+1]["cx"] - 0.35, steps[i]["cy"],
-            f"!!link_step_{i+1}", ct.CLR_NEON_CYAN, stroke_pt=2.0
+    step_shapes: List[Any] = []
+    for idx, (num, title, desc, col) in enumerate(steps_info):
+        sx = 0.55 + idx * (1.90 + 0.166)
+        is_last = (num == "06")
+        sc = cs.add_surface_card(slide, sx, 1.30, 1.90, 1.24, dark=False, accent_top=ct.LEMON if is_last else col, radius=0.08, name=f"s05_step_{idx+1}")
+        sp = cs.add_pill(
+            slide, sx + 0.14, 1.44, 0.44, 0.24, num,
+            ct.LEMON if is_last else ct.LIGHT_SOFT, col, pt=8.0, auto_w=False, name=f"s05_sn_{idx+1}",
         )
-        cs.create_packet_dots(
-            slide,
-            steps[i]["cx"] + 0.35, steps[i]["cy"],
-            steps[i+1]["cx"] - 0.35, steps[i]["cy"],
-            f"!!pkt_step_{i+1}", 2, steps[i+1]["color"]
-        )
+        st = cs.add_textbox(slide, sx + 0.14, 1.74, 1.62, 0.26, title, pt=10.0, bold=True, color=ct.LIGHT_INK, name=f"s05_st_{idx+1}")
+        sd = cs.add_textbox(slide, sx + 0.14, 2.02, 1.62, 0.44, desc, pt=8.2, color=ct.LIGHT_MUTED, line_spacing=1.15, name=f"s05_sd_{idx+1}")
+        step_shapes.extend([sc, sp, st, sd])
 
-    for st in steps:
-        cx = st["cx"]
-        cy = st["cy"]
-        r = 0.65
-        # Круг этапа
-        circle = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(cx - r / 2.0), Inches(cy - r / 2.0), Inches(r), Inches(r))
-        circle.name = st["tag"]
-        cs.disable_shadow(circle)
-        circle.fill.solid()
-        circle.fill.fore_color.rgb = st["color"]
-        circle.line.color.rgb = ct.CLR_TEXT_WHITE
-        circle.line.width = Pt(1.2)
-        ctf = circle.text_frame
-        ctf.word_wrap = False
-        ctf.vertical_anchor = MSO_ANCHOR.MIDDLE
-        cp = ctf.paragraphs[0]
-        cp.alignment = PP_ALIGN.CENTER
-        cr = cp.add_run()
-        cr.text = st["icon"]
-        cr.font.name = ct.FONT_TITLE
-        cr.font.size = Pt(12.0)
-        cr.font.bold = True
-        cr.font.color.rgb = ct.CLR_BG_VOID
-
-        # Подпись строго снизу круга в своей безопасной зоне
-        tb = slide.shapes.add_textbox(Inches(cx - 1.00), Inches(cy + r / 2.0 + 0.12), Inches(2.00), Inches(0.60))
-        tb.name = f"{st['tag']}_label"
-        tf = tb.text_frame
-        tf.word_wrap = True
-        tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = Inches(0)
-        p0 = tf.paragraphs[0]
-        p0.alignment = PP_ALIGN.CENTER
-        r0 = p0.add_run()
-        r0.text = st["title"]
-        r0.font.name = ct.FONT_TITLE
-        r0.font.size = Pt(10.0)
-        r0.font.bold = True
-        r0.font.color.rgb = ct.CLR_TEXT_WHITE
-
-        p1 = tf.add_paragraph()
-        p1.space_before = Pt(1)
-        p1.alignment = PP_ALIGN.CENTER
-        r1 = p1.add_run()
-        r1.text = st["sub"]
-        r1.font.name = ct.FONT_TITLE
-        r1.font.size = Pt(8.5)
-        r1.font.color.rgb = ct.CLR_TEXT_MUTED
-
-    # 5 Карточек продуктовых фич под этапами (заполняют пустое пространство)
-    funnel_details = [
-        {"x": 0.55, "metric": "ВХОД 1 КЛИК", "desc": "Telegram Auth & OAuth2\n0 сложных форм ввода", "color": ct.CLR_NEON_CYAN},
-        {"x": 3.045, "metric": "КАТАЛОГ КУРСОВ", "desc": "Умный фильтр треков\n38 категорий обучения", "color": ct.CLR_NEON_INDIGO},
-        {"x": 5.54, "metric": "АДАПТИВНЫЙ HLS", "desc": "1080p60 · AES-128\nТаймкод в Redis кэше", "color": ct.CLR_NEON_AMBER},
-        {"x": 8.035, "metric": "ГЕЙМИФИКАЦИЯ", "desc": "Квизы · +150 XP\nРейтинг успеваемости", "color": ct.CLR_NEON_VIOLET},
-        {"x": 10.53, "metric": "ВЕРИФИКАЦИЯ", "desc": "PDF Диплом с QR\nПроверка подлинности", "color": ct.CLR_NEON_GREEN},
+    showcases = [
+        ("Этап 01 · Регистрация и капча", "mockup_register.png", "POST /v1/auth/register + /v1/public/captcha", ct.LIGHT_BORDER),
+        ("Этап 02 · Программа курса и уроки", "mockup_catalog.png", "Модули, уроки, прогресс 67%, форум", ct.LIGHT_BORDER),
+        ("Этапы 03–06 · Кабинет (тёмная тема)", "mockup_cabinet_dark.png", "Дашборд прогресса, ближайший эфир, заметки", ct.COBALT),
     ]
-
-    for fd in funnel_details:
-        fx = fd["x"]
-        fw = 2.25
-        fh = 1.30
-        fy = 3.95
-        f_card = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(fx), Inches(fy), Inches(fw), Inches(fh))
-        f_card.name = f"!!funnel_card_{fd['metric'][:4]}"
-        cs.disable_shadow(f_card)
-        cs.style_card_shape(f_card, fill_color=ct.CLR_CARD_BG, border_color=ct.CLR_CARD_BORDER)
-
-        f_bar = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(fx + 0.12), Inches(fy + 0.10), Inches(0.40), Inches(0.04))
-        f_bar.name = f"!!funnel_bar_{fd['metric'][:4]}"
-        cs.disable_shadow(f_bar)
-        f_bar.fill.solid()
-        f_bar.fill.fore_color.rgb = fd["color"]
-        f_bar.line.fill.background()
-
-        f_tb = slide.shapes.add_textbox(Inches(fx + 0.12), Inches(fy + 0.18), Inches(fw - 0.24), Inches(fh - 0.22))
-        f_tb.name = f"!!funnel_tb_{fd['metric'][:4]}"
-        f_tf = f_tb.text_frame
-        f_tf.word_wrap = True
-        f_tf.margin_left = f_tf.margin_right = f_tf.margin_top = f_tf.margin_bottom = Inches(0)
-        p_m = f_tf.paragraphs[0]
-        r_m = p_m.add_run()
-        r_m.text = fd["metric"]
-        r_m.font.name = ct.FONT_TITLE
-        r_m.font.size = Pt(8.5)
-        r_m.font.bold = True
-        r_m.font.color.rgb = fd["color"]
-
-        p_d = f_tf.add_paragraph()
-        p_d.space_before = Pt(2)
-        r_d = p_d.add_run()
-        r_d.text = fd["desc"]
-        r_d.font.name = ct.FONT_BODY
-        r_d.font.size = Pt(8.0)
-        r_d.font.color.rgb = ct.CLR_TEXT_MUTED
-
-    # 3 Нижние KPI карточки
-    cs.create_kpi_bar_bottom(slide, [
-        {"val": "60 сек.", "title": "Время входа в обучение", "desc": "Мгновенный старт первого урока без сложных форм регистрации", "color": ct.CLR_NEON_GREEN, "tag": "!!kpi_card_1"},
-        {"val": "+38%", "title": "Рост доходимости курсов", "desc": "Интерактивные микро-квизы и начисление XP удерживают интерес", "color": ct.CLR_NEON_CYAN, "tag": "!!kpi_card_2"},
-        {"val": "100%", "title": "Защита сертификатов", "desc": "Каждый диплом содержит уникальный QR-код с проверкой в базе", "color": ct.CLR_NEON_AMBER, "tag": "!!kpi_card_3"},
-    ])
+    mock_shapes: List[Any] = []
+    for idx, (stitle, fn, scap, bcol) in enumerate(showcases):
+        mx = 0.55 + idx * (3.91 + 0.25)
+        mc, mp = cs.add_mockup_frame(
+            slide, mx, 2.74, 3.91, 4.10,
+            ct.ASSETS_DIR / fn,
+            dark=False, top_title=stitle, caption=scap,
+            border_color=bcol, name=f"s05_mock_{idx+1}",
+        )
+        mock_shapes.append(mc)
+        if mp:
+            mock_shapes.append(mp)
 
     slide.notes_slide.notes_text_frame.text = (
-        "[КЛИК 1] Студент проходит через 5 выверенных этапов: от мгновенной регистрации до выдачи сертификата. "
-        "Всё бесшовно связано в едином интерфейсе без перехода на сторонние сервисы."
+        "[КЛИК 1] Сквозной путь студента за 6 логичных шагов: от защищённой регистрации с капчей "
+        "и соглашением 152-ФЗ к программе курса, плееру, живому вебинару, XP-рейтингу и PDF-сертификату."
     )
+
+    auto_items = [(hdr_title, "fly_right", 20)] + [(sh, "float_up", 40 + i * 15) for i, sh in enumerate(step_shapes)]
+    click1 = [(sh, "zoom_pop", i * 60) for i, sh in enumerate(mock_shapes)]
+    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[click1])
     return slide
 
 
 # ==============================================================================
-# СЛАЙД 06: ЛИЧНЫЙ КАБИНЕТ СТУДЕНТА (МОКАП КАБИНЕТА + HLS + XP)
+# СЛАЙД 06 (LIGHT): ЛИЧНЫЙ КАБИНЕТ, ПРОГРЕСС И МОТИВАЦИЯ
 # ==============================================================================
 
 def build_slide_06(prs: Presentation) -> Any:
-    """Слайд 06: Личный кабинет студента: видеоплеер HLS, таймкод и геймификация XP."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    ct.apply_slide_background(slide)
-    morph.apply_continuous_morph(slide)
+    ct.apply_slide_background(slide, dark=False)
+    morph.apply_continuous_morph(slide, fallback="push_left")
 
-    ct.add_header(slide, "АКТ 03 · ИНТЕРФЕЙС И ОПЫТ", "Личный кабинет: плеер HLS, геймификация XP и трекинг", 6)
-
-    # Статус-чипы
-    _add_safe_telemetry_bar(slide, [
-        {"tag": "!!s01_chip_stat", "label": "ПЛЕЕР", "val": "ADAPTIVE HLS", "color": ct.CLR_NEON_CYAN, "w": 2.20},
-        {"tag": "!!s01_chip_arch", "label": "ГЕЙМИФИКАЦИЯ", "val": "XP + УРОВНИ", "color": ct.CLR_NEON_AMBER, "w": 2.20},
-        {"tag": "!!s01_chip_sub", "label": "ОФЛАЙН", "val": "PWA SERVICE WORKER", "color": ct.CLR_NEON_GREEN, "w": 2.40},
-    ])
-
-    # Левая область: Векторный мокап Личного кабинета студента
-    cab_w = 6.60
-    cab_h = 3.65
-    cab_frame = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.55), Inches(1.85), Inches(cab_w), Inches(cab_h))
-    cab_frame.name = "!!hub_core_halo"
-    cs.disable_shadow(cab_frame)
-    try:
-        cab_frame.adjustments[0] = 0.04
-    except Exception:
-        pass
-    cab_frame.fill.solid()
-    cab_frame.fill.fore_color.rgb = ct.CLR_CARD_BG
-    cab_frame.line.color.rgb = ct.CLR_NEON_INDIGO
-    cab_frame.line.width = Pt(1.5)
-
-    # Верхняя плашка внутри кабинета
-    top_bar = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.70), Inches(1.98), Inches(cab_w - 0.30), Inches(0.34))
-    top_bar.name = "!!cab_top_bar"
-    cs.disable_shadow(top_bar)
-    top_bar.fill.solid()
-    top_bar.fill.fore_color.rgb = RGBColor(0x13, 0x1A, 0x2C)
-    top_bar.line.color.rgb = ct.CLR_CARD_BORDER
-    top_bar.line.width = Pt(0.75)
-    tbf = top_bar.text_frame
-    tbf.word_wrap = False
-    tbf.vertical_anchor = MSO_ANCHOR.MIDDLE
-    tbf.margin_left = tbf.margin_right = tbf.margin_top = tbf.margin_bottom = Inches(0)
-    p_tb = tbf.paragraphs[0]
-    p_tb.alignment = PP_ALIGN.CENTER
-    r_tb = p_tb.add_run()
-    r_tb.text = "КУРС: ВЕБИНАРЫ И МЕДИАСЕРВЕРЫ · МОДУЛЬ 03 / 08 · 1080p 60fps"
-    r_tb.font.name = ct.FONT_TITLE
-    r_tb.font.size = Pt(8.5)
-    r_tb.font.bold = True
-    r_tb.font.color.rgb = ct.CLR_TEXT_WHITE
-
-    # Экран видеоплеера
-    vid_screen = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0.70), Inches(2.40), Inches(4.30), Inches(2.40))
-    vid_screen.name = "!!cab_vid_screen"
-    cs.disable_shadow(vid_screen)
-    vid_screen.fill.solid()
-    vid_screen.fill.fore_color.rgb = RGBColor(0x0A, 0x0E, 0x17)
-    vid_screen.line.color.rgb = ct.CLR_CARD_BORDER
-    vid_screen.line.width = Pt(1.0)
-
-    # Центральная кнопка Play / Hub в центре экрана
-    halo, core = cs.create_glow_hub(
-        slide, cx=2.85, cy=3.55, radius=1.15,
-        tag="!!hub_core", title="HLS Player",
-        subtitle="",
-        color=ct.CLR_NEON_CYAN, icon_char="PLAY"
+    _, hdr_title, _ = ct.add_header(
+        slide, "АКТ 02 · БЛОК 02 · ПУТЬ СТУДЕНТА",
+        "Личный кабинет, прогресс и мотивация", 6,
+        dark=False, badge_bg=ct.EMERALD_SOFT, badge_fg=ct.EMERALD,
     )
 
-    # Шкала прогресса видео (85% просмотрено)
-    track = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.80), Inches(4.55), Inches(4.10), Inches(0.08))
-    track.name = "!!cab_progress_bg"
-    cs.disable_shadow(track)
-    track.fill.solid()
-    track.fill.fore_color.rgb = RGBColor(0x1F, 0x29, 0x3D)
-    track.line.fill.background()
+    # Слева — большой реальный скриншот кабинета студента (/cabinet)
+    cab_card, cab_pic = cs.add_mockup_frame(
+        slide, 0.55, 1.34, 7.25, 5.52,
+        ct.ASSETS_DIR / "mockup_cabinet.png",
+        dark=False,
+        top_title="Рабочий экран студента (/cabinet)",
+        top_pill=("LIGHT + DARK ТЕМЫ", ct.COBALT_SOFT, ct.COBALT),
+        border_color=ct.COBALT,
+        name="s06_cab_showcase",
+    )
 
-    fill_bar = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.80), Inches(4.55), Inches(3.48), Inches(0.08))
-    fill_bar.name = "!!cab_progress_fill"
-    cs.disable_shadow(fill_bar)
-    fill_bar.fill.solid()
-    fill_bar.fill.fore_color.rgb = ct.CLR_NEON_CYAN
-    fill_bar.line.fill.background()
-
-    # Правый сайдбар кабинета (главы и XP)
-    sb_bg = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(5.15), Inches(2.40), Inches(1.85), Inches(2.95))
-    sb_bg.name = "!!cab_sidebar"
-    cs.disable_shadow(sb_bg)
-    sb_bg.fill.solid()
-    sb_bg.fill.fore_color.rgb = RGBColor(0x11, 0x16, 0x24)
-    sb_bg.line.color.rgb = ct.CLR_CARD_BORDER
-    sb_bg.line.width = Pt(0.75)
-    sbtf = sb_bg.text_frame
-    sbtf.word_wrap = True
-    sbtf.margin_left = sbtf.margin_right = Inches(0.08)
-    sbtf.margin_top = Inches(0.08)
-    p_sb = sbtf.paragraphs[0]
-    p_sb.text = "УРОКИ КУРСА:\n[V] 01. Введение в стек\n[>] 02. WebRTC SFU (Live)\n[*] 03. Защита HLS AES-128"
-    if p_sb.runs:
-        p_sb.runs[0].font.name = ct.FONT_TITLE
-        p_sb.runs[0].font.size = Pt(8.0)
-        p_sb.runs[0].font.color.rgb = ct.CLR_TEXT_MUTED
-
-    # XP Бейдж
-    xp_chip = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(5.25), Inches(4.85), Inches(1.65), Inches(0.36))
-    xp_chip.name = "!!cab_xp_badge"
-    cs.disable_shadow(xp_chip)
-    xp_chip.fill.solid()
-    xp_chip.fill.fore_color.rgb = RGBColor(0x28, 0x1E, 0x0A)
-    xp_chip.line.color.rgb = ct.CLR_NEON_AMBER
-    xp_chip.line.width = Pt(1.0)
-    xptf = xp_chip.text_frame
-    xptf.word_wrap = False
-    xptf.vertical_anchor = MSO_ANCHOR.MIDDLE
-    xptf.margin_left = xptf.margin_right = xptf.margin_top = xptf.margin_bottom = Inches(0)
-    p_xp = xptf.paragraphs[0]
-    p_xp.alignment = PP_ALIGN.CENTER
-    r_xp = p_xp.add_run()
-    r_xp.text = "+150 XP ПОЛУЧЕНО"
-    r_xp.font.name = ct.FONT_TITLE
-    r_xp.font.size = Pt(8.2)
-    r_xp.font.bold = True
-    r_xp.font.color.rgb = ct.CLR_NEON_AMBER
-
-    # Правая зона: 4 Плашки ключевых характеристик кабинета
+    # Справа — 3 чистые карточки характеристик (никаких шаров!)
     feats = [
-        ("!!node_user", "Плеер HLS 1080p", "Автосохранение секунды в Redis", ct.CLR_NEON_CYAN),
-        ("!!node_peer", "Шкала опыта (XP)", "Геймификация и рейтинг группы", ct.CLR_NEON_AMBER),
-        ("!!node_lms", "Интерактивный квиз", "Мгновенная проверка ответов", ct.CLR_NEON_GREEN),
-        ("!!node_webrtc", "Заметки и файлы", "Синхронизация между устройствами", ct.CLR_NEON_VIOLET),
+        (
+            "DASHBOARD", ct.COBALT_SOFT, ct.COBALT, "bar-chart",
+            "Единый дашборд прогресса",
+            [
+                "Сводка активных курсов и % прохождения по модулям",
+                "Вход в ближайший вебинар в 1 клик прямо с главной",
+                "Недельное расписание занятий и событий с RSVP",
+            ],
+        ),
+        (
+            "XP & RATING", ct.EMERALD_SOFT, ct.EMERALD, "award",
+            "Геймификация и удержание",
+            [
+                "Начисление опыта (XP) за уроки и улучшение оценок",
+                "Календарь ежедневной учебной активности (Activity)",
+                "Таблица лидеров (Rating) с кэшированием на 30 с",
+            ],
+        ),
+        (
+            "WORKFLOW", ct.PINK_SOFT, ct.PINK, "layers",
+            "Инструменты глубокой работы",
+            [
+                "Личные заметки к каждому уроку (до 5 000 символов)",
+                "Форум курса для вопросов преподавателю и группе",
+                "Фоновые уведомления (SendCourseNotification) о дедлайнах",
+            ],
+        ),
     ]
 
-    for i, (f_tag, f_title, f_desc, f_col) in enumerate(feats):
-        fy = 1.85 + i * 0.94
-        cs.create_orbit_node(slide, 7.50, fy + 0.12, 0.60, f_tag, f_title, f_desc, f_title[0], f_col, "right")
-
-    # 3 Нижние KPI карточки
-    cs.create_kpi_bar_bottom(slide, [
-        {"val": "60 FPS", "title": "Плавность интерфейса", "desc": "Аппаратное ускорение анимаций и отсутствие фризов", "color": ct.CLR_NEON_CYAN, "tag": "!!kpi_card_1"},
-        {"val": "100%", "title": "Сохранение прогресса", "desc": "Студент продолжает просмотр ровно с той секунды, где остановился", "color": ct.CLR_NEON_GREEN, "tag": "!!kpi_card_2"},
-        {"val": "PWA", "title": "Установка как приложение", "desc": "Работает на смартфонах без публикации в App Store и Google Play", "color": ct.CLR_NEON_AMBER, "tag": "!!kpi_card_3"},
-    ])
+    right_shapes: List[Any] = []
+    for idx, (badge, pbg, pfg, ico, title, buls) in enumerate(feats):
+        fy = 1.34 + idx * (1.71 + 0.195)
+        fc = cs.add_surface_card(slide, 8.04, fy, 4.74, 1.71, dark=False, accent_left=pfg, radius=0.06, name=f"s06_feat_{idx+1}")
+        fp = cs.add_pill(slide, 8.26, fy + 0.14, 1.30, 0.25, badge, pbg, pfg, pt=8.0, name=f"s06_fp_{idx+1}")
+        ib, ip = cs.add_icon_badge(slide, 12.22, fy + 0.12, 0.34, ico, pfg, name=f"s06_ico_{idx+1}")
+        ft = cs.add_textbox(slide, 8.26, fy + 0.44, 4.20, 0.32, title, pt=11.5, bold=True, color=ct.LIGHT_INK, name=f"s06_ft_{idx+1}")
+        fb = cs.add_bullet_list(slide, 8.26, fy + 0.78, 4.30, 0.86, buls, dark=False, pt=9.1, bullet_color=pfg, space_after_pt=2.5, name=f"s06_fb_{idx+1}")
+        right_shapes.extend([fc, fp, ib, ft, fb])
+        if ip:
+            right_shapes.append(ip)
 
     slide.notes_slide.notes_text_frame.text = (
-        "[КЛИК 1] Кабинет студента спроектирован для максимальной концентрации: "
-        "адаптивный плеер сохраняет тайминг, интерактивные вопросы появляются прямо во время лекции, а геймификация повышает вовлечение."
+        "[КЛИК 1] Живой личный кабинет студента (/cabinet) поддерживает мгновенное переключение светлой "
+        "и тёмной темы: дашборд прогресса, ближайший вебинар, расписание, опыт XP и личные заметки к урокам."
     )
+
+    auto_items = [(hdr_title, "fly_right", 20), (cab_card, "zoom_pop", 60)]
+    if cab_pic:
+        auto_items.append((cab_pic, "fade", 110))
+    click1 = [(sh, "fly_left", i * 25) for i, sh in enumerate(right_shapes)]
+    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[click1])
     return slide
 
 
 # ==============================================================================
-# СЛАЙД 07: МЕДИАКОНВЕЙЕР FFMPEG + ЛОКАЛЬНЫЙ WHISPER AI
+# СЛАЙД 07 (LIGHT): PDF-СЕРТИФИКАТЫ И QR-ВЕРИФИКАЦИЯ
 # ==============================================================================
 
 def build_slide_07(prs: Presentation) -> Any:
-    """Слайд 07: Медиаконвейер FFmpeg нарезки и локального Whisper AI."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    ct.apply_slide_background(slide)
-    morph.apply_continuous_morph(slide)
+    ct.apply_slide_background(slide, dark=False)
+    morph.apply_continuous_morph(slide, fallback="push_left")
 
-    ct.add_header(slide, "АКТ 03 · МЕДИАТЕХНОЛОГИИ", "Медиаконвейер FFmpeg нарезки и локального Whisper AI", 7)
-
-    # Статус-чипы
-    _add_safe_telemetry_bar(slide, [
-        {"tag": "!!s01_chip_stat", "label": "ТРАНСКОДИНГ", "val": "FFMPEG HLS VOD", "color": ct.CLR_NEON_CYAN, "w": 2.30},
-        {"tag": "!!s01_chip_arch", "label": "AI МОДЕЛЬ", "val": "WHISPER ON-PREMISE", "color": ct.CLR_NEON_VIOLET, "w": 2.40},
-        {"tag": "!!s01_chip_sub", "label": "СТОИМОСТЬ AI", "val": "0 ₽ ЗА МИНУТУ", "color": ct.CLR_NEON_GREEN, "w": 2.30},
-    ])
-
-    # Центральный хаб: Конвейер обработки медиа
-    halo, core = cs.create_glow_hub(
-        slide, cx=6.666, cy=3.35, radius=1.85,
-        tag="!!hub_core", title="Media Processing Hub",
-        subtitle="FFmpeg 6.1 + Whisper AI Local",
-        color=ct.CLR_NEON_VIOLET, icon_char="MEDIA"
+    _, hdr_title, _ = ct.add_header(
+        slide, "АКТ 02 · БЛОК 02 · ПУТЬ СТУДЕНТА",
+        "Автоматические PDF-сертификаты и QR-верификация", 7,
+        dark=False, badge_bg=ct.EMERALD_SOFT, badge_fg=ct.EMERALD,
     )
 
-    # 4 Шага конвейера
-    cs.create_orbit_node(slide, 2.30, 2.25, 0.68, "!!node_peer", "1. Загрузка MP4", "Оригинал 4K/1080p", "U", ct.CLR_NEON_CYAN, "left")
-    cs.create_orbit_node(slide, 2.30, 4.25, 0.68, "!!node_user", "2. Авто-нарезка", "1080p, 720p, 480p HLS", "F", ct.CLR_NEON_INDIGO, "left")
-    cs.create_orbit_node(slide, 10.30, 2.25, 0.68, "!!node_lms", "3. Whisper AI", "Локальная транскрипция", "W", ct.CLR_NEON_VIOLET, "right")
-    cs.create_orbit_node(slide, 10.30, 4.25, 0.68, "!!node_webrtc", "4. Защита HLS", "AES-128 шифрование", "S", ct.CLR_NEON_GREEN, "right")
+    cert_card, cert_pic = cs.add_mockup_frame(
+        slide, 0.55, 1.36, 6.72, 5.48,
+        ct.HD_DIR / "cert_preview_hd.png",
+        dark=False,
+        caption="Серверный макет CertificatePdf.php (формат А4 альбомный, шрифт DejaVu Sans)",
+        border_color=ct.LIGHT_BORDER,
+        name="s07_cert_card",
+    )
 
-    # Линии конвейера с бегущими точками
-    cs.create_connector_line(slide, 2.98, 2.59, 5.74, 3.35, "!!link_hub_peer", ct.CLR_NEON_CYAN)
-    cs.create_connector_line(slide, 2.98, 4.59, 5.74, 3.35, "!!link_hub_user", ct.CLR_NEON_INDIGO)
-    cs.create_connector_line(slide, 7.59, 3.35, 10.30, 2.59, "!!link_hub_lms", ct.CLR_NEON_VIOLET)
-    cs.create_connector_line(slide, 7.59, 3.35, 10.30, 4.59, "!!link_hub_rtc", ct.CLR_NEON_GREEN)
-
-    cs.create_packet_dots(slide, 2.98, 2.59, 5.74, 3.35, "!!pkt_p1", 2, ct.CLR_NEON_CYAN)
-    cs.create_packet_dots(slide, 7.59, 3.35, 10.30, 2.59, "!!pkt_p2", 2, ct.CLR_NEON_VIOLET)
-
-    # 3 Нижние KPI карточки
-    cs.create_kpi_bar_bottom(slide, [
-        {"val": "42 сек.", "title": "Время нарезки 1 ГБ видео", "desc": "Многопоточный FFmpeg быстро готовит лекцию к раздаче", "color": ct.CLR_NEON_CYAN, "tag": "!!kpi_card_1"},
-        {"val": "0 ₽ / мин", "title": "Стоимость транскрипции", "desc": "Whisper работает локально на сервере без платных API", "color": ct.CLR_NEON_GREEN, "tag": "!!kpi_card_2"},
-        {"val": "AES-128", "title": "Защита от скачивания", "desc": "Фрагменты видео шифруются с динамическим ключом TTL 300с", "color": ct.CLR_NEON_AMBER, "tag": "!!kpi_card_3"},
-    ])
+    specs = [
+        ("Условие и маршрут выпуска", "Автовыдача через POST /v1/courses/{id}/certificate после 100% прохождения уроков (порог теста — опция в Roadmap).", ct.COBALT, "award"),
+        ("Идемпотентность при нагрузке", "Индекс UNIQUE(user_id, course_id): повторный запрос возвращает готовый диплом; рендер PDF вынесен за пределы транзакции БД.", ct.EMERALD, "database"),
+        ("Безопасный рендеринг PDF", "Dompdf 3.0 с кириллицей DejaVu Sans, экранированием HTML и строгими флагами isRemoteEnabled=false, isPhpEnabled=false.", ct.PINK, "shield"),
+        ("Мгновенная QR-верификация", "Endroid QR 4.6 кодирует /verify?code=<16-hex> (random_bytes). Работодатель проверяет подлинность диплома по публичной ссылке.", ct.INDIGO, "check"),
+    ]
+    spec_shapes: List[Any] = []
+    for idx, (title, desc, col, ico) in enumerate(specs):
+        sy = 1.36 + idx * (1.24 + 0.173)
+        sc = cs.add_surface_card(slide, 7.52, sy, 5.26, 1.24, dark=False, accent_left=col, radius=0.06, name=f"s07_spec_{idx+1}")
+        ib, ip = cs.add_icon_badge(slide, 7.76, sy + 0.22, 0.38, ico, col, name=f"s07_ico_{idx+1}")
+        st = cs.add_textbox(slide, 8.28, sy + 0.14, 4.30, 0.28, title, pt=11.5, bold=True, color=ct.LIGHT_INK, name=f"s07_st_{idx+1}")
+        sd = cs.add_textbox(slide, 8.28, sy + 0.44, 4.30, 0.72, desc, pt=9.2, color=ct.LIGHT_MUTED, line_spacing=1.18, name=f"s07_sd_{idx+1}")
+        spec_shapes.extend([sc, ib, st, sd])
+        if ip:
+            spec_shapes.append(ip)
 
     slide.notes_slide.notes_text_frame.text = (
-        "[КЛИК 1] Преподаватель просто загружает видеофайл. "
-        "Платформа автоматически нарезает его на мульти-битрейт HLS и генерирует субтитры через локальную нейросеть Whisper без затрат на внешние API."
+        "[КЛИК 1] По завершении курса студент мгновенно получает официальный альбомный PDF-сертификат А4 "
+        "через Dompdf 3.0 с криптографическим QR-кодом /verify?code=... для проверки работодателем."
     )
+
+    auto_items = [(hdr_title, "fly_right", 20), (cert_card, "zoom_pop", 60)]
+    if cert_pic:
+        auto_items.append((cert_pic, "fade", 110))
+    click1 = [(sh, "fly_left", i * 25) for i, sh in enumerate(spec_shapes)]
+    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[click1])
     return slide
 
 
 # ==============================================================================
-# СЛАЙД 08: WEBRTC-ВЕБИНАРЫ (ТОЧНОЕ 1:1 ВОСПРОИЗВЕДЕНИЕ РЕФЕРЕНСА)
+# СЛАЙД 08 (DARK): ВСТРОЕННЫЕ WEBRTC-ВЕБИНАРЫ (3X HD СХЕМА + НАТИВНЫЕ ПАКЕТЫ)
 # ==============================================================================
 
 def build_slide_08(prs: Presentation) -> Any:
-    """
-    Слайд 08: WebRTC-вебинары без внешних сервисов.
-    ТОЧНОЕ ВОСПРОИЗВЕДЕНИЕ РЕФЕРЕНСНЫХ СКРИНШОТОВ ПОЛЬЗОВАТЕЛЯ!
-    """
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    ct.apply_slide_background(slide)
-    morph.apply_continuous_morph(slide)
+    ct.apply_slide_background(slide, dark=True)
+    morph.apply_continuous_morph(slide, fallback="push_left")
 
-    ct.add_header(slide, "АКТ 03 · БЛОК 03 · ИНТЕРАКТИВНЫЕ ТЕХНОЛОГИИ", "Встроенные WebRTC-вебинары без внешних сервисов", 8)
-
-    # 1. Верхние статус-чипы ровно со скриншота через безопасный бар (0 наложений!)
-    _add_safe_telemetry_bar(slide, [
-        {"tag": "!!s01_chip_stat", "label": "● SFU RELAY ACTIVE", "val": "", "color": ct.CLR_NEON_GREEN, "w": 1.95},
-        {"tag": "!!s01_chip_arch", "label": "КОДЕК", "val": "VP8 · OPUS 48kHz", "color": ct.CLR_TEXT_MUTED, "w": 2.15},
-        {"tag": "!!s08_chip_rtt", "label": "RTT", "val": "29 ms", "color": ct.CLR_NEON_CYAN, "w": 1.30},
-        {"tag": "!!s08_chip_bit", "label": "БИТРЕЙТ", "val": "2.71 Mbps", "color": ct.CLR_NEON_AMBER, "w": 1.55},
-        {"tag": "!!s08_chip_sfu", "label": "SFU SWITCH", "val": "", "color": ct.CLR_CARD_BORDER, "w": 1.15},
-        {"tag": "!!s08_chip_p2p", "label": "P2P MESH", "val": "", "color": ct.CLR_NEON_CYAN, "w": 1.05},
-    ], gap=0.14)
-
-    # 2. Центральный узел: Workman Hub :5002 (Сигналинг & SFU Relay)
-    halo, core = cs.create_glow_hub(
-        slide, cx=6.666, cy=3.35, radius=1.85,
-        tag="!!hub_core", title="Workman Hub :5002",
-        subtitle="Сигналинг & SFU Relay",
-        color=ct.CLR_NEON_AMBER, icon_char="HUB"
+    _, hdr_title, _ = ct.add_header(
+        slide, "АКТ 03 · БЛОК 03 · ИНТЕРАКТИВНЫЕ ТЕХНОЛОГИИ",
+        "Встроенные WebRTC-вебинары без внешних сервисов", 8,
+        dark=True, badge_bg=ct.PINK_DARK_SOFT, badge_fg=ct.PINK_DARK,
     )
 
-    # Под-плашка STUN/TURN ровно под центральным хабом (с безопасным запасом ширины 1.65")
-    stun_chip = slide.shapes.add_shape(
-        MSO_SHAPE.ROUNDED_RECTANGLE,
-        Inches(5.85), Inches(4.30), Inches(1.65), Inches(0.28)
-    )
-    stun_chip.name = "!!s08_stun_chip"
-    cs.disable_shadow(stun_chip)
-    try:
-        stun_chip.adjustments[0] = 0.25
-    except Exception:
-        pass
-    stun_chip.fill.solid()
-    stun_chip.fill.fore_color.rgb = RGBColor(0x1B, 0x14, 0x12)
-    stun_chip.line.color.rgb = ct.CLR_NEON_AMBER
-    stun_chip.line.width = Pt(0.75)
-    tf_st = stun_chip.text_frame
-    tf_st.word_wrap = False
-    tf_st.vertical_anchor = MSO_ANCHOR.MIDDLE
-    tf_st.margin_left = tf_st.margin_right = tf_st.margin_top = tf_st.margin_bottom = Inches(0)
-    p_st = tf_st.paragraphs[0]
-    p_st.alignment = PP_ALIGN.CENTER
-    r_st = p_st.add_run()
-    r_st.text = "РФ STUN + TURN Relay"
-    r_st.font.name = ct.FONT_TITLE
-    r_st.font.size = Pt(8.0)
-    r_st.font.bold = True
-    r_st.font.color.rgb = ct.CLR_NEON_AMBER
-
-    # 3. Левый узел: Преподаватель (Host Камера + Экран, 1080p 60fps · VP8)
-    cs.create_orbit_node(
-        slide, x=2.85, y=3.05, size=0.72,
-        tag="!!node_peer", title="Преподаватель ●",
-        desc="Host Камера + Экран · 1080p 60fps",
-        icon_char="HOST", color=ct.CLR_NEON_INDIGO, align_text="left"
+    # 3x Hi-DPI диаграмма из Playwright HTML/SVG (точная цветовая палитра, иконки и кривые)
+    stage_x, stage_y, stage_w, stage_h = 0.55, 1.28, ct.CONTENT_W, 4.18
+    stage_pic = cs.add_picture_fit(
+        slide, ct.HD_DIR / "webrtc_stage_hd.png",
+        stage_x, stage_y, stage_w, stage_h,
+        name="s08_webrtc_stage_hd",
     )
 
-    # 4. Правые орбитальные узлы студентов A, B, C, D, E (как на скриншоте!)
-    cs.create_orbit_node(slide, 9.70, 2.00, 0.58, "!!node_s_a", "Студент A", "Зритель · 1080p", "A", ct.CLR_NEON_INDIGO, "right")
-    cs.create_orbit_node(slide, 10.20, 3.15, 0.65, "!!node_user", "Студент B (Слово)", "Двусторонний эфир", "B", ct.CLR_NEON_GREEN, "right")
-    cs.create_orbit_node(slide, 9.70, 4.35, 0.58, "!!node_s_c", "Студент C", "Зритель · 720p", "C", ct.CLR_NEON_INDIGO, "right")
-    cs.create_orbit_node(slide, 8.10, 4.95, 0.52, "!!node_s_d", "Студент D", "PWA Мобильный", "D", ct.CLR_NEON_INDIGO, "right")
-    cs.create_orbit_node(slide, 4.90, 4.90, 0.52, "!!node_s_e", "Студент E", "Чат / Опрос / XP", "E", ct.CLR_NEON_PINK, "right")
+    # Нативные светящиеся точки-пакеты и пульсирующее кольцо поверх точных координат из webrtc_coords.json
+    packet_items: List[Tuple[Any, str, int, int, Any]] = []
+    pulse_ring = None
 
-    # 5. Соединительные кривые и бегущие пакеты потоков данных
-    cs.create_connector_line(slide, 3.57, 3.41, 5.74, 3.35, "!!link_hub_peer", ct.CLR_NEON_CYAN, stroke_pt=2.0)
-    cs.create_connector_line(slide, 7.59, 3.35, 9.70, 2.29, "!!link_s_a", ct.CLR_NEON_AMBER)
-    cs.create_connector_line(slide, 7.59, 3.35, 10.20, 3.47, "!!link_hub_user", ct.CLR_NEON_GREEN, stroke_pt=2.2)
-    cs.create_connector_line(slide, 7.59, 3.35, 9.70, 4.64, "!!link_s_c", ct.CLR_NEON_AMBER)
-    cs.create_connector_line(slide, 7.59, 3.35, 8.10, 5.21, "!!link_s_d", ct.CLR_NEON_INDIGO)
-    cs.create_connector_line(slide, 6.666, 4.27, 5.16, 4.90, "!!link_s_e", ct.CLR_NEON_PINK)
+    coords_path = ct.HD_DIR / "webrtc_coords.json"
+    if stage_pic is not None and coords_path.exists():
+        coords = json.loads(coords_path.read_text(encoding="utf-8"))
+        pic_x = stage_pic.left / 914400.0
+        pic_y = stage_pic.top / 914400.0
+        pic_w = stage_pic.width / 914400.0
+        pic_h = stage_pic.height / 914400.0
 
-    # Бегущие светящиеся точки пакетов по траекториям (как на скриншоте!)
-    cs.create_packet_dots(slide, 3.57, 3.41, 5.74, 3.35, "!!pkt_stream_in", 4, ct.CLR_NEON_CYAN)
-    cs.create_packet_dots(slide, 7.59, 3.35, 9.70, 2.29, "!!pkt_stream_a", 3, ct.CLR_NEON_AMBER)
-    cs.create_packet_dots(slide, 7.59, 3.35, 10.20, 3.47, "!!pkt_stream_b", 4, ct.CLR_NEON_GREEN)
-    cs.create_packet_dots(slide, 7.59, 3.35, 9.70, 4.64, "!!pkt_stream_c", 3, ct.CLR_NEON_AMBER)
+        # Мягкое нативное пульсирующее кольцо вокруг Workerman Hub :5002
+        hcx = pic_x + coords["hub_center"][0] * pic_w
+        hcy = pic_y + coords["hub_center"][1] * pic_h
+        ring_d = coords["hub_ring_diam_norm"][0] * pic_w
+        pulse_ring = slide.shapes.add_shape(
+            MSO_SHAPE.OVAL,
+            Inches(hcx - ring_d / 2.0), Inches(hcy - ring_d / 2.0),
+            Inches(ring_d), Inches(ring_d),
+        )
+        pulse_ring.name = "s08_hub_pulse_ring"
+        ct.disable_shadow(pulse_ring)
+        pulse_ring.fill.background()
+        pulse_ring.line.color.rgb = ct.LEMON
+        pulse_ring.line.width = Pt(1.25)
 
-    # Подстрочный комментарий топологии (x=0.65, w=3.40 гарантирует 0 наложений со Студентом E)
-    tb_subnote = slide.shapes.add_textbox(Inches(0.65), Inches(5.35), Inches(3.40), Inches(0.28))
-    tb_subnote.name = "!!s08_subnote_label"
-    tf_sn = tb_subnote.text_frame
-    tf_sn.word_wrap = False
-    tf_sn.margin_left = tf_sn.margin_right = tf_sn.margin_top = tf_sn.margin_bottom = Inches(0)
-    p_sn = tf_sn.paragraphs[0]
-    p_sn.alignment = PP_ALIGN.LEFT
-    r_sn = p_sn.add_run()
-    r_sn.text = "Топология: P2P (<10 чел) + SFU Relay WS"
-    r_sn.font.name = ct.FONT_TITLE
-    r_sn.font.size = Pt(8.2)
-    r_sn.font.color.rgb = ct.CLR_NEON_AMBER
+        # Бегущие пакеты данных вдоль каждой кривой
+        stream_delay = 140
+        for s_key, s_data in coords.get("streams", {}).items():
+            sx = pic_x + s_data["start"][0] * pic_w
+            sy = pic_y + s_data["start"][1] * pic_h
+            pcol = _hex_to_rgb(s_data["color"])
+            for p_idx, (tx_n, ty_n) in enumerate(s_data.get("samples", [])):
+                tx = pic_x + tx_n * pic_w
+                ty = pic_y + ty_n * pic_h
+                dot = cs.add_packet_dot(
+                    slide, tx, ty, size=0.105,
+                    fill_color=pcol, border_color=ct.WHITE,
+                    name=f"s08_pkt_{s_key}_{p_idx+1}",
+                )
+                dx_n = (tx - sx) / ct.SLIDE_W
+                dy_n = (ty - sy) / ct.SLIDE_H
+                packet_items.append((dot, "packet_flight", stream_delay + p_idx * 90, 540, (dx_n, dy_n)))
+            stream_delay += 70
 
-    # 6. Три нижние карточки ровно со скриншота!
-    cs.create_kpi_bar_bottom(slide, [
-        {
-            "val": "P2P & SFU",
-            "title": "Гибридная топология",
-            "desc": "До 500 участников через SFU, Workerman сигналинг",
-            "color": ct.CLR_NEON_PINK,
-            "tag": "!!kpi_card_1"
-        },
-        {
-            "val": "< 50 мс",
-            "title": "Задержка медиапотока",
-            "desc": "Прямой UDP стриминг без транскодинга на сервере",
-            "color": ct.CLR_NEON_AMBER,
-            "tag": "!!kpi_card_2"
-        },
-        {
-            "val": "0 ₽ / мес",
-            "title": "Экономия на Zoom",
-            "desc": "Без абонентской платы и риска блокировок зарубежных ВКС",
-            "color": ct.CLR_NEON_GREEN,
-            "tag": "!!kpi_card_3"
-        },
-    ])
+    kpis = cs.add_kpi_strip(slide, [
+        {"val": "P2P & SFU", "title": "Гибридная топология", "desc": "Малые группы (<10 чел) по P2P Mesh; до 500+ через Workerman WS SFU", "color": ct.PINK_DARK, "tag": "s08_kpi_1"},
+        {"val": "< 50 мс", "title": "Задержка медиапотока", "desc": "Прямой UDP-стриминг без транскодинга на сервере + РФ STUN/TURN", "color": ct.LEMON, "tag": "s08_kpi_2"},
+        {"val": "0 ₽ / мес", "title": "Экономия на Zoom", "desc": "Без абонентской платы и риска блокировок зарубежных сервисов ВКС", "color": ct.EMERALD_DARK, "tag": "s08_kpi_3"},
+    ], y=5.56, h=1.30, dark=True, gap=0.22, morph_tags=False)
 
     slide.notes_slide.notes_text_frame.text = (
-        "[КЛИК 1] Ключевая жемчужина платформы: встроенные WebRTC-вебинары. "
-        "Показываем гибридную топологию P2P и SFU Relay на Workman WS. Задержка всего 29 мс, ноль затрат на Zoom и полная защита от санкционных отключений."
+        "[КЛИК 1] Ключевая инженерная фишка — собственный WebRTC-модуль (public/webinar-rtc.js) и Workerman WS (:5002). "
+        "Малые группы работают в P2P, крупные вебинары переключаются в SFU Relay до 500+ слушателей при 0 ₽ затрат на Zoom."
     )
+
+    auto_items: List[Any] = [(hdr_title, "fly_right", 20)]
+    if stage_pic is not None:
+        auto_items.append((stage_pic, "zoom_pop", 50))
+    if pulse_ring is not None:
+        auto_items.append((pulse_ring, "node_pulse", 220))
+    auto_items.extend(packet_items)
+
+    click1 = [(k, "float_up", i * 50) for i, k in enumerate(kpis)]
+    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[click1])
     return slide
 
 
-# ==============================================================================
-# УНИВЕРСАЛЬНЫЙ ФАСАД СЦЕН 01–08
-# ==============================================================================
-
-def create_scene(idx: int, prs: Presentation, assets: Optional[Any] = None) -> Any:
-    """Универсальный фасад вызова сцен 01–08."""
+def create_scene(scene_idx: int, prs: Presentation) -> Any:
     builders = {
         1: build_slide_01,
         2: build_slide_02,
@@ -1022,7 +711,6 @@ def create_scene(idx: int, prs: Presentation, assets: Optional[Any] = None) -> A
         7: build_slide_07,
         8: build_slide_08,
     }
-    b = builders.get(idx)
-    if not b:
-        raise ValueError(f"Invalid scene index for part 1: {idx}")
-    return b(prs)
+    if scene_idx not in builders:
+        raise ValueError(f"Scene {scene_idx} not in p1 (1..8)")
+    return builders[scene_idx](prs)

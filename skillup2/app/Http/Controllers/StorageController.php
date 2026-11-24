@@ -25,7 +25,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class StorageController extends Controller
 {
-    private const PUBLIC_PREFIXES = ['certificates/', 'certs/'];
+    private const PUBLIC_PREFIXES = ['certificates/', 'certs/', 'avatars/'];
     /** Типы, которые безопасно показывать в браузере; всё остальное (html, svg, js…) уходит как вложение. */
     private const INLINE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf', 'text/plain', 'text/vtt', 'application/vnd.apple.mpegurl'];
 

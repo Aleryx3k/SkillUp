@@ -28,6 +28,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
  * @property string $city
  * @property ?array $widgets
  * @property ?string $bio
+ * @property ?string $avatar_url
  * @property \Illuminate\Support\Carbon $created_at
  */
 // Массово присваиваются только поля профиля. Роль, email, пароль и 2FA меняются явно

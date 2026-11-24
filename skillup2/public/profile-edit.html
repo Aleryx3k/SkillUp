@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Профиль SkillUp — аватар и данные</title>
+<style>
+  :root { --neon:#2F4BFF; --neon-50:#E8ECFF; --neon-200:#B9C3FF; --lemon:#FFE45C; --ink:#14152E;
+          --ok:#0B5C41; --ok-bg:#D6F5E8; --bad:#C2264B; --slate:#5B5E78; --line:#DFE2F0; --bg:#F2F4FB; --surface:#fff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.55 'Golos Text', system-ui, Arial, sans-serif; }
+  .wrap { max-width:900px; margin:0 auto; padding:0 18px 48px; }
+  header.top { border-bottom:1px solid var(--line); background:rgba(242,244,251,.93); }
+  .top-inner { display:flex; align-items:center; justify-content:space-between; gap:12px; max-width:900px; margin:0 auto; padding:12px 18px; }
+  .brand { font-family:'Unbounded',Arial,sans-serif; font-weight:700; font-size:20px; text-decoration:none; color:var(--ink); }
+  .brand b { background:var(--lemon); border-radius:6px; padding:0 5px; }
+  a.link { color:var(--slate); text-decoration:none; font-size:13.5px; }
+  a.link:hover { color:var(--neon); }
+  h1 { font-family:'Unbounded',Arial,sans-serif; font-size:clamp(1.4rem,3vw,2rem); margin:26px 0 14px; letter-spacing:-.02em; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:20px; padding:20px; margin-bottom:16px; }
+  .row { display:flex; flex-wrap:wrap; gap:22px; align-items:flex-start; }
+  .avatar-box { display:flex; flex-direction:column; align-items:center; gap:10px; }
+  .avatar { width:132px; height:132px; border-radius:50%; background:var(--neon-50); color:var(--neon);
+            display:grid; place-items:center; overflow:hidden; font-family:'Unbounded',Arial,sans-serif;
+            font-size:34px; border:3px solid var(--surface); box-shadow:0 12px 28px -18px rgba(20,21,46,.55); }
+  .avatar img { width:100%; height:100%; object-fit:cover; display:block; }
+  .avatar.drag { outline:3px dashed var(--neon); outline-offset:4px; }
+  .fields { flex:1 1 340px; display:grid; gap:12px; }
+  label { font-size:12.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--slate); }
+  input[type="text"], input[type="file"] { font:inherit; padding:10px 12px; border:1px solid var(--line); border-radius:11px; background:var(--surface); width:100%; }
+  input[type="text"]:focus { outline:2px solid var(--neon-200); border-color:var(--neon-200); }
+  .ro { display:flex; flex-wrap:wrap; gap:6px 18px; font-size:13.5px; color:var(--slate); }
+  .ro b { color:var(--ink); }
+  .actions { display:flex; flex-wrap:wrap; gap:8px; }
+  button.btn { border:1px solid var(--line); background:var(--surface); border-radius:11px; padding:9px 14px;
+               font:600 13.5px 'Golos Text',Arial,sans-serif; cursor:pointer; }
+  button.btn:hover { border-color:var(--neon-200); }
+  button.primary { background:var(--neon); border-color:var(--neon); color:#fff; }
+  button.danger { color:var(--bad); }
+  .status { font-size:13.5px; min-height:20px; }
+  .status.ok { color:var(--ok); }
+  .status.bad { color:var(--bad); }
+  .hint { font-size:12.5px; color:var(--slate); }
+  .login { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:18px; }
+  .login input { max-width:520px; }
+  code { background:#E9ECF7; border-radius:5px; padding:1px 5px; font-size:12.5px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <a class="brand" href="/landing.html">Skill<b>Up</b></a>
+    <span>
+      <a class="link" href="/profile">Профиль в приложении</a> ·
+      <a class="link" href="/catalog.html">Каталог с фильтрами</a> ·
+      <a class="link" href="/shots.html">Скриншоты ПР №16</a>
+    </span>
+  </div>
+</header>
+
+<div class="wrap">
+  <h1>Профиль: аватар и личные данные</h1>
+
+  <div class="login" id="login-state" hidden>
+    <p><b>Нужен вход.</b> Страница работает с вашим токеном из приложения: войдите в <a href="/login">/login</a>, затем вернитесь сюда. Если токен уже есть — вставьте его вручную:</p>
+    <div class="actions" style="margin-top:8px">
+      <input type="text" id="token-input" placeholder="Bearer-токен (skillup_token)">
+      <button class="btn primary" type="button" id="token-save">Применить токен</button>
+    </div>
+    <p class="status" id="login-status"></p>
+  </div>
+
+  <div class="card" id="profile-card" hidden>
+    <div class="row">
+      <div class="avatar-box">
+        <div class="avatar" id="avatar"><span id="initials">?</span></div>
+        <div class="actions">
+          <button class="btn primary" type="button" id="pick">Выбрать файл</button>
+          <button class="btn danger" type="button" id="remove">Удалить</button>
+        </div>
+        <input type="file" id="file" accept="image/png,image/jpeg,image/webp" hidden>
+        <p class="hint">PNG, JPEG или WebP до 2 МБ. Можно перетащить файл на аватар.</p>
+      </div>
+
+      <div class="fields">
+        <div>
+          <label for="fullname">ФИО</label>
+          <input type="text" id="fullname" maxlength="255" autocomplete="name">
+        </div>
+        <div class="actions">
+          <button class="btn primary" type="button" id="save-name">Сохранить ФИО</button>
+          <button class="btn" type="button" id="reload">Обновить данные</button>
+        </div>
+        <div class="ro" id="readonly"></div>
+        <p class="status" id="status"></p>
+        <p class="hint">Ник, город, тема и виджеты меняются в личном кабинете приложения; здесь — аватар и ФИО (API <code>POST /v1/auth/me/avatar</code>, <code>DELETE /v1/auth/me/avatar</code>, <code>PATCH /v1/auth/me</code>).</p>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  var TOKEN_KEY = 'skillup_token';
+  var MAX_BYTES = 2 * 1024 * 1024;
+  var TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+
+  var avatar = document.getElementById('avatar');
+  var initials = document.getElementById('initials');
+  var fullname = document.getElementById('fullname');
+  var readonly = document.getElementById('readonly');
+  var status = document.getElementById('status');
+  var card = document.getElementById('profile-card');
+  var loginState = document.getElementById('login-state');
+  var fileInput = document.getElementById('file');
+  var current = null;
+
+  function token() {
+    try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (error) { return ''; }
+  }
+
+  function say(text, ok) {
+    status.textContent = text;
+    status.className = 'status ' + (ok === true ? 'ok' : (ok === false ? 'bad' : ''));
+  }
+
+  function api(path, options) {
+    var opts = options || {};
+    opts.headers = Object.assign({ Accept: 'application/json', Authorization: 'Bearer ' + token() }, opts.headers || {});
+    return fetch(path, opts).then(function (response) {
+      return response.json().catch(function () { return {}; }).then(function (body) {
+        if (!response.ok) { throw new Error(body.error || ('HTTP ' + response.status)); }
+        return body;
+      });
+    });
+  }
+
+  function render(profile) {
+    current = profile;
+    card.hidden = false;
+    loginState.hidden = true;
+
+    avatar.innerHTML = '';
+    if (profile.avatarUrl) {
+      var image = document.createElement('img');
+      image.src = profile.avatarUrl;
+      image.alt = 'Аватар ' + (profile.fullName || '');
+      avatar.appendChild(image);
+    } else {
+      var parts = String(profile.fullName || 'S').trim().split(/\s+/);
+      avatar.appendChild(document.createTextNode((parts[0] || 'S').charAt(0).toUpperCase() + (parts[1] ? parts[1].charAt(0).toUpperCase() : '')));
+    }
+
+    fullname.value = profile.fullName || '';
+    readonly.innerHTML =
+      '<span>Email: <b>' + String(profile.email || '').replace(/</g, '&lt;') + '</b></span>' +
+      '<span>Роль: <b>' + String(profile.role || '') + '</b></span>' +
+      '<span>2FA: <b>' + (profile.is2faEnabled ? 'включена' : 'выключена') + '</b></span>' +
+      '<span>Аватар: <b>' + (profile.avatarUrl ? 'загружен' : 'не загружен') + '</b></span>' +
+      (profile.avatarUrl ? '<span><a class="link" href="' + profile.avatarUrl + '" target="_blank" rel="noopener">открыть файл</a></span>' : '');
+  }
+
+  function load() {
+    if (!token()) {
+      card.hidden = true;
+      loginState.hidden = false;
+      return;
+    }
+    api('/v1/auth/me')
+      .then(render)
+      .catch(function (error) {
+        if (String(error.message).indexOf('401') >= 0 || /токен|Недействительный/i.test(error.message)) {
+          card.hidden = true;
+          loginState.hidden = false;
+          document.getElementById('login-status').textContent = 'Токен не принят: войдите заново.';
+          return;
+        }
+        say('Не удалось загрузить профиль: ' + error.message, false);
+      });
+  }
+
+  function upload(file) {
+    if (!file) { return; }
+    if (TYPES.indexOf(file.type) < 0) { say('Формат не подходит: нужен PNG, JPEG или WebP', false); return; }
+    if (file.size > MAX_BYTES) { say('Файл больше 2 МБ', false); return; }
+
+    var data = new FormData();
+    data.append('avatar', file);
+    say('Загружаем…');
+    api('/v1/auth/me/avatar', { method: 'POST', body: data })
+      .then(function (profile) { render(profile); say('Аватар обновлён', true); })
+      .catch(function (error) { say('Ошибка загрузки: ' + error.message, false); });
+  }
+
+  document.getElementById('pick').addEventListener('click', function () { fileInput.click(); });
+  fileInput.addEventListener('change', function () { upload(fileInput.files && fileInput.files[0]); fileInput.value = ''; });
+
+  document.getElementById('remove').addEventListener('click', function () {
+    say('Удаляем…');
+    api('/v1/auth/me/avatar', { method: 'DELETE' })
+      .then(function (profile) { render(profile); say('Аватар удалён', true); })
+      .catch(function (error) { say('Ошибка удаления: ' + error.message, false); });
+  });
+
+  document.getElementById('save-name').addEventListener('click', function () {
+    api('/v1/auth/me', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fullName: fullname.value.trim() }),
+    })
+      .then(function (profile) { render(profile); say('ФИО сохранено', true); })
+      .catch(function (error) { say('Ошибка сохранения: ' + error.message, false); });
+  });
+
+  document.getElementById('reload').addEventListener('click', function () { say('Обновляем…'); load(); });
+
+  document.getElementById('token-save').addEventListener('click', function () {
+    var value = document.getElementById('token-input').value.trim().replace(/^Bearer\s+/i, '');
+    if (!value) { document.getElementById('login-status').textContent = 'Вставьте токен из localStorage (ключ skillup_token).'; return; }
+    try { localStorage.setItem(TOKEN_KEY, value); } catch (error) { /* приватный режим */ }
+    load();
+  });
+
+  ['dragenter', 'dragover'].forEach(function (name) {
+    avatar.addEventListener(name, function (event) { event.preventDefault(); avatar.classList.add('drag'); });
+  });
+  ['dragleave', 'drop'].forEach(function (name) {
+    avatar.addEventListener(name, function (event) { event.preventDefault(); avatar.classList.remove('drag'); });
+  });
+  avatar.addEventListener('drop', function (event) {
+    var file = event.dataTransfer && event.dataTransfer.files ? event.dataTransfer.files[0] : null;
+    upload(file);
+  });
+
+  load();
+})();
+</script>
+</body>
+</html>

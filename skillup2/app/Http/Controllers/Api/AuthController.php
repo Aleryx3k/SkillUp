@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\Activity;
 use App\Services\Audit;
 use App\Services\Captcha;
+use App\Services\FileStorage;
 use App\Services\TwoFactorService;
 use App\Support\JwtTokens;
 use App\Support\Passwords;
@@ -22,6 +23,7 @@ use App\Support\Text;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 
 /**
  * /v1/auth/* — перенос backend/src/routes/auth.ts (спецификация: docs/inventory/routes-core.md).
@@ -41,6 +43,11 @@ class AuthController extends Controller
 
     /** bcrypt учитывает только первые 72 байта пароля: более длинный создавал бы ложное чувство защиты (хвост ни на что не влиял). */
     public const MAX_PASSWORD_BYTES = 72;
+
+    /** Аватар профиля: до 2 МБ, только растровые изображения. */
+    public const MAX_AVATAR_BYTES = 2097152;
+
+    private const AVATAR_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 
     /** @var JwtTokens */
     private $tokens;
@@ -168,6 +175,51 @@ class AuthController extends Controller
 
         if ($user->role === Role::TEACHER && class_exists(\App\Support\PublicCatalogCache::class)) {
             \App\Support\PublicCatalogCache::forgetTeachers();
+        }
+
+        return response()->json(UserPayload::mine($user));
+    }
+
+    /**
+     * POST /v1/auth/me/avatar (multipart): пользователь добавляет аватар к своей записи в личном кабинете.
+     * Прежний файл удаляется, имя генерирует сервер (FileStorage), в ответе — профиль с avatarUrl.
+     */
+    public function uploadAvatar(Request $request): JsonResponse
+    {
+        $file = $request->file('avatar');
+        if (! $file instanceof UploadedFile) {
+            return response()->json(['error' => 'Выберите файл изображения'], 400);
+        }
+        if ($error = FileStorage::rejection($file, self::MAX_AVATAR_BYTES)) {
+            return response()->json(['error' => $error], 400);
+        }
+        if (! in_array((string) $file->getMimeType(), self::AVATAR_TYPES, true)) {
+            return response()->json(['error' => 'Аватар: PNG, JPEG или WebP'], 400);
+        }
+
+        $user = $request->user();
+        $previous = FileStorage::keyFromUrl($user->avatar_url);
+        $key = FileStorage::put($file, 'avatars/'.$user->id);
+        $user->forceFill(['avatar_url' => FileStorage::url($key)])->save();
+        if ($previous !== null && $previous !== $key) {
+            FileStorage::delete($previous);
+        }
+        $this->audit->log((string) $user->id, (string) $user->full_name, 'Загружен аватар профиля');
+
+        return response()->json(UserPayload::mine($user));
+    }
+
+    /** DELETE /v1/auth/me/avatar: удалить аватар и вернуть профиль без него. */
+    public function deleteAvatar(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $key = FileStorage::keyFromUrl($user->avatar_url);
+        if ($key !== null) {
+            FileStorage::delete($key);
+        }
+        if ($user->avatar_url !== null) {
+            $user->forceFill(['avatar_url' => null])->save();
+            $this->audit->log((string) $user->id, (string) $user->full_name, 'Удалён аватар профиля');
         }
 
         return response()->json(UserPayload::mine($user));

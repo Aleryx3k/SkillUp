@@ -3,34 +3,34 @@ cinema_v2_motion.py
 Kinetic OOXML Animation Choreographer for Track B (SkillUp Cinema Edition v2).
 
 Key Responsibilities & Guarantees for v2:
-1. Native Topology & Packet Motions:
-   - Packet flight animation along network arcs/connectors using native ECMA-376
-     <p:animMotion origin="layout" path="M ... L ..." ptsTypes="" rAng="0" pathEditMode="relative"/>
-     with required <p:cBhvr> element (0 non-standard string formulas).
-   - Staggered packet streaming helper for WebRTC SFU/Mesh, Auth, Pipeline, and Pay flows.
-2. Kinetic Node Pulsation (Emphasis & Heartbeat):
-   - Hub and node pulse effect using <p:animScale autoRev="1"> (100% -> 108% -> 100%)
-     for active topology nodes, status beacons (RTT 29ms), and server hubs.
-3. Entrance Kinetics:
-   - zoom_pop (scale 0.95 -> 1.0 with fade) for metric badges, cards, and topology nodes.
-   - float_up (M 0 0.0240 L 0 0 with fade) for headers, labels, and KPI rows.
-   - fly_right / fly_left for directional signal flows and sidebar panels.
-4. Protection Against Background Flicker:
-   - Every animated shape is registered in <p:bldLst> with <p:bldP spid="..." grpId="0" animBg="1"/>,
-     preventing shape fill blinking in WPS Presentation and PowerPoint.
-5. Strict ECMA-376 Order & Unique IDs:
-   - Sequence: cSld -> clrMapOvr -> transition / mc:AlternateContent -> timing -> extLst.
-   - Unique integer IDs across all <p:cTn> elements (0 duplicates).
-6. Click Budget Choreography:
-   - Auto-cascade (auto_items) for topology background & nodes.
-   - 1-2 interactive click steps (click_steps) for packet transmission & state shifts.
+1. Strict ECMA-376 OOXML Schema (Synchronized with presentation/SkillUp_Presentation.pptx):
+   - Every effect has required <p:cBhvr> wrapping <p:cTn> and <p:tgtEl>.
+   - Unique sequential integer IDs on all <p:cTn> nodes (0 duplicates).
+   - <p:bldLst> contains <p:bldP spid="{sid}" grpId="0" animBg="1"/> for all animated shapes,
+     eliminating background flicker/flash in WPS Presentation and Microsoft PowerPoint.
+   - Exact element ordering in CT_Slide:
+     cSld -> clrMapOvr -> transition / mc:AlternateContent -> timing -> extLst.
+2. Auto-Choreography Engine (auto_choreograph_slide):
+   - Automatically inspects slide shapes, classifies them into semantic roles,
+     and choreographs cinematic entrance cascades.
+   - CRITICAL MORPH INTEGRATION: All Morph-participating shapes are STRICTLY EXCLUDED
+     from entrance animations, preventing interference with PowerPoint's native Morph transition.
+3. Native Motion & Effects:
+   - float_up: native <p:animMotion path="M 0 0.0240 L 0 0"/> + fade
+   - zoom_pop: native <p:animScale> 95000 -> 100000 + fade
+   - fly_right / fly_left: directional motion vectors with ease-out decel
+   - packet_flight / stream_packets: native trajectory motion along connectors
+   - node_pulse: emphasis pulse via <p:animScale autoRev="1"> (100% -> 108% -> 100%)
+4. Click Budget Balancer:
+   - Auto-entrance for background & scene structure.
+   - 1 to 2 interactive click steps for bottom KPI cards and key takeaways.
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Any, Iterable, List, Optional, Sequence, Tuple, Union
+from typing import Any, Iterable, List, Optional, Sequence, Set, Tuple, Union
 from lxml import etree
 
 P_NS = "http://schemas.openxmlformats.org/presentationml/2006/main"
@@ -39,7 +39,7 @@ R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 MC_NS = "http://schemas.openxmlformats.org/markup-compatibility/2006"
 P159_NS = "http://schemas.microsoft.com/office/powerpoint/2015/09/main"
 
-# Compatibility aliases for NS
+# Compatibility aliases
 NS_P = P_NS
 NS_A = A_NS
 
@@ -54,6 +54,24 @@ NSMAP = {
 SLIDE_W = 13.333
 SLIDE_H = 7.5
 
+# Persistent cross-slide Morph entities that must NOT receive entrance animations
+PERSISTENT_MORPH_PREFIXES = (
+    "!!logo_skill",
+    "!!logo_up",
+    "!!act_badge",
+    "!!kpi_card",
+    "!!cta_banner",
+    "!!hub_core",
+    "!!node_user",
+    "!!node_peer",
+    "!!node_webrtc",
+    "!!bus_link",
+    "!!beacon",
+    "!!s06_cab_frame",
+    "!!s08_stun_chip",
+    "!!morph_",
+)
+
 
 @dataclass
 class CinemaV2MotionItem:
@@ -62,7 +80,6 @@ class CinemaV2MotionItem:
     effect: str = "float_up"
     delay_ms: int = 0
     dur_ms: int = 360
-    # Custom vector or parameters for packet motion e.g. (dx, dy)
     param: Any = None
 
 
@@ -125,7 +142,8 @@ def _build_effect_xml(
     param: Any = None,
 ) -> str:
     """
-    Build a valid ECMA-376 2-level wrapper + effect <p:par> for a single shape in Cinema v2.
+    Build a valid ECMA-376 2-level wrapper + effect <p:par> for a single shape.
+    Strictly synchronised with presentation/SkillUp_Presentation.pptx scheme.
     """
     id_wrap = id_gen()
     id_eff_ctn = id_gen()
@@ -161,7 +179,6 @@ def _build_effect_xml(
         elif eff_param is not None:
             dx = eff_param
 
-        # Native path for packet flight
         motion_xml = f"""
         <p:animMotion origin="layout" path="M 0 0 L {dx:.4f} {dy:.4f}" ptsTypes="" rAng="0" pathEditMode="relative">
           <p:cBhvr>
@@ -188,7 +205,7 @@ def _build_effect_xml(
           <p:to x="{pulse_pct}" y="{pulse_pct}"/>
         </p:animScale>"""
 
-    # 3. Standard Kinetic Entrance: float_up
+    # 3. Standard Kinetic Entrance: float_up (path M 0 0.0240 L 0 0)
     elif eff_base == "float_up":
         preset_id, preset_sub = 42, 4
         filt = "fade"
@@ -355,6 +372,10 @@ def _insert_timing_in_order(sld: etree._Element, timing_el: etree._Element) -> N
     Insert <p:timing> into <p:sld> respecting strict ECMA-376 schema order:
     (cSld, clrMapOvr?, transition?, timing?, extLst?)
     """
+    old_timing = sld.find(f"{{{P_NS}}}timing")
+    if old_timing is not None:
+        sld.remove(old_timing)
+
     ext_el = sld.find(f"{{{P_NS}}}extLst")
     if ext_el is not None:
         idx = list(sld).index(ext_el)
@@ -421,6 +442,7 @@ def apply_cinema_animations(
 ) -> None:
     """
     Apply Cinema v2 kinetic animations to a slide.
+    Strictly synchronised with presentation/SkillUp_Presentation.pptx scheme.
     """
     sld = slide._element if hasattr(slide, "_element") else slide
 
@@ -505,6 +527,8 @@ def apply_cinema_animations(
     if not seq_children:
         return
 
+    # Critical ECMA-376 binding for WPS Presentation & PowerPoint:
+    # animBg="1" prevents shape background flash/blink before animation triggers
     bld_xml = "".join(f'<p:bldP spid="{sid}" grpId="0" animBg="1"/>' for sid in seen_spids)
 
     timing_xml = f"""
@@ -541,6 +565,150 @@ def apply_cinema_animations(
 
 # Backward compatibility alias
 apply_hybrid_animations = apply_cinema_animations
+
+
+# ==============================================================================
+# AUTO-CHOREOGRAPHY ENGINE
+# ==============================================================================
+
+def auto_choreograph_slide(
+    slide: Any,
+    morph_spids: Optional[Union[Iterable[Any], Set[int]]] = None,
+    slide_idx: Optional[int] = None,
+    click_budget: int = 1,
+    force: bool = False,
+) -> None:
+    """
+    Automatically choreograph kinetic entrance animations for non-morph shapes on a slide.
+
+    Rules:
+      1. Morph-participating shapes are STRICTLY EXCLUDED from entrance animations
+         to prevent interfering with native PowerPoint OOXML Morph transitions.
+      2. If morph_spids is provided, any shape with spid or name in morph_spids is excluded.
+         If morph_spids is None, persistent cross-slide morph shapes
+         (e.g. !!hub_core, !!node_user, !!node_peer, !!kpi_card_*, !!bus_link, !!beacon_*)
+         are automatically detected and excluded.
+      3. Non-morph shapes are structured into:
+         - Auto items (headers, telemetry chips, structural boxes, connectors)
+           with staggered cinema timing (0ms, 40ms, 80ms, 120ms...).
+         - Interactive Click steps (KPI cards, detailed bullet cards, takeaway badges)
+           capped at click_budget (<= 2 clicks).
+      4. Injects valid ECMA-376 <p:timing> with unique cTn IDs and <p:bldLst animBg="1">.
+    """
+    sld = slide._element if hasattr(slide, "_element") else slide
+
+    # If timing already exists and force is False, keep existing choreography
+    if not force and sld.find(f"{{{P_NS}}}timing") is not None:
+        return
+
+    # Determine slide index if not provided
+    if slide_idx is None:
+        try:
+            # Try finding slide index in presentation
+            prs = slide.part.package.presentation_part.presentation
+            slide_idx = list(prs.slides).index(slide) + 1
+        except Exception:
+            slide_idx = 2
+
+    # Collect morph shape IDs and names to exclude
+    morph_id_set: set[int] = set()
+    morph_name_set: set[str] = set()
+
+    if morph_spids is not None:
+        for item in morph_spids:
+            if isinstance(item, int):
+                morph_id_set.add(item)
+            elif isinstance(item, str):
+                if item.isdigit():
+                    morph_id_set.add(int(item))
+                else:
+                    morph_name_set.add(item)
+            elif hasattr(item, "shape_id"):
+                morph_id_set.add(int(item.shape_id))
+            elif hasattr(item, "name"):
+                morph_name_set.add(item.name)
+
+    # Inspect all shapes on the slide
+    auto_items: list[Any] = []
+    click1_items: list[Any] = []
+    click2_items: list[Any] = []
+
+    chips_stagger = 60
+    content_stagger = 80
+    conn_stagger = 120
+
+    for sh in slide.shapes:
+        spid = int(sh.shape_id)
+        name = getattr(sh, "name", "")
+
+        # Check if shape is a morph shape
+        is_morph = (spid in morph_id_set) or (name in morph_name_set)
+
+        # Automatic detection of persistent morph shapes on slides 2..16
+        if not is_morph and slide_idx > 1:
+            for pfx in PERSISTENT_MORPH_PREFIXES:
+                if name.startswith(pfx):
+                    is_morph = True
+                    break
+
+        # EXCLUDE morph shapes from entrance animations on slides 2..16
+        if is_morph:
+            continue
+
+        # Extract geometry coordinates in inches
+        x = getattr(sh, "left", 0) / 914400.0 if hasattr(sh, "left") else 0.0
+        y = getattr(sh, "top", 0) / 914400.0 if hasattr(sh, "top") else 0.0
+        w = getattr(sh, "width", 0) / 914400.0 if hasattr(sh, "width") else 0.0
+        h = getattr(sh, "height", 0) / 914400.0 if hasattr(sh, "height") else 0.0
+
+        lname = name.lower()
+
+        # 1. Header elements (y < 1.30)
+        if y < 1.30:
+            if "hud_act" in lname or "act_pill" in lname or "tag" in lname:
+                auto_items.append((sh, "fade", 0))
+            elif "title" in lname or "header" in lname:
+                auto_items.append((sh, "fly_right", 40))
+            else:
+                auto_items.append((sh, "fade", 20))
+            continue
+
+        # 2. Telemetry status chips (1.30 <= y <= 1.80, small height)
+        if 1.30 <= y <= 1.80 and h <= 0.45:
+            auto_items.append((sh, "zoom_pop", chips_stagger))
+            chips_stagger += 40
+            continue
+
+        # 3. Bottom KPI cards / Takeaways (y >= 5.40)
+        if y >= 5.40:
+            if click_budget >= 1:
+                click1_items.append((sh, "float_up", len(click1_items) * 60))
+            else:
+                auto_items.append((sh, "float_up", 220 + len(click1_items) * 60))
+            continue
+
+        # 4. Connectors / Lines / Streams
+        if "link" in lname or "connector" in lname or "pkt" in lname or "stream" in lname or "line" in lname:
+            auto_items.append((sh, "fade", conn_stagger))
+            conn_stagger += 30
+            continue
+
+        # 5. Content Cards / Nodes / Mockups
+        if x < 4.5:
+            auto_items.append((sh, "fly_right", content_stagger))
+        elif x > 8.5:
+            auto_items.append((sh, "fly_left", content_stagger))
+        else:
+            auto_items.append((sh, "zoom_pop", content_stagger))
+        content_stagger += 50
+
+    click_steps: list[list[Any]] = []
+    if click1_items:
+        click_steps.append(click1_items)
+    if click2_items:
+        click_steps.append(click2_items)
+
+    apply_cinema_animations(slide, auto_items=auto_items, click_steps=click_steps, max_clicks=max(1, click_budget))
 
 
 # ==============================================================================

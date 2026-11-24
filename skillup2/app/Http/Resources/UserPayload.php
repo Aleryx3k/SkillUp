@@ -23,10 +23,13 @@ final class UserPayload
         ];
     }
 
-    /** GET/PATCH /auth/me и админка: то же плюс createdAt. */
+    /** GET/PATCH /auth/me и админка: то же плюс createdAt и ссылка на аватар (ПР №16). */
     public static function profile(User $user): array
     {
-        return self::session($user) + ['createdAt' => ApiDate::format($user->created_at)];
+        return self::session($user) + [
+            'createdAt' => ApiDate::format($user->created_at),
+            'avatarUrl' => $user->avatar_url,
+        ];
     }
 
     /** Собственный профиль (GET/PATCH /auth/me): то же плюс «О себе» для страницы преподавателя (ТЗ FR-31). */
