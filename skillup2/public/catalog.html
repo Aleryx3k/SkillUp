@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Каталог курсов SkillUp — фильтры по категориям</title>
+<style>
+  :root { --neon:#2F4BFF; --neon-50:#E8ECFF; --neon-200:#B9C3FF; --lemon:#FFE45C; --ink:#14152E;
+          --pink:#D81B7A; --ok:#0B5C41; --slate:#5B5E78; --line:#DFE2F0; --bg:#F2F4FB; --surface:#fff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.55 'Golos Text', system-ui, Arial, sans-serif; }
+  a { color:var(--neon); }
+  .wrap { max-width:1180px; margin:0 auto; padding:0 18px 56px; }
+  header.top { position:sticky; top:0; z-index:5; background:rgba(242,244,251,.93); backdrop-filter:blur(8px);
+               border-bottom:1px solid var(--line); }
+  .top-inner { display:flex; align-items:center; justify-content:space-between; gap:12px; max-width:1180px; margin:0 auto; padding:12px 18px; }
+  .brand { font-family:'Unbounded',Arial,sans-serif; font-weight:700; font-size:20px; text-decoration:none; color:var(--ink); }
+  .brand b { background:var(--lemon); border-radius:6px; padding:0 5px; }
+  .top a.link { font-size:13.5px; text-decoration:none; color:var(--slate); }
+  .top a.link:hover { color:var(--neon); }
+  h1 { font-family:'Unbounded',Arial,sans-serif; font-size:clamp(1.5rem,3vw,2.1rem); margin:26px 0 6px; letter-spacing:-.02em; }
+  .lead { color:var(--slate); margin:0 0 16px; max-width:760px; }
+  .search { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:16px; }
+  .search input { flex:1 1 280px; padding:11px 14px; border:1px solid var(--line); border-radius:12px; font:inherit; background:var(--surface); }
+  .search input:focus { outline:2px solid var(--neon-200); border-color:var(--neon-200); }
+  .filters { display:grid; gap:12px; margin-bottom:18px; }
+  .group { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:12px 14px; }
+  .group h2 { font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--slate); margin:0 0 8px; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .chip { border:1px solid var(--line); background:var(--surface); border-radius:999px; padding:6px 12px;
+          font:600 13px/1.2 'Golos Text',Arial,sans-serif; color:var(--ink); cursor:pointer; }
+  .chip:hover { border-color:var(--neon-200); }
+  .chip[aria-pressed="true"] { background:var(--neon); border-color:var(--neon); color:#fff; }
+  .chip small { opacity:.6; font-weight:500; margin-left:4px; }
+  .bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin:6px 0 14px; }
+  .found { color:var(--slate); font-size:14px; }
+  .found b { color:var(--ink); }
+  button.ghost { border:1px solid var(--line); background:var(--surface); border-radius:10px; padding:7px 11px;
+                 font:600 13px 'Golos Text',Arial,sans-serif; cursor:pointer; }
+  button.ghost:hover { border-color:var(--neon-200); }
+  .grid { display:grid; gap:14px; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:18px; overflow:hidden;
+          display:flex; flex-direction:column; transition:transform .2s, box-shadow .2s; }
+  .card:hover { transform:translateY(-3px); box-shadow:0 18px 36px -24px rgba(20,21,46,.45); }
+  .card img { width:100%; aspect-ratio:16/9; object-fit:cover; display:block; }
+  .card .body { padding:14px 16px 16px; display:flex; flex-direction:column; gap:8px; flex:1; }
+  .card h3 { font-family:'Unbounded',Arial,sans-serif; font-size:15px; margin:0; line-height:1.3; }
+  .card p { margin:0; color:var(--slate); font-size:13.5px; }
+  .tags { display:flex; flex-wrap:wrap; gap:6px; }
+  .tag { font-size:11.5px; font-weight:700; letter-spacing:.04em; padding:3px 8px; border-radius:999px; background:var(--neon-50); color:var(--neon); }
+  .tag.format { background:#FFF6D6; color:#7A5B00; }
+  .tag.level { background:#E6F7EF; color:var(--ok); }
+  .meta { margin-top:auto; display:flex; flex-wrap:wrap; gap:10px; font-size:12.5px; color:var(--slate); }
+  .empty { background:var(--surface); border:1px dashed var(--line); border-radius:16px; padding:26px; text-align:center; color:var(--slate); }
+  .error { background:#FDECEF; border:1px solid #F5C2CC; color:#8A1C34; border-radius:14px; padding:14px 16px; }
+  footer { margin-top:26px; font-size:13px; color:var(--slate); }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <a class="brand" href="/landing.html">Skill<b>Up</b></a>
+    <span>
+      <a class="link" href="/catalog">Каталог в приложении</a> ·
+      <a class="link" href="/reports.html">Отчёты</a> ·
+      <a class="link" href="/shots.html">Скриншоты ПР №16</a>
+    </span>
+  </div>
+</header>
+
+<div class="wrap">
+  <h1>Каталог курсов</h1>
+  <p class="lead">Фильтры по категориям справочника: направление, формат и уровень. Данные — из API <code>/v1/public/categories</code> и <code>/v1/public/courses?category=…</code>.</p>
+
+  <div class="search">
+    <input id="search" type="search" placeholder="Поиск по названию или описанию курса" aria-label="Поиск курсов">
+    <button class="ghost" type="button" id="reset">Сбросить фильтры</button>
+  </div>
+
+  <div class="filters" id="filters"><p class="lead">Загружаем категории…</p></div>
+
+  <div class="bar">
+    <span class="found" id="found">—</span>
+    <span class="found" id="active"></span>
+  </div>
+
+  <div class="grid" id="cards"></div>
+  <footer>API: <code>/v1/public/courses?category=frontend,uiux&amp;kind=DIRECTION</code> · категории хранятся в таблицах <code>categories</code> и <code>category_course</code></footer>
+</div>
+<script>
+(function () {
+  var selected = [];
+  var search = '';
+  var filtersBox = document.getElementById('filters');
+  var cardsBox = document.getElementById('cards');
+  var foundBox = document.getElementById('found');
+  var activeBox = document.getElementById('active');
+  var searchInput = document.getElementById('search');
+
+  var KIND_ORDER = [['DIRECTION', 'Направление'], ['FORMAT', 'Формат'], ['LEVEL', 'Уровень']];
+  var KEYWORDS = [['figma', 'cover-figma'], ['git', 'cover-git'], ['sql', 'cover-sql']];
+
+  function esc(value) {
+    return String(value === null || value === undefined ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function cover(title) {
+    var lower = String(title || '').toLowerCase();
+    for (var i = 0; i < KEYWORDS.length; i++) {
+      if (lower.indexOf(KEYWORDS[i][0]) >= 0) { return '/img/' + KEYWORDS[i][1] + '.svg'; }
+    }
+    return '/img/cover-default.svg';
+  }
+
+  function toggle(slug) {
+    var index = selected.indexOf(slug);
+    if (index >= 0) { selected.splice(index, 1); } else { selected.push(slug); }
+    document.querySelectorAll('.chip').forEach(function (chip) {
+      chip.setAttribute('aria-pressed', selected.indexOf(chip.dataset.slug) >= 0 ? 'true' : 'false');
+    });
+    loadCourses();
+  }
+
+  function renderFilters(tree) {
+    var groups = {};
+    tree.forEach(function (root) {
+      (groups[root.kind] = groups[root.kind] || []).push(root);
+    });
+
+    filtersBox.innerHTML = KIND_ORDER.map(function (pair) {
+      var roots = groups[pair[0]] || [];
+      if (!roots.length) { return ''; }
+      var chips = '';
+      roots.forEach(function (root) {
+        chips += '<button class="chip" type="button" data-slug="' + esc(root.slug) + '" aria-pressed="false">' + esc(root.name) + '</button>';
+        (root.children || []).forEach(function (child) {
+          chips += '<button class="chip" type="button" data-slug="' + esc(child.slug) + '" aria-pressed="false"><small>' + esc(root.name) + ' ·</small> ' + esc(child.name) + '</button>';
+        });
+      });
+      return '<div class="group"><h2>' + esc(pair[1]) + '</h2><div class="chips">' + chips + '</div></div>';
+    }).join('');
+
+    filtersBox.addEventListener('click', function (event) {
+      var chip = event.target.closest('.chip');
+      if (chip) { toggle(chip.dataset.slug); }
+    });
+  }
+
+  function renderCards(list) {
+    if (!list.length) {
+      cardsBox.innerHTML = '<div class="empty">По выбранным фильтрам курсов нет. Снимите часть категорий или измените запрос.</div>';
+      return;
+    }
+    cardsBox.innerHTML = list.map(function (course) {
+      var tags = (course.categories || []).map(function (category) {
+        var css = category.kind === 'FORMAT' ? ' format' : (category.kind === 'LEVEL' ? ' level' : '');
+        return '<span class="tag' + css + '">' + esc(category.name) + '</span>';
+      }).join('');
+      var rating = course.rating && course.rating.count
+        ? '★ ' + Number(course.rating.average).toFixed(1) + ' (' + course.rating.count + ')'
+        : 'нет отзывов';
+      return '<article class="card">' +
+        '<img src="' + cover(course.title) + '" alt="" loading="lazy" width="800" height="450">' +
+        '<div class="body">' +
+        '<h3>' + esc(course.title) + '</h3>' +
+        '<p>' + esc(String(course.description || '').slice(0, 120)) + '</p>' +
+        '<div class="tags">' + tags + '</div>' +
+        '<div class="meta">' +
+        '<span>Преподаватель: ' + esc(course.teacher ? course.teacher.fullName : 'уточняется') + '</span>' +
+        '<span>' + esc(course.lessonsCount) + ' уроков · ' + esc(course.modulesCount) + ' модуля</span>' +
+        '<span>' + esc(course.studentsCount) + ' записано</span>' +
+        '<span>' + rating + '</span>' +
+        '</div></div></article>';
+    }).join('');
+  }
+
+  function loadCourses() {
+    var url = '/v1/public/courses';
+    var params = [];
+    if (selected.length) { params.push('category=' + encodeURIComponent(selected.join(','))); }
+    if (search) { params.push('search=' + encodeURIComponent(search)); }
+    if (params.length) { url += '?' + params.join('&'); }
+
+    cardsBox.innerHTML = '<div class="empty">Загружаем курсы…</div>';
+    fetch(url, { headers: { Accept: 'application/json' } })
+      .then(function (response) { return response.json(); })
+      .then(function (data) {
+        if (!Array.isArray(data)) { throw new Error('ответ не список'); }
+        foundBox.innerHTML = 'Найдено <b>' + data.length + '</b> из 9 курсов';
+        activeBox.textContent = selected.length ? 'Фильтры: ' + selected.join(', ') : 'Фильтры не выбраны';
+        renderCards(data);
+      })
+      .catch(function () {
+        foundBox.textContent = 'Ошибка запроса';
+        cardsBox.innerHTML = '<div class="error">Не удалось загрузить курсы. Обновите страницу.</div>';
+      });
+  }
+
+  var timer = null;
+  searchInput.addEventListener('input', function () {
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      search = searchInput.value.trim();
+      loadCourses();
+    }, 300);
+  });
+
+  document.getElementById('reset').addEventListener('click', function () {
+    selected = [];
+    search = '';
+    searchInput.value = '';
+    document.querySelectorAll('.chip').forEach(function (chip) { chip.setAttribute('aria-pressed', 'false'); });
+    loadCourses();
+  });
+
+  fetch('/v1/public/categories', { headers: { Accept: 'application/json' } })
+    .then(function (response) { return response.json(); })
+    .then(function (tree) {
+      if (!Array.isArray(tree)) { throw new Error('ответ не дерево'); }
+      renderFilters(tree);
+      loadCourses();
+    })
+    .catch(function () {
+      filtersBox.innerHTML = '<div class="error">Не удалось загрузить категории справочника.</div>';
+    });
+})();
+</script>
+</body>
+</html>

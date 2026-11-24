@@ -19,6 +19,6 @@ class DatabaseSeeder extends Seeder
     {
         $this->refuseInProduction();
 
-        $this->call([BaseSeeder::class, DemoContentSeeder::class]);
+        $this->call([BaseSeeder::class, DemoContentSeeder::class, CategorySeeder::class]);
     }
 }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\CoursePayload;
 use App\Models\ApiDate;
+use App\Models\Category;
 use App\Models\Course;
 use App\Models\CourseApplication;
 use App\Models\Review;
@@ -69,13 +70,29 @@ class PublicController extends Controller
             return response()->json(['error' => 'Поисковый запрос должен быть строкой'], 400);
         }
 
+        // Фильтр по категориям: ?category=frontend,ui-ux (слаги) или идентификаторы; ?kind=DIRECTION|FORMAT|LEVEL.
+        $categoryIds = $this->categoryFilter($request);
+        if ($categoryIds === null) {
+            return response()->json(['error' => 'Фильтр категорий: до 20 значений, вид DIRECTION, FORMAT или LEVEL'], 400);
+        }
+
         $trimmedSearch = is_string($search) ? Text::trim($search) : '';
 
         if ($trimmedSearch === '') {
-            $items = PublicCatalogCache::rememberCourses([], function (): array {
-                return CoursePayload::publicQuery()
-                    ->with('teacher:id,full_name')
-                    ->orderByDesc('created_at')->orderByDesc('id')
+            $rawCategory = $request->query('category');
+            $cacheFilters = [
+                'category' => is_array($rawCategory) ? implode(',', $rawCategory) : (is_string($rawCategory) ? $rawCategory : null),
+                'kind' => is_string($request->query('kind')) ? $request->query('kind') : null,
+            ];
+            $items = PublicCatalogCache::rememberCourses($cacheFilters, function () use ($categoryIds): array {
+                $query = CoursePayload::publicQuery()
+                    ->with(['teacher:id,full_name', 'categories:id,name,slug,kind'])
+                    ->orderByDesc('created_at')->orderByDesc('id');
+                if ($categoryIds !== []) {
+                    $query->whereHas('categories', fn ($q) => $q->whereIn('categories.id', $categoryIds));
+                }
+
+                return $query
                     ->limit(100)
                     ->get()
                     ->map(fn (Course $c) => CoursePayload::publicSummary($c))
@@ -87,10 +104,15 @@ class PublicController extends Controller
 
         $term = mb_substr($trimmedSearch, 0, self::MAX_SEARCH);
         $like = '%'.addcslashes($term, '%_\\').'%';
-        $items = CoursePayload::publicQuery()
-            ->with('teacher:id,full_name')
+        $query = CoursePayload::publicQuery()
+            ->with(['teacher:id,full_name', 'categories:id,name,slug,kind'])
             ->where(fn ($q) => $q->where('courses.title', 'like', $like)->orWhere('courses.description', 'like', $like))
-            ->orderByDesc('created_at')->orderByDesc('id')
+            ->orderByDesc('created_at')->orderByDesc('id');
+        if ($categoryIds !== []) {
+            $query->whereHas('categories', fn ($q) => $q->whereIn('categories.id', $categoryIds));
+        }
+
+        $items = $query
             ->limit(100)
             ->get()
             ->map(fn (Course $c) => CoursePayload::publicSummary($c))
@@ -99,10 +121,48 @@ class PublicController extends Controller
         return response()->json($items);
     }
 
+    /**
+     * Идентификаторы категорий из запроса: пустой массив — фильтра нет, null — ошибка ввода.
+     *
+     * @return list<string>|null
+     */
+    private function categoryFilter(Request $request): ?array
+    {
+        $raw = $request->query('category');
+        if ($raw === null || $raw === '') {
+            return [];
+        }
+        $values = is_array($raw) ? $raw : explode(',', (string) $raw);
+        $values = array_values(array_filter(array_map(fn ($v) => Text::trim((string) $v), $values), fn ($v) => $v !== ''));
+        if ($values === [] || count($values) > 20) {
+            return null;
+        }
+
+        $kind = $request->query('kind');
+        if ($kind !== null && ! in_array($kind, ['DIRECTION', 'FORMAT', 'LEVEL'], true)) {
+            return null;
+        }
+
+        $bySlug = Category::query()->whereIn('slug', $values)
+            ->when($kind !== null, fn ($q) => $q->where('kind', $kind))
+            ->pluck('id')->all();
+
+        $uuids = array_values(array_filter($values, fn ($v) => preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $v) === 1));
+        $byId = $uuids === [] ? [] : Category::query()->whereIn('id', $uuids)
+            ->when($kind !== null, fn ($q) => $q->where('kind', $kind))
+            ->pluck('id')->all();
+
+        $ids = array_values(array_unique(array_merge($bySlug, $byId)));
+
+        // Категория указана, но не найдена: возвращаем «нет курсов», а не весь каталог.
+        return $ids === [] ? ['00000000-0000-0000-0000-000000000000'] : $ids;
+    }
+
     public function course(string $id): JsonResponse
     {
         $course = CoursePayload::publicQuery()
             ->with([
+                'categories:id,name,slug,kind',
                 'teacher:id,full_name,bio',
                 // Программа курса: только названия модулей и уроков (без видео, материалов и текстов).
                 'modules' => fn ($q) => $q->select('id', 'course_id', 'title', 'order_num')->orderBy('order_num')->orderBy('id'),

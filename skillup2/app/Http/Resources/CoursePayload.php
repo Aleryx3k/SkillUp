@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\ApiDate;
+use App\Models\Category;
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\Review;
@@ -57,6 +58,15 @@ final class CoursePayload
                 'average' => $course->reviews_avg === null ? null : round((float) $course->reviews_avg, 1),
             ],
             'createdAt' => ApiDate::format($course->created_at),
+            // Категории курса (направление, формат, уровень) — для фильтров каталога.
+            'categories' => $course->relationLoaded('categories')
+                ? $course->categories->map(fn (Category $category) => [
+                    'id' => $category->id,
+                    'name' => $category->name,
+                    'slug' => $category->slug,
+                    'kind' => $category->kind,
+                ])->all()
+                : [],
         ];
     }
 

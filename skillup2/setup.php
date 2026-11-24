@@ -89,19 +89,66 @@ if (! preg_match('/^[A-Za-z0-9_]{1,64}$/', $dbName)) {
 }
 
 $envFile = $root.'/.env';
+$setEnvValue = function (string $content, string $key, string $value): string {
+    $line = "{$key}={$value}";
+    if (preg_match('/^'.preg_quote($key, '/').'=/m', $content) === 1) {
+        return (string) preg_replace('/^'.preg_quote($key, '/').'=.*$/m', str_replace('$', '\\$', $line), $content, 1);
+    }
+
+    return rtrim($content, "\r\n")."\r\n".$line."\r\n";
+};
+
 if (is_file($envFile)) {
-    say('.env уже есть: параметры базы берутся из него, файл не перезаписывается.');
+    say('.env уже есть: проверяем параметры базы и секреты.');
+    $rawEnv = (string) file_get_contents($envFile);
     $cur = [];
-    foreach (file($envFile, FILE_IGNORE_NEW_LINES) as $line) {
-        if (preg_match('/^([A-Z_]+)=(.*)$/', $line, $m)) {
+    foreach (preg_split('/\r?\n/', $rawEnv) ?: [] as $line) {
+        if (preg_match('/^([A-Z0-9_]+)=(.*)$/', $line, $m)) {
             $cur[$m[1]] = trim($m[2], "\"' \r");
         }
     }
-    $dbHost = $cur['DB_HOST'] ?? $dbHost;
-    $dbPort = $cur['DB_PORT'] ?? $dbPort;
-    $dbName = $cur['DB_DATABASE'] ?? $dbName;
-    $dbUser = $cur['DB_USERNAME'] ?? $dbUser;
-    $dbPass = $cur['DB_PASSWORD'] ?? $dbPass;
+
+    $envChanged = false;
+    if (($cur['DB_CONNECTION'] ?? 'mysql') === 'sqlite' && ! is_file((string) ($cur['DB_DATABASE'] ?? ''))) {
+        $q = function (string $v): string {
+            return '"'.addcslashes($v, "\"\\").'"';
+        };
+        $rawEnv = $setEnvValue($rawEnv, 'DB_CONNECTION', 'mysql');
+        $rawEnv = $setEnvValue($rawEnv, 'DB_HOST', $dbHost);
+        $rawEnv = $setEnvValue($rawEnv, 'DB_PORT', $dbPort);
+        $rawEnv = $setEnvValue($rawEnv, 'DB_DATABASE', $dbName);
+        $rawEnv = $setEnvValue($rawEnv, 'DB_USERNAME', $q($dbUser));
+        $rawEnv = $setEnvValue($rawEnv, 'DB_PASSWORD', $q($dbPass));
+        $envChanged = true;
+        say('Обнаружен несуществующий путь SQLite: .env переключён на MySQL.');
+    } else {
+        $dbHost = $cur['DB_HOST'] ?? $dbHost;
+        $dbPort = $cur['DB_PORT'] ?? $dbPort;
+        $dbName = $cur['DB_DATABASE'] ?? $dbName;
+        $dbUser = $cur['DB_USERNAME'] ?? $dbUser;
+        $dbPass = $cur['DB_PASSWORD'] ?? $dbPass;
+    }
+
+    if (strlen((string) ($cur['APP_KEY'] ?? '')) < 20) {
+        $rawEnv = $setEnvValue($rawEnv, 'APP_KEY', 'base64:'.base64_encode(random_bytes(32)));
+        $envChanged = true;
+    }
+    if (strlen((string) ($cur['JWT_SECRET'] ?? '')) < 32) {
+        $rawEnv = $setEnvValue($rawEnv, 'JWT_SECRET', bin2hex(random_bytes(32)));
+        $envChanged = true;
+    }
+    if (strlen((string) ($cur['QUIZ_ID_SECRET'] ?? '')) < 32) {
+        $rawEnv = $setEnvValue($rawEnv, 'QUIZ_ID_SECRET', bin2hex(random_bytes(32)));
+        $envChanged = true;
+    }
+    if (strlen((string) ($cur['JITSI_APP_SECRET'] ?? '')) < 16) {
+        $rawEnv = $setEnvValue($rawEnv, 'JITSI_APP_SECRET', bin2hex(random_bytes(16)));
+        $envChanged = true;
+    }
+    if ($envChanged) {
+        file_put_contents($envFile, $rawEnv);
+        say('.env обновлён (параметры БД и/или недостающие секреты).');
+    }
 }
 
 // ---------------------------------------------------------------- MySQL
@@ -209,6 +256,10 @@ if ($users === 0) {
     }
 } else {
     say("В базе уже есть пользователи ({$users}): данные не трогаем.");
+}
+if (Illuminate\Support\Facades\Schema::hasTable('categories')
+    && (int) Illuminate\Support\Facades\DB::table('categories')->count() === 0) {
+    $run('db:seed', ['--class' => 'CategorySeeder', '--force' => true]);
 }
 
 say();

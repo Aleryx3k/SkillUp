@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\AdminPublicController;
 use App\Http\Controllers\Api\AnalyticsController;
 use App\Http\Controllers\Api\AssignmentController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\CertificateController;
 use App\Http\Controllers\Api\CourseController;
 use App\Http\Controllers\Api\DashboardController;
@@ -18,8 +19,10 @@ use App\Http\Controllers\Api\PublicController;
 use App\Http\Controllers\Api\QuizCatalogController;
 use App\Http\Controllers\Api\QuizController;
 use App\Http\Controllers\Api\RatingController;
+use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\ReviewController;
 use App\Http\Controllers\Api\ScheduleController;
+use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\VideoController;
 use App\Http\Controllers\Api\WebinarController;
 use App\Http\Controllers\HealthController;
@@ -64,6 +67,8 @@ Route::prefix('v1')->group(function (): void {
             Route::get('teachers', 'teachers');
             Route::get('teachers/{id}', 'teacher')->whereUuid('id');
             Route::get('reviews', 'reviews');
+            // Справочник категорий и классификаторов (ПР №16): дерево для фильтров каталога.
+            Route::get('categories', [CategoryController::class, 'index']);
         });
         Route::post('applications', 'apply')->middleware(['json-only', 'throttle:public-form']);
         Route::post('support/tickets', 'createTicket')->middleware(['json-only', 'throttle:public-form']);
@@ -87,14 +92,29 @@ Route::prefix('v1')->group(function (): void {
     });
 
     // Блок 2.2: администрирование (backend/src/routes/admin.ts). Весь раздел — только ADMIN.
-    // GET users поддерживает опциональную пагинацию (?page=&per_page=), поэтому идёт без json-only.
+    // GET users и GET отчёты/категории/настройки идут без json-only, чтобы не стирать query-параметры (?page=, ?from=, ?to=, ?reason=).
     Route::prefix('admin')->middleware(['jwt', 'role:ADMIN'])->controller(AdminController::class)->group(function (): void {
         Route::get('users', 'users');
+        Route::get('categories', [CategoryController::class, 'adminIndex']);
+        Route::get('reports', [ReportController::class, 'index']);
+        Route::get('reports/{code}', [ReportController::class, 'show']);
+        Route::get('reports/{code}/download/{format}', [ReportController::class, 'download'])
+            ->where('format', 'pdf|docx|xlsx|csv|json|xml');
+        Route::get('reports/{code}/archive', [ReportController::class, 'archive']);
+        Route::get('settings', [SettingsController::class, 'index']);
         Route::middleware('json-only')->group(function (): void {
             Route::post('users', 'createUser');
             Route::patch('users/{id}/role', 'updateRole');
             Route::patch('users/{id}/2fa', 'updateTwoFactor');
             Route::get('audit', 'audit');
+
+            // Категории и классификаторы (ПР №16): управление справочником.
+            Route::post('categories', [CategoryController::class, 'store']);
+            Route::patch('categories/{id}', [CategoryController::class, 'update'])->whereUuid('id');
+            Route::delete('categories/{id}', [CategoryController::class, 'destroy'])->whereUuid('id');
+
+            // Системные параметры отчётности (ПР №16): организация, подписант, нормативный документ.
+            Route::patch('settings', [SettingsController::class, 'update']);
         });
     });
 
@@ -192,6 +212,11 @@ Route::prefix('v1')->group(function (): void {
 
     // Загрузки файлов (multipart): без json-only, поля формы читаются из тела запроса.
     Route::middleware('jwt')->group(function (): void {
+        // Аватар профиля (ПР №16): файл в multipart, поэтому вне группы auth с json-only.
+        Route::post('auth/me/avatar', [AuthController::class, 'uploadAvatar'])->middleware('throttle:30,1');
+        Route::delete('auth/me/avatar', [AuthController::class, 'deleteAvatar']);
+        // Импорт исходных данных для отчётов (ПР №16): файл в multipart, только администратор.
+        Route::post('admin/reports/import', [ReportController::class, 'import'])->middleware('role:ADMIN');
         Route::post('assignments/{id}/submit', [AssignmentController::class, 'submit']);
         Route::post('lessons/{id}/materials', [MaterialController::class, 'store'])->middleware('role:TEACHER,ADMIN');
         Route::post('lessons/{id}/video', [VideoController::class, 'upload'])->middleware(['role:TEACHER,ADMIN', 'throttle:video-upload']);
