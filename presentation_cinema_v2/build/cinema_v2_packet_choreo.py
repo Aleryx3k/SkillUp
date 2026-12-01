@@ -5,7 +5,7 @@ Kinetic Packet Flight & Network Telemetry Choreographer for Track B (SkillUp Cin
 
 Key Responsibilities & Guarantees:
 1. Packet Motion Physics:
-   - Native ECMA-376 <p:animMotion origin="layout" path="M {-dx:.4f} {-dy:.4f} L 0 0" ptsTypes="" rAng="0" pathEditMode="relative"/>
+   - Native ECMA-376 <p:animMotion origin="layout" path="M {-dx:.4f} {-dy:.4f} L 0 0 E" ptsTypes="AA" rAng="0" pathEditMode="relative"/>
    - Shape authored at target position on connector:
      dx = (x_target - x_source) / SLIDE_W
      dy = (y_target - y_source) / SLIDE_H
@@ -13,9 +13,9 @@ Key Responsibilities & Guarantees:
      Ensures static previews, printouts, and post-flight hold positions match authored vector layout perfectly.
 2. Cascade Staggered Streaming:
    - Multi-packet sequential bursts along network connectors (base_delay + i * stagger_interval).
-   - Smooth physical acceleration (accel="40000") and deceleration (decel="60000").
+   - Smooth physical acceleration (accel="25000") and deceleration (decel="55000"), fade dur <= 220ms.
 3. Kinetic Node Pulsation (Heartbeat & Telemetry):
-   - Native <p:animScale autoRev="1"> (100% -> 108% -> 100%) for active server hubs and RTT telemetry beacons.
+   - Native <p:animScale zoomContents="1" autoRev="1" repeatCount="3000"> (100% -> 108% -> 100%) for active server hubs.
    - Preserves morph continuity: pulse is an emphasis effect (presetClass="emph"), strictly avoiding disruptive Entrance animations on morph shapes.
 4. Dedicated Scene Choreography:
    - Slide 04: 4-Level On-Premise Stack (Magistral Data Bus !!bus_link with !!pkt_bus cascade + Layer 3 Core pulse).
@@ -71,8 +71,8 @@ class PacketFlightSpec:
     dy: float  # Relative displacement in slide height units (target_y - start_y) / SLIDE_H
     delay_ms: int = 0
     dur_ms: int = 480
-    accel: int = 40000
-    decel: int = 60000
+    accel: int = 25000
+    decel: int = 55000
     filter_fade: bool = True
     tag: str = ""
 
@@ -82,9 +82,9 @@ class NodePulseSpec:
     """Specification of a kinetic hub or beacon heartbeat pulse."""
     shape: Any
     delay_ms: int = 0
-    dur_ms: int = 550
+    dur_ms: int = 650
     pulse_scale: float = 1.08  # 1.0 -> 1.08 -> 1.0 via autoRev="1"
-    repeat_count: Optional[Union[int, str]] = None
+    repeat_count: Optional[Union[int, str]] = 3000
     tag: str = ""
 
 
@@ -201,13 +201,13 @@ def build_packet_flight_spec(
     target_pos: Optional[tuple[float, float]] = None,
     delay_ms: int = 0,
     dur_ms: int = 480,
-    accel: int = 40000,
-    decel: int = 60000,
+    accel: int = 25000,
+    decel: int = 55000,
     filter_fade: bool = True,
     tag: str = "",
 ) -> PacketFlightSpec:
     """
-    Construct a PacketFlightSpec with M {-dx} {-dy} L 0 0 displacement physics.
+    Construct a PacketFlightSpec with M {-dx} {-dy} L 0 0 E displacement physics.
     If target_pos is omitted, it is inferred directly from the shape's center.
     """
     if target_pos is None:
@@ -232,8 +232,8 @@ def stream_connector_packets(
     base_delay_ms: int = 200,
     stagger_interval_ms: int = 120,
     dur_ms: int = 480,
-    accel: int = 40000,
-    decel: int = 60000,
+    accel: int = 25000,
+    decel: int = 55000,
     tag_prefix: str = "",
 ) -> list[PacketFlightSpec]:
     """
@@ -263,9 +263,9 @@ def stream_connector_packets(
 def build_node_pulse_spec(
     shape: Any,
     delay_ms: int = 150,
-    dur_ms: int = 550,
+    dur_ms: int = 650,
     pulse_scale: float = 1.08,
-    repeat_count: Optional[Union[int, str]] = None,
+    repeat_count: Optional[Union[int, str]] = 3000,
     tag: str = "",
 ) -> NodePulseSpec:
     """Construct a NodePulseSpec for an active hub or telemetry beacon."""
@@ -328,6 +328,30 @@ def make_hub_pulse_item(
 # ECMA-376 TIMING XML BUILDER ENGINE
 # ==============================================================================
 
+def _fmt_num(val: float) -> str:
+    """Format float coordinate avoiding '-0.0000'."""
+    if abs(val) < 5e-5:
+        return "0.0000"
+    return f"{val:.4f}"
+
+
+def _is_text_shape(shape: Any) -> bool:
+    """Return True if shape is a <p:sp> with non-empty text."""
+    if shape is None:
+        return False
+    el = getattr(shape, "_element", None)
+    if el is None and isinstance(shape, etree._Element):
+        el = shape
+    if el is None:
+        return False
+    if etree.QName(el).localname != "sp":
+        return False
+    for t_el in el.iter(f"{{{A_NS}}}t"):
+        if (t_el.text or "").strip():
+            return True
+    return False
+
+
 def _create_packet_motion_node(
     id_gen,
     spid: int,
@@ -335,61 +359,52 @@ def _create_packet_motion_node(
     node_type: str = "withEffect",
 ) -> str:
     """
-    Generate valid ECMA-376 XML for packet flight using M {-dx} {-dy} L 0 0.
-    Includes visibility set, fade entrance, and layout animMotion.
+    Generate valid ECMA-376 Level-3 XML for packet flight using M {-dx} {-dy} L 0 0 E.
+    Includes visibility set, short fade entrance (<=220ms), and layout animMotion.
     """
-    id_wrap = id_gen()
     id_eff_ctn = id_gen()
     id_set = id_gen()
-    id_anim_eff = id_gen()
     id_motion = id_gen()
 
-    # Pre-calculated delta vector
     dx, dy = spec.dx, spec.dy
+    fade_dur = min(int(spec.dur_ms), 220)
 
-    # Native animMotion path relative to shape's authored placement
     motion_xml = f"""
-    <p:animMotion origin="layout" path="M {-dx:.4f} {-dy:.4f} L 0 0" ptsTypes="" rAng="0" pathEditMode="relative">
+    <p:animMotion origin="layout" path="M {_fmt_num(-dx)} {_fmt_num(-dy)} L 0 0 E" ptsTypes="AA" rAng="0" pathEditMode="relative">
       <p:cBhvr>
-        <p:cTn id="{id_motion}" dur="{spec.dur_ms}" fill="hold" decel="{spec.decel}" accel="{spec.accel}"/>
+        <p:cTn id="{id_motion}" dur="{spec.dur_ms}" fill="hold" accel="{spec.accel}" decel="{spec.decel}"/>
         <p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>
       </p:cBhvr>
     </p:animMotion>"""
 
     fade_xml = ""
     if spec.filter_fade:
+        id_anim_eff = id_gen()
         fade_xml = f"""
         <p:animEffect transition="in" filter="fade">
           <p:cBhvr>
-            <p:cTn id="{id_anim_eff}" dur="{spec.dur_ms}"/>
+            <p:cTn id="{id_anim_eff}" dur="{fade_dur}"/>
             <p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>
           </p:cBhvr>
         </p:animEffect>"""
 
     return f"""
     <p:par>
-      <p:cTn id="{id_wrap}" fill="hold">
+      <p:cTn id="{id_eff_ctn}" presetID="2" presetClass="entr" presetSubtype="0" fill="hold" grpId="0" nodeType="{node_type}">
         <p:stCondLst><p:cond delay="{spec.delay_ms}"/></p:stCondLst>
         <p:childTnLst>
-          <p:par>
-            <p:cTn id="{id_eff_ctn}" presetID="2" presetClass="entr" presetSubtype="0" fill="hold" grpId="0" nodeType="{node_type}">
-              <p:stCondLst><p:cond delay="0"/></p:stCondLst>
-              <p:childTnLst>
-                <p:set>
-                  <p:cBhvr>
-                    <p:cTn id="{id_set}" dur="1" fill="hold">
-                      <p:stCondLst><p:cond delay="0"/></p:stCondLst>
-                    </p:cTn>
-                    <p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>
-                    <p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst>
-                  </p:cBhvr>
-                  <p:to><p:strVal val="visible"/></p:to>
-                </p:set>
-                {fade_xml}
-                {motion_xml}
-              </p:childTnLst>
-            </p:cTn>
-          </p:par>
+          <p:set>
+            <p:cBhvr>
+              <p:cTn id="{id_set}" dur="1" fill="hold">
+                <p:stCondLst><p:cond delay="0"/></p:stCondLst>
+              </p:cTn>
+              <p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>
+              <p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst>
+            </p:cBhvr>
+            <p:to><p:strVal val="visible"/></p:to>
+          </p:set>
+          {fade_xml}
+          {motion_xml}
         </p:childTnLst>
       </p:cTn>
     </p:par>"""
@@ -402,37 +417,29 @@ def _create_node_pulse_node(
     node_type: str = "withEffect",
 ) -> str:
     """
-    Generate valid ECMA-376 XML for node_pulse using <p:animScale autoRev="1">.
+    Generate valid ECMA-376 Level-3 XML for node_pulse using <p:animScale zoomContents="1" autoRev="1">.
     Preset: Grow/Shrink emphasis (presetID=13, presetClass=emph).
     Does NOT modify visibility (prevents morph interruption).
     """
-    id_wrap = id_gen()
     id_eff_ctn = id_gen()
     id_scale = id_gen()
 
     pulse_pct = int(round(spec.pulse_scale * 100000))
-    repeat_attr = f' repeatCount="{spec.repeat_count}"' if spec.repeat_count else ""
+    repeat_val = spec.repeat_count if spec.repeat_count is not None else 3000
 
     return f"""
     <p:par>
-      <p:cTn id="{id_wrap}" fill="hold">
+      <p:cTn id="{id_eff_ctn}" presetID="13" presetClass="emph" presetSubtype="0" fill="hold" grpId="0" nodeType="{node_type}">
         <p:stCondLst><p:cond delay="{spec.delay_ms}"/></p:stCondLst>
         <p:childTnLst>
-          <p:par>
-            <p:cTn id="{id_eff_ctn}" presetID="13" presetClass="emph" presetSubtype="0" fill="hold" grpId="0" nodeType="{node_type}">
-              <p:stCondLst><p:cond delay="0"/></p:stCondLst>
-              <p:childTnLst>
-                <p:animScale>
-                  <p:cBhvr>
-                    <p:cTn id="{id_scale}" dur="{spec.dur_ms}" fill="hold" autoRev="1"{repeat_attr}/>
-                    <p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>
-                  </p:cBhvr>
-                  <p:from x="100000" y="100000"/>
-                  <p:to x="{pulse_pct}" y="{pulse_pct}"/>
-                </p:animScale>
-              </p:childTnLst>
-            </p:cTn>
-          </p:par>
+          <p:animScale zoomContents="1">
+            <p:cBhvr>
+              <p:cTn id="{id_scale}" dur="{spec.dur_ms}" fill="hold" autoRev="1" repeatCount="{repeat_val}"/>
+              <p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>
+            </p:cBhvr>
+            <p:from x="100000" y="100000"/>
+            <p:to x="{pulse_pct}" y="{pulse_pct}"/>
+          </p:animScale>
         </p:childTnLst>
       </p:cTn>
     </p:par>"""
@@ -446,12 +453,15 @@ def _create_standard_entrance_node(
     dur_ms: int = 360,
     param: Any = None,
     node_type: str = "withEffect",
+    is_text_sp: bool = False,
 ) -> str:
-    """Generate standard entrance effect (float_up, zoom_pop, etc.) for secondary slide elements."""
-    id_wrap = id_gen()
+    """Generate canonical Level-3 standard entrance effect (float_up, fly_*, zoom_pop, fade)."""
     id_eff_ctn = id_gen()
     id_set = id_gen()
     id_anim_eff = id_gen()
+
+    if effect == "zoom_pop" and is_text_sp:
+        effect = "fade"
 
     motion_xml = ""
     filt = "fade"
@@ -459,10 +469,58 @@ def _create_standard_entrance_node(
 
     if effect == "float_up":
         preset_id, preset_sub = 42, 4
+        dy = float(param) if (param is not None and isinstance(param, (int, float))) else 0.0180
+        id_motion = id_gen()
+        motion_xml = f"""
+        <p:animMotion origin="layout" path="M 0 {_fmt_num(dy)} L 0 0 E" ptsTypes="AA" rAng="0" pathEditMode="relative">
+          <p:cBhvr>
+            <p:cTn id="{id_motion}" dur="{dur_ms}" fill="hold" decel="75000"/>
+            <p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>
+          </p:cBhvr>
+        </p:animMotion>"""
+
+    elif effect == "fly_left":
+        preset_id, preset_sub = 2, 8
+        dx = float(param) if (param is not None and isinstance(param, (int, float))) else 0.0220
+        id_motion = id_gen()
+        motion_xml = f"""
+        <p:animMotion origin="layout" path="M {_fmt_num(dx)} 0 L 0 0 E" ptsTypes="AA" rAng="0" pathEditMode="relative">
+          <p:cBhvr>
+            <p:cTn id="{id_motion}" dur="{dur_ms}" fill="hold" decel="75000"/>
+            <p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>
+          </p:cBhvr>
+        </p:animMotion>"""
+
+    elif effect == "fly_right":
+        preset_id, preset_sub = 2, 2
+        dx = float(param) if (param is not None and isinstance(param, (int, float))) else 0.0200
+        id_motion = id_gen()
+        motion_xml = f"""
+        <p:animMotion origin="layout" path="M {_fmt_num(-dx)} 0 L 0 0 E" ptsTypes="AA" rAng="0" pathEditMode="relative">
+          <p:cBhvr>
+            <p:cTn id="{id_motion}" dur="{dur_ms}" fill="hold" decel="75000"/>
+            <p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>
+          </p:cBhvr>
+        </p:animMotion>"""
+
+    elif effect == "fly_up":
+        preset_id, preset_sub = 2, 4
         dy = float(param) if (param is not None and isinstance(param, (int, float))) else 0.0240
         id_motion = id_gen()
         motion_xml = f"""
-        <p:animMotion origin="layout" path="M 0 {dy:.4f} L 0 0" ptsTypes="" rAng="0" pathEditMode="relative">
+        <p:animMotion origin="layout" path="M 0 {_fmt_num(dy)} L 0 0 E" ptsTypes="AA" rAng="0" pathEditMode="relative">
+          <p:cBhvr>
+            <p:cTn id="{id_motion}" dur="{dur_ms}" fill="hold" decel="75000"/>
+            <p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>
+          </p:cBhvr>
+        </p:animMotion>"""
+
+    elif effect == "fly_down":
+        preset_id, preset_sub = 2, 1
+        dy = float(param) if (param is not None and isinstance(param, (int, float))) else 0.0240
+        id_motion = id_gen()
+        motion_xml = f"""
+        <p:animMotion origin="layout" path="M 0 {_fmt_num(-dy)} L 0 0 E" ptsTypes="AA" rAng="0" pathEditMode="relative">
           <p:cBhvr>
             <p:cTn id="{id_motion}" dur="{dur_ms}" fill="hold" decel="75000"/>
             <p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>
@@ -471,10 +529,10 @@ def _create_standard_entrance_node(
 
     elif effect == "zoom_pop":
         preset_id, preset_sub = 53, 16
-        scale_pct = int(round(float(param) * 100000)) if (param is not None and isinstance(param, (int, float))) else 95000
+        scale_pct = int(round(float(param) * 100000)) if (param is not None and isinstance(param, (int, float))) else 96000
         id_scale = id_gen()
         motion_xml = f"""
-        <p:animScale>
+        <p:animScale zoomContents="1">
           <p:cBhvr>
             <p:cTn id="{id_scale}" dur="{dur_ms}" fill="hold" decel="75000"/>
             <p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>
@@ -485,33 +543,26 @@ def _create_standard_entrance_node(
 
     return f"""
     <p:par>
-      <p:cTn id="{id_wrap}" fill="hold">
+      <p:cTn id="{id_eff_ctn}" presetID="{preset_id}" presetClass="entr" presetSubtype="{preset_sub}" fill="hold" grpId="0" nodeType="{node_type}">
         <p:stCondLst><p:cond delay="{delay_ms}"/></p:stCondLst>
         <p:childTnLst>
-          <p:par>
-            <p:cTn id="{id_eff_ctn}" presetID="{preset_id}" presetClass="entr" presetSubtype="{preset_sub}" fill="hold" grpId="0" nodeType="{node_type}">
-              <p:stCondLst><p:cond delay="0"/></p:stCondLst>
-              <p:childTnLst>
-                <p:set>
-                  <p:cBhvr>
-                    <p:cTn id="{id_set}" dur="1" fill="hold">
-                      <p:stCondLst><p:cond delay="0"/></p:stCondLst>
-                    </p:cTn>
-                    <p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>
-                    <p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst>
-                  </p:cBhvr>
-                  <p:to><p:strVal val="visible"/></p:to>
-                </p:set>
-                <p:animEffect transition="in" filter="{filt}">
-                  <p:cBhvr>
-                    <p:cTn id="{id_anim_eff}" dur="{dur_ms}"/>
-                    <p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>
-                  </p:cBhvr>
-                </p:animEffect>
-                {motion_xml}
-              </p:childTnLst>
-            </p:cTn>
-          </p:par>
+          <p:set>
+            <p:cBhvr>
+              <p:cTn id="{id_set}" dur="1" fill="hold">
+                <p:stCondLst><p:cond delay="0"/></p:stCondLst>
+              </p:cTn>
+              <p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>
+              <p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst>
+            </p:cBhvr>
+            <p:to><p:strVal val="visible"/></p:to>
+          </p:set>
+          <p:animEffect transition="in" filter="{filt}">
+            <p:cBhvr>
+              <p:cTn id="{id_anim_eff}" dur="{dur_ms}"/>
+              <p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>
+            </p:cBhvr>
+          </p:animEffect>
+          {motion_xml}
         </p:childTnLst>
       </p:cTn>
     </p:par>"""
@@ -565,15 +616,20 @@ def apply_packet_telemetry_choreography(
 
     seen_spids: list[int] = []
     seen_set: set[int] = set()
+    entr_spids: set[int] = set()
 
-    def reg_spid(sh: Any) -> Optional[int]:
+    def reg_spid(sh: Any, is_entr: bool = True) -> Optional[int]:
         sid = resolve_spid(sh)
-        if sid is not None:
-            if sid not in seen_set:
-                seen_set.add(sid)
-                seen_spids.append(sid)
-            return sid
-        return None
+        if sid is None:
+            return None
+        if is_entr:
+            if sid in entr_spids:
+                return None
+            entr_spids.add(sid)
+        if sid not in seen_set:
+            seen_set.add(sid)
+            seen_spids.append(sid)
+        return sid
 
     seq_children: list[str] = []
 
@@ -581,9 +637,9 @@ def apply_packet_telemetry_choreography(
     auto_inner: list[str] = []
     auto_count = 0
 
-    # 1a. Heartbeat pulse on active server hubs and beacons
+    # 1a. Heartbeat pulse on active server hubs and beacons (emphasis)
     for ps in pulse_specs:
-        sid = reg_spid(ps.shape)
+        sid = reg_spid(ps.shape, is_entr=False)
         if sid is None:
             continue
         ntype = "afterEffect" if auto_count == 0 else "withEffect"
@@ -592,16 +648,20 @@ def apply_packet_telemetry_choreography(
 
     # 1b. Extra auto structural elements (status chips, labels)
     for sh, eff, dly, dur in extra_auto_items:
-        sid = reg_spid(sh)
+        sid = reg_spid(sh, is_entr=True)
         if sid is None:
             continue
         ntype = "afterEffect" if auto_count == 0 else "withEffect"
-        auto_inner.append(_create_standard_entrance_node(next_id, sid, eff, dly, dur, node_type=ntype))
+        auto_inner.append(
+            _create_standard_entrance_node(
+                next_id, sid, eff, dly, dur, node_type=ntype, is_text_sp=_is_text_shape(sh)
+            )
+        )
         auto_count += 1
 
-    # 1c. Kinetic Packet Flights (M {-dx} {-dy} L 0 0)
+    # 1c. Kinetic Packet Flights (M {-dx} {-dy} L 0 0 E)
     for pk in packet_specs:
-        sid = reg_spid(pk.shape)
+        sid = reg_spid(pk.shape, is_entr=True)
         if sid is None:
             continue
         ntype = "afterEffect" if auto_count == 0 else "withEffect"
@@ -610,11 +670,19 @@ def apply_packet_telemetry_choreography(
 
     if auto_inner:
         auto_step_id = next_id()
+        auto_grp_id = next_id()
         seq_children.append(f"""
         <p:par>
           <p:cTn id="{auto_step_id}" fill="hold">
             <p:stCondLst><p:cond delay="0"/></p:stCondLst>
-            <p:childTnLst>{''.join(auto_inner)}</p:childTnLst>
+            <p:childTnLst>
+              <p:par>
+                <p:cTn id="{auto_grp_id}" fill="hold">
+                  <p:stCondLst><p:cond delay="0"/></p:stCondLst>
+                  <p:childTnLst>{''.join(auto_inner)}</p:childTnLst>
+                </p:cTn>
+              </p:par>
+            </p:childTnLst>
           </p:cTn>
         </p:par>""")
 
@@ -622,24 +690,36 @@ def apply_packet_telemetry_choreography(
     for step in click_steps:
         if not step:
             continue
-        step_id = next_id()
         step_inner: list[str] = []
         step_count = 0
 
         for sh, eff, dly, dur in step:
-            sid = reg_spid(sh)
+            sid = reg_spid(sh, is_entr=True)
             if sid is None:
                 continue
             ntype = "clickEffect" if step_count == 0 else "withEffect"
-            step_inner.append(_create_standard_entrance_node(next_id, sid, eff, dly, dur, node_type=ntype))
+            step_inner.append(
+                _create_standard_entrance_node(
+                    next_id, sid, eff, dly, dur, node_type=ntype, is_text_sp=_is_text_shape(sh)
+                )
+            )
             step_count += 1
 
         if step_inner:
+            step_id = next_id()
+            step_grp_id = next_id()
             seq_children.append(f"""
             <p:par>
               <p:cTn id="{step_id}" fill="hold">
                 <p:stCondLst><p:cond delay="indefinite"/></p:stCondLst>
-                <p:childTnLst>{''.join(step_inner)}</p:childTnLst>
+                <p:childTnLst>
+                  <p:par>
+                    <p:cTn id="{step_grp_id}" fill="hold">
+                      <p:stCondLst><p:cond delay="0"/></p:stCondLst>
+                      <p:childTnLst>{''.join(step_inner)}</p:childTnLst>
+                    </p:cTn>
+                  </p:par>
+                </p:childTnLst>
               </p:cTn>
             </p:par>""")
 

@@ -114,15 +114,17 @@ def add_pill(
     text: str,
     bg: RGBColor,
     fg: RGBColor,
-    pt: float = 8.5,
+    pt: float = 12.0,
     bold: bool = True,
     auto_w: bool = True,
     border_color: Optional[RGBColor] = None,
     name: str = "pill",
 ) -> Any:
-    """Создаёт аккуратный скруглённый пилл-бейдж без обрезания текста."""
+    """Создаёт аккуратный скруглённый пилл-бейдж без обрезания текста (шрифт >= 12 pt)."""
+    pt = max(float(pt), 12.0)
+    h = max(float(h), 0.34)
     txt_clean = ct.safe_text(text)
-    final_w = ct.calc_badge_width(txt_clean, pt=pt, bold=bold, min_w=w, max_w=6.2) if auto_w else w
+    final_w = ct.calc_badge_width(txt_clean, pt=pt, bold=bold, min_w=w, max_w=8.4) if auto_w else w
     pill = slide.shapes.add_shape(
         MSO_SHAPE.ROUNDED_RECTANGLE,
         Inches(x), Inches(y), Inches(final_w), Inches(h),
@@ -249,29 +251,35 @@ def add_mockup_frame(
         pw = 0.0
         if top_pill:
             ptxt, pbg, pfg = top_pill
-            pw = ct.calc_badge_width(ptxt, pt=8.0, bold=True, min_w=1.0, max_w=2.4)
+            pw = ct.calc_badge_width(ptxt, pt=12.0, bold=True, min_w=1.2, max_w=3.2)
             add_pill(
-                slide, x + w - pw - 0.18, y + 0.13, pw, 0.26,
-                ptxt, pbg, pfg, pt=8.0, bold=True, auto_w=False, name=f"{name}_pill",
+                slide, x + w - pw - 0.16, y + 0.12, pw, 0.34,
+                ptxt, pbg, pfg, pt=12.0, bold=True, auto_w=False, name=f"{name}_pill",
             )
         if top_title:
-            title_w = (w - pw - 0.56) if top_pill else (w - 0.44)
-            tb = slide.shapes.add_textbox(Inches(x + 0.22), Inches(y + 0.13), Inches(max(1.2, title_w)), Inches(0.32))
+            title_w = (w - pw - 0.48) if top_pill else (w - 0.36)
+            title_w = max(1.2, title_w)
+            t_txt = ct.safe_text(top_title)
+            needs_wrap = ct.measure_text_w(t_txt, 12.5, True, ct.FONT_TITLE) * 1.12 > title_w
+            tb = slide.shapes.add_textbox(Inches(x + 0.18), Inches(y + 0.12), Inches(title_w), Inches(0.36))
             tb.name = f"{name}_title"
             tf = tb.text_frame
-            tf.word_wrap = False
+            tf.word_wrap = needs_wrap
+            tf.vertical_anchor = MSO_ANCHOR.MIDDLE
             tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = Inches(0)
             p = tf.paragraphs[0]
             r = p.add_run()
-            r.text = ct.safe_text(top_title)
+            r.text = t_txt
             r.font.name = ct.FONT_TITLE
-            r.font.size = Pt(10.5)
+            r.font.size = Pt(12.5)
             r.font.bold = True
             r.font.color.rgb = ink
-        img_y = y + 0.48
-        img_h = h - (0.86 if caption else 0.62)
+        cap_h = 0.50 if caption else 0.0
+        img_y = y + 0.54
+        img_h = h - (0.54 + cap_h + 0.12)
     elif caption:
-        img_h = h - 0.56
+        cap_h = 0.50
+        img_h = h - 0.72
 
     pic = add_picture_fit(
         slide, img_path,
@@ -280,19 +288,22 @@ def add_mockup_frame(
     )
 
     if caption:
+        cap_txt = ct.safe_text(caption)
         tb_c = slide.shapes.add_textbox(
-            Inches(x + 0.20), Inches(y + h - 0.36), Inches(w - 0.40), Inches(0.26),
+            Inches(x + 0.18), Inches(y + h - 0.52), Inches(w - 0.36), Inches(0.46),
         )
         tb_c.name = f"{name}_cap"
         tf_c = tb_c.text_frame
-        tf_c.word_wrap = False
+        tf_c.word_wrap = True
+        tf_c.vertical_anchor = MSO_ANCHOR.MIDDLE
         tf_c.margin_left = tf_c.margin_right = tf_c.margin_top = tf_c.margin_bottom = Inches(0)
         pc = tf_c.paragraphs[0]
         pc.alignment = PP_ALIGN.CENTER
+        pc.line_spacing = 1.10
         rc = pc.add_run()
-        rc.text = ct.safe_text(caption)
+        rc.text = cap_txt
         rc.font.name = ct.FONT_BODY
-        rc.font.size = Pt(9.0)
+        rc.font.size = Pt(12.0)
         rc.font.color.rgb = muted
 
     return card, pic
@@ -305,7 +316,7 @@ def add_textbox(
     w: float,
     h: float,
     text: str,
-    pt: float = 10.5,
+    pt: float = 12.0,
     bold: bool = False,
     color: Optional[RGBColor] = None,
     align: PP_ALIGN = PP_ALIGN.LEFT,
@@ -313,6 +324,7 @@ def add_textbox(
     line_spacing: float = 1.15,
     name: str = "txt",
 ) -> Any:
+    pt = max(float(pt), 12.0)
     tb = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
     tb.name = name
     tf = tb.text_frame
@@ -340,13 +352,14 @@ def add_bullet_list(
     h: float,
     items: Sequence[str],
     dark: bool = False,
-    pt: float = 10.2,
+    pt: float = 12.0,
     bullet_color: Optional[RGBColor] = None,
     text_color: Optional[RGBColor] = None,
     space_after_pt: float = 5.0,
     name: str = "bullets",
 ) -> Any:
-    """Чистый буллит-список без выхода за границы карточки."""
+    """Чистый буллит-список без выхода за границы карточки (шрифт >= 12 pt)."""
+    pt = max(float(pt), 12.0)
     tb = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
     tb.name = name
     tf = tb.text_frame
@@ -380,8 +393,8 @@ def add_bullet_list(
 def add_kpi_strip(
     slide: Any,
     items: Sequence[Dict[str, Any]],
-    y: float = 5.64,
-    h: float = 1.24,
+    y: float = 5.40,
+    h: float = 1.48,
     dark: bool = False,
     gap: float = 0.20,
     morph_tags: bool = True,
@@ -430,9 +443,9 @@ def add_kpi_strip(
         tf = card.text_frame
         tf.word_wrap = True
         tf.vertical_anchor = MSO_ANCHOR.TOP
-        tf.margin_left = Inches(0.18)
+        tf.margin_left = Inches(0.16)
         tf.margin_right = Inches(0.14)
-        tf.margin_top = Inches(0.16)
+        tf.margin_top = Inches(0.15)
         tf.margin_bottom = Inches(0.06)
 
         p0 = tf.paragraphs[0]
@@ -442,7 +455,7 @@ def add_kpi_strip(
         r0 = p0.add_run()
         r0.text = val
         r0.font.name = ct.FONT_NUM
-        r0.font.size = Pt(18.0 if n == 3 else 17.0)
+        r0.font.size = Pt(19.0 if n == 3 else 18.0)
         r0.font.bold = True
         r0.font.color.rgb = accent
 
@@ -453,7 +466,7 @@ def add_kpi_strip(
         r1 = p1.add_run()
         r1.text = title
         r1.font.name = ct.FONT_TITLE
-        r1.font.size = Pt(10.0)
+        r1.font.size = Pt(12.5)
         r1.font.bold = True
         r1.font.color.rgb = ink
 
@@ -464,7 +477,7 @@ def add_kpi_strip(
             r2 = p2.add_run()
             r2.text = desc
             r2.font.name = ct.FONT_BODY
-            r2.font.size = Pt(8.2)
+            r2.font.size = Pt(12.0)
             r2.font.color.rgb = muted
 
         cards.append(card)

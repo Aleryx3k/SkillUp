@@ -75,25 +75,37 @@ SCHEMA_ELEMENT_ORDER: Dict[str, int] = {
     "extLst": 50,
 }
 
-# Fallback clean transitions for SafeCompat mode
-SAFE_TRANSITIONS: Dict[int, str] = {
-    1: '<p:fade/>',
-    2: '<p:push dir="l"/>',
-    3: '<p:push dir="l"/>',
-    4: '<p:wipe dir="l"/>',
-    5: '<p:push dir="l"/>',
-    6: '<p:zoom dir="in"/>',
-    7: '<p:wipe dir="l"/>',
-    8: '<p:push dir="l"/>',
-    9: '<p:cover dir="l"/>',
-    10: '<p:wipe dir="d"/>',
-    11: '<p:push dir="l"/>',
-    12: '<p:zoom dir="in"/>',
-    13: '<p:push dir="l"/>',
-    14: '<p:wipe dir="r"/>',
-    15: '<p:push dir="l"/>',
-    16: '<p:fade/>',
-}
+# Fallback clean transitions for SafeCompat mode (uniform <p:fade/> per MOTION_CONTRACT.md)
+SAFE_TRANSITION_DEFAULT: str = '<p:fade/>'
+
+
+def _safe_spd_for_slide(slide_idx: int, total_slides: int = 24) -> str:
+    """Return canonical transition speed for slide_idx ('med' on S01 and final slide, 'fast' on others)."""
+    return "med" if slide_idx in (1, total_slides) else "fast"
+
+
+def _strip_p14_from_element(el: etree._Element) -> None:
+    """Strip any p14:dur / p14:* attributes from el and its descendants."""
+    for node in [el] + list(el.iter()):
+        to_del = [
+            attr_k
+            for attr_k in node.attrib
+            if NS_P14 in attr_k or attr_k == "p14:dur" or attr_k.startswith("p14:")
+        ]
+        for k in to_del:
+            del node.attrib[k]
+
+
+def _subtree_uses_ns(root: etree._Element, ns_uri: str) -> bool:
+    """Check whether any element or attribute in root belongs to ns_uri."""
+    prefix_token = f"{{{ns_uri}}}"
+    for node in root.iter():
+        if isinstance(node.tag, str) and node.tag.startswith(prefix_token):
+            return True
+        for attr_k in node.attrib:
+            if attr_k.startswith(prefix_token):
+                return True
+    return False
 
 
 def _ensure_element_order(sld_el: etree._Element) -> None:
@@ -119,62 +131,69 @@ def _ensure_element_order(sld_el: etree._Element) -> None:
 def fix_slide_xml_morph(raw_xml: bytes) -> bytes:
     """
     Process slide XML for 'morph' mode:
-    1. Guarantees presence of xmlns:mc and xmlns:p159 directly on root <p:sld>
-       attributes whenever mc:Ignorable contains 'p159' or slide has p159:morph.
-    2. Strips p14:dur from <mc:Choice> and <mc:Fallback>.
-    3. Cleans unused p14 namespace declarations from transitions.
+    1. For slides WITH <mc:AlternateContent> / p159:morph (S02–S16): guarantees
+       xmlns:mc, xmlns:p159, and mc:Ignorable="p159" directly on root <p:sld>.
+    2. For slides WITHOUT <mc:AlternateContent> (S01): does NOT add mc:Ignorable="p159"
+       or xmlns:p159 (and removes stale p159 declarations if present).
+    3. Strips any p14:dur and unused xmlns:p14 from transitions and AlternateContent.
     4. Guarantees valid CT_Slide schema element ordering.
     """
     root = etree.fromstring(raw_xml)
 
     # Check for AlternateContent and p159:morph
     alt_nodes = root.findall(f".//{{{NS_MC}}}AlternateContent")
-    has_p159_morph = False
-    for alt in alt_nodes:
-        if alt.xpath(".//p159:morph", namespaces=NS_MAP):
-            has_p159_morph = True
-            break
+    has_p159_morph = any(
+        alt.xpath(".//p159:morph", namespaces=NS_MAP) for alt in alt_nodes
+    )
 
     ign_attr_qname = f"{{{NS_MC}}}Ignorable"
     ign_val = root.get(ign_attr_qname, "")
-    needs_p159 = has_p159_morph or ("p159" in ign_val.split()) or (len(alt_nodes) > 0)
+    needs_p159 = (len(alt_nodes) > 0) or has_p159_morph
 
     if needs_p159:
         prefixes = ign_val.split() if ign_val else []
         if "p159" not in prefixes:
             prefixes.append("p159")
         root.set(ign_attr_qname, " ".join(prefixes))
+    elif ign_attr_qname in root.attrib:
+        prefixes = [p for p in ign_val.split() if p != "p159"]
+        if prefixes:
+            root.set(ign_attr_qname, " ".join(prefixes))
+        else:
+            del root.attrib[ign_attr_qname]
 
-    # Strip p14:dur from <mc:Choice> and <mc:Fallback>
+    # Strip p14:dur from <mc:Choice>, <mc:Fallback>, and all <p:transition> elements
     for alt in alt_nodes:
         for child in alt:
             local_name = etree.QName(child).localname
             if local_name in ("Choice", "Fallback"):
-                for el in [child] + list(child.iter()):
-                    to_del = []
-                    for attr_k in el.attrib:
-                        if attr_k.endswith("}dur") or attr_k == "p14:dur" or attr_k == "dur":
-                            if NS_P14 in attr_k or attr_k == "p14:dur":
-                                to_del.append(attr_k)
-                    for k in to_del:
-                        del el.attrib[k]
+                _strip_p14_from_element(child)
+
+    for trans in root.findall(f".//{{{NS_P}}}transition"):
+        _strip_p14_from_element(trans)
 
     # Re-order slide elements
     _ensure_element_order(root)
 
-    # Reconstruct root element with explicit nsmap to force xmlns:mc and xmlns:p159
-    # directly onto <p:sld> root attributes when needs_p159 is True
-    nsmap = {}
-    for prefix, uri in root.nsmap.items():
-        if prefix is not None:
-            nsmap[prefix] = uri
+    # Reconstruct root element with explicit nsmap
+    has_mc_usage = needs_p159 or _subtree_uses_ns(root, NS_MC)
+    has_p14_usage = _subtree_uses_ns(root, NS_P14)
 
-    if "p" not in nsmap:
-        nsmap["p"] = NS_P
-    if "a" not in nsmap:
-        nsmap["a"] = NS_A
-    if "r" not in nsmap:
-        nsmap["r"] = NS_R
+    nsmap: Dict[str, str] = {}
+    for prefix, uri in root.nsmap.items():
+        if prefix is None:
+            continue
+        if uri == NS_P14 and not has_p14_usage:
+            continue
+        if uri == NS_P159 and not needs_p159:
+            continue
+        if uri == NS_MC and not has_mc_usage:
+            continue
+        nsmap[prefix] = uri
+
+    nsmap.setdefault("p", NS_P)
+    nsmap.setdefault("a", NS_A)
+    nsmap.setdefault("r", NS_R)
 
     if needs_p159:
         nsmap["mc"] = NS_MC
@@ -182,6 +201,7 @@ def fix_slide_xml_morph(raw_xml: bytes) -> bytes:
 
     new_root = etree.Element(root.tag, attrib=root.attrib, nsmap=nsmap)
     new_root.extend(list(root))
+    etree.cleanup_namespaces(new_root, keep_ns_prefixes=list(nsmap.keys()))
 
     # Serialize to XML bytes
     out_bytes = etree.tostring(
@@ -191,7 +211,7 @@ def fix_slide_xml_morph(raw_xml: bytes) -> bytes:
         standalone=True,
     )
 
-    # Secondary byte/regex verification for guaranteed raw XML attribute placement on <p:sld>
+    # Secondary verification for guaranteed raw XML attribute placement on <p:sld>
     out_str = out_bytes.decode("utf-8")
     sld_match = re.search(r"<p:sld([^>]*)>", out_str)
     if sld_match and needs_p159:
@@ -202,20 +222,34 @@ def fix_slide_xml_morph(raw_xml: bytes) -> bytes:
             modified_attrs = f' xmlns:mc="{NS_MC}"' + modified_attrs
         if f'xmlns:p159="{NS_P159}"' not in modified_attrs:
             modified_attrs = f' xmlns:p159="{NS_P159}"' + modified_attrs
-        if 'mc:Ignorable=' not in modified_attrs:
+        if "mc:Ignorable=" not in modified_attrs:
             modified_attrs = modified_attrs + ' mc:Ignorable="p159"'
 
         if modified_attrs != sld_attrs:
             out_str = out_str[:sld_match.start(1)] + modified_attrs + out_str[sld_match.end(1):]
 
-    # Clean any lingering p14:dur or xmlns:p14 inside AlternateContent via regex
+    # Clean any lingering p14:dur or xmlns:p14 inside transitions / AlternateContent
     def _strip_p14_dur(m: re.Match) -> str:
         block = m.group(0)
-        block = re.sub(r'\s+p14:dur="\d+"', '', block)
-        block = re.sub(r'\s+xmlns:p14="http://schemas\.microsoft\.com/office/powerpoint/2010/main"', '', block)
+        block = re.sub(r'\s+p14:dur="\d+"', "", block)
+        block = re.sub(
+            r'\s+xmlns:p14="http://schemas\.microsoft\.com/office/powerpoint/2010/main"',
+            "",
+            block,
+        )
         return block
 
-    out_str = re.sub(r'<mc:AlternateContent.*?</mc:AlternateContent>', _strip_p14_dur, out_str, flags=re.DOTALL)
+    out_str = re.sub(
+        r"<mc:AlternateContent.*?</mc:AlternateContent>",
+        _strip_p14_dur,
+        out_str,
+        flags=re.DOTALL,
+    )
+    out_str = re.sub(
+        r"<p:transition\b[^>]*>",
+        _strip_p14_dur,
+        out_str,
+    )
     return out_str.encode("utf-8")
 
 
@@ -223,16 +257,17 @@ def fix_slide_xml_morph(raw_xml: bytes) -> bytes:
 # XML PROCESSING FOR MODE 'safe_ecma376'
 # ==============================================================================
 
-def fix_slide_xml_safe_ecma376(raw_xml: bytes, slide_idx: int = 1) -> bytes:
+def fix_slide_xml_safe_ecma376(raw_xml: bytes, slide_idx: int = 1, total_slides: int = 24) -> bytes:
     """
     Process slide XML for 'safe_ecma376' mode:
     1. Removes <mc:AlternateContent> completely.
-    2. Replaces it with pure ECMA-376 <p:transition> extracted from <mc:Fallback>
-       (or standard push transition), without p14:dur or p159 extensions.
-    3. Cleans mc:Ignorable="p159" from <p:sld> root if no other ignorable prefixes remain.
+    2. Extracts spd, advClick, and standard transition child (e.g. <p:fade/>) from
+       <mc:Fallback> into a pure ECMA-376 <p:transition>, without p14/p159/mc extensions.
+    3. Cleans mc:Ignorable="p159" and mc/p159/p14 namespaces from <p:sld>.
     4. Guarantees 100% pure standard ECMA-376 Part 1 schema compliance.
     """
     root = etree.fromstring(raw_xml)
+    default_spd = _safe_spd_for_slide(slide_idx, total_slides=total_slides)
 
     alt_nodes = root.findall(f".//{{{NS_MC}}}AlternateContent")
     for alt in alt_nodes:
@@ -251,35 +286,44 @@ def fix_slide_xml_safe_ecma376(raw_xml: bytes, slide_idx: int = 1) -> bytes:
                         trans_node = ch
                         break
 
-        # If transition found in fallback, clone and clean it
+        # If transition found in fallback, clone spd, advClick, and standard ECMA-376 child (e.g. <p:fade/>)
         if trans_node is not None:
-            spd = trans_node.get("spd", "med")
+            spd = trans_node.get("spd") or default_spd
             adv_click = trans_node.get("advClick", "1")
             clean_trans = etree.Element(
                 f"{{{NS_P}}}transition",
                 attrib={"spd": spd, "advClick": adv_click},
             )
 
-            # Copy standard ECMA-376 transition child elements (e.g., p:push, p:fade, p:wipe)
             for child in trans_node:
-                # Avoid any p159 or p14 extensions
-                if not child.tag.startswith(f"{{{NS_P159}}}") and not child.tag.startswith(f"{{{NS_P14}}}"):
-                    clean_child = etree.SubElement(clean_trans, child.tag, attrib=dict(child.attrib))
+                if (
+                    isinstance(child.tag, str)
+                    and not child.tag.startswith(f"{{{NS_P159}}}")
+                    and not child.tag.startswith(f"{{{NS_P14}}}")
+                    and not child.tag.startswith(f"{{{NS_MC}}}")
+                ):
+                    clean_attrib = {
+                        k: v
+                        for k, v in child.attrib.items()
+                        if not k.startswith(f"{{{NS_P14}}}")
+                        and not k.startswith(f"{{{NS_P159}}}")
+                        and not k.startswith(f"{{{NS_MC}}}")
+                    }
+                    clean_child = etree.SubElement(clean_trans, child.tag, attrib=clean_attrib)
                     clean_child.text = child.text
+
+            if len(clean_trans) == 0:
+                tr_inner = SAFE_TRANSITION_DEFAULT
+                wrapper = etree.fromstring(f'<p:wrapper xmlns:p="{NS_P}">{tr_inner}</p:wrapper>')
+                for child_el in list(wrapper):
+                    clean_trans.append(child_el)
         else:
-            # Default clean ECMA-376 push/safe transition
-            tr_inner = SAFE_TRANSITIONS.get(slide_idx, '<p:push dir="l"/>')
+            tr_inner = SAFE_TRANSITION_DEFAULT
             clean_trans = etree.fromstring(
-                f'<p:transition xmlns:p="{NS_P}" spd="med" advClick="1">{tr_inner}</p:transition>'
+                f'<p:transition xmlns:p="{NS_P}" spd="{default_spd}" advClick="1">{tr_inner}</p:transition>'
             )
 
-        # Strip any p14:dur or other extension attributes from clean_trans
-        to_del = []
-        for attr_k in clean_trans.attrib:
-            if attr_k.endswith("}dur") or attr_k == "p14:dur":
-                to_del.append(attr_k)
-        for k in to_del:
-            del clean_trans.attrib[k]
+        _strip_p14_from_element(clean_trans)
 
         # Replace AlternateContent with clean transition
         idx = parent.index(alt)
@@ -288,20 +332,14 @@ def fix_slide_xml_safe_ecma376(raw_xml: bytes, slide_idx: int = 1) -> bytes:
 
     # Clean any p14:dur from standalone transitions on the slide as well
     for trans in root.findall(f".//{{{NS_P}}}transition"):
-        to_del = []
-        for attr_k in trans.attrib:
-            if attr_k.endswith("}dur") or attr_k == "p14:dur":
-                to_del.append(attr_k)
-        for k in to_del:
-            del trans.attrib[k]
+        _strip_p14_from_element(trans)
 
-    # Ensure Slide 1 or any slide without transition gets a clean entrance transition
+    # Ensure Slide 1 or any slide without transition gets a clean fade entrance transition
     if root.find(f"{{{NS_P}}}transition") is None and root.find(f".//{{{NS_MC}}}AlternateContent") is None:
-        tr_inner = SAFE_TRANSITIONS.get(slide_idx, '<p:fade/>' if slide_idx == 1 else '<p:push dir="l"/>')
+        tr_inner = SAFE_TRANSITION_DEFAULT
         clean_trans = etree.fromstring(
-            f'<p:transition xmlns:p="{NS_P}" spd="med" advClick="1">{tr_inner}</p:transition>'
+            f'<p:transition xmlns:p="{NS_P}" spd="{default_spd}" advClick="1">{tr_inner}</p:transition>'
         )
-        # Insert before timing or extLst
         tm = root.find(f"{{{NS_P}}}timing")
         ext = root.find(f"{{{NS_P}}}extLst")
         if tm is not None:
@@ -311,10 +349,12 @@ def fix_slide_xml_safe_ecma376(raw_xml: bytes, slide_idx: int = 1) -> bytes:
         else:
             root.append(clean_trans)
 
-    # Clean mc:Ignorable if it contains p159
+    # Clean mc:Ignorable if it contains p159 or p14
     ign_attr_qname = f"{{{NS_MC}}}Ignorable"
     if ign_attr_qname in root.attrib:
-        prefixes = [p for p in root.attrib[ign_attr_qname].split() if p != "p159"]
+        prefixes = [
+            p for p in root.attrib[ign_attr_qname].split() if p not in ("p159", "p14")
+        ]
         if prefixes:
             root.set(ign_attr_qname, " ".join(prefixes))
         else:
@@ -323,24 +363,25 @@ def fix_slide_xml_safe_ecma376(raw_xml: bytes, slide_idx: int = 1) -> bytes:
     # Re-order slide elements
     _ensure_element_order(root)
 
-    # Reconstruct root with clean standard ECMA-376 nsmap
-    nsmap = {}
+    # Reconstruct root with clean standard ECMA-376 nsmap (zero mc/p159/p14)
+    has_mc_usage = _subtree_uses_ns(root, NS_MC)
+    nsmap: Dict[str, str] = {}
     for prefix, uri in root.nsmap.items():
-        if uri not in (NS_P159, NS_P14):
-            if uri == NS_MC and not root.findall(f".//{{{NS_MC}}}*"):
-                continue
-            if prefix is not None:
-                nsmap[prefix] = uri
+        if prefix is None:
+            continue
+        if uri in (NS_P159, NS_P14):
+            continue
+        if uri == NS_MC and not has_mc_usage:
+            continue
+        nsmap[prefix] = uri
 
-    if "p" not in nsmap:
-        nsmap["p"] = NS_P
-    if "a" not in nsmap:
-        nsmap["a"] = NS_A
-    if "r" not in nsmap:
-        nsmap["r"] = NS_R
+    nsmap.setdefault("p", NS_P)
+    nsmap.setdefault("a", NS_A)
+    nsmap.setdefault("r", NS_R)
 
     new_root = etree.Element(root.tag, attrib=root.attrib, nsmap=nsmap)
     new_root.extend(list(root))
+    etree.cleanup_namespaces(new_root, keep_ns_prefixes=list(nsmap.keys()))
 
     out_bytes = etree.tostring(
         new_root,
@@ -409,7 +450,9 @@ def fix_pptx_ooxml_namespaces(
         with zipfile.ZipFile(in_file, "r") as zin, zipfile.ZipFile(
             tmp_zip_path, "w", compression=zipfile.ZIP_DEFLATED
         ) as zout:
-            for item in zin.infolist():
+            all_items = zin.infolist()
+            total_slides = sum(1 for it in all_items if slide_pattern.match(it.filename))
+            for item in all_items:
                 data = zin.read(item.filename)
                 m = slide_pattern.match(item.filename)
                 if m:
@@ -418,12 +461,29 @@ def fix_pptx_ooxml_namespaces(
                         if effective_mode == "morph":
                             data = fix_slide_xml_morph(data)
                         else:
-                            data = fix_slide_xml_safe_ecma376(data, slide_idx=slide_idx)
+                            data = fix_slide_xml_safe_ecma376(data, slide_idx=slide_idx, total_slides=total_slides)
                         processed_slides += 1
                     except Exception as err:
                         print(
                             f"  [Предупреждение] Ошибка обработки слайда {item.filename}: {err}. Оставлен без изменений."
                         )
+
+                elif item.filename == "ppt/presentation.xml":
+                    try:
+                        p_root = etree.fromstring(data)
+                        sld_sz = p_root.find(f".//{{{NS_P}}}sldSz")
+                        if sld_sz is not None:
+                            sld_sz.set("type", "screen16x9")
+                            data = etree.tostring(p_root, xml_declaration=True, encoding="utf-8")
+                    except Exception:
+                        pass
+                elif item.filename == "docProps/app.xml":
+                    try:
+                        txt = data.decode("utf-8")
+                        if "On-screen Show (4:3)" in txt:
+                            data = txt.replace("On-screen Show (4:3)", "On-screen Show (16:9)").encode("utf-8")
+                    except Exception:
+                        pass
 
                 zout.writestr(item, data)
 

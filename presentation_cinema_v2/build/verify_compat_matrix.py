@@ -56,6 +56,7 @@ import re
 import sys
 import zipfile
 from dataclasses import dataclass, field, asdict
+import math
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -86,6 +87,37 @@ VALID_CHILD_ORDER = ["cSld", "clrMapOvr", "transition", "AlternateContent", "tim
 ROOT_DIR = Path(r"c:\Users\rytov\Downloads\Skillup antigrav")
 DEFAULT_MORPH_PATH = ROOT_DIR / "presentation_cinema_v2" / "SkillUp_Cinema_v2.pptx"
 DEFAULT_SAFE_PATH = ROOT_DIR / "presentation_cinema_v2" / "SkillUp_Cinema_v2_SafeCompat.pptx"
+WEBRTC_COORDS_PATH = ROOT_DIR / "presentation_cinema_v2" / "build" / "assets" / "hd" / "webrtc_coords.json"
+
+EMU = 914400.0
+SLIDE_W = 13.333
+SLIDE_H = 7.500
+
+EXPECTED_SLIDES = 24
+CLICK_SLIDES: Set[int] = set()
+
+CANONICAL_MORPH_TAGS = {
+    "!!logo_skill",
+    "!!logo_up",
+    "!!act_badge",
+}
+FORBIDDEN_TERM_PATTERNS: List[Tuple[str, re.Pattern]] = [
+    ("медианная P99", re.compile(r"медианн\w*\s+(?:задержк\w*\s+)?p99", re.IGNORECASE)),
+    ("ORDERING", re.compile(r"\bordering\b", re.IGNORECASE)),
+    ("HttpOnly", re.compile(r"\bhttponly\b", re.IGNORECASE)),
+    ("auth:api", re.compile(r"auth\s*:\s*api", re.IGNORECASE)),
+    ("SFU RELAY ACTIVE", re.compile(r"sfu\s+relay\s+active", re.IGNORECASE)),
+    ("/HEALTH = OK", re.compile(r"/health\s*=\s*ok", re.IGNORECASE)),
+]
+COMPANION_SUFFIXES = ("_accent_l", "_accent_t", "_pill", "_title", "_cap", "_img")
+ANIM_MOTION_PATH_RE = re.compile(
+    r"^M\s+([-+]?\d+(?:\.\d+)?)\s+([-+]?\d+(?:\.\d+)?)\s+L\s+([-+]?\d+(?:\.\d+)?)\s+([-+]?\d+(?:\.\d+)?)\s+E$"
+)
+
+
+def _build_card_groups_for_slide(slide_num: int) -> Dict[str, List[str]]:
+    """Universal companion-based grouping is checked below; returns empty dict for dynamic 24-slide layout."""
+    return {}
 
 
 # ==============================================================================
@@ -112,6 +144,9 @@ class SlideAuditResult:
     has_morph: bool = False
     transition_summary: str = "none"
     transition_spd: Optional[str] = None
+    fallback_summary: str = "none"
+    fallback_spd: Optional[str] = None
+    fallback_adv_click: Optional[str] = None
     has_p14_dur_in_choice: bool = False
     has_p14_dur_in_fallback: bool = False
 
@@ -122,6 +157,7 @@ class SlideAuditResult:
     ctn_total_count: int = 0
     unique_ctn_ids: bool = True
     duplicate_ctn_ids: List[str] = field(default_factory=list)
+    click_count: int = 0
 
     # Shape ID (spid) Integrity
     total_shapes_in_tree: int = 0
@@ -130,9 +166,11 @@ class SlideAuditResult:
     dangling_spids: List[str] = field(default_factory=list)
     bldp_count: int = 0
     bldp_missing_anim_bg: List[str] = field(default_factory=list)
+    orphan_shapes_count: int = 0
 
     # Morph & Entrance Conflicts
     morph_shapes_count: int = 0
+    morph_shapes_meta: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     morph_entrance_conflicts: List[str] = field(default_factory=list)
 
     # Error & Warning Logs
@@ -153,6 +191,7 @@ class FileAuditReport:
     file_size_kb: float = 0.0
     total_slides: int = 0
     slides: List[SlideAuditResult] = field(default_factory=list)
+    cross_slide_errors: List[str] = field(default_factory=list)
 
     total_errors: int = 0
     total_warnings: int = 0
@@ -175,6 +214,7 @@ def audit_single_slide_xml(
     slide_num: int,
     slide_filename: str,
     edition_mode: str = "morph",
+    total_slides: int = EXPECTED_SLIDES,
 ) -> SlideAuditResult:
     """
     Exhaustively audit raw XML bytes of a slide against ECMA-376 and Cinema v2 standards.
@@ -222,30 +262,112 @@ def audit_single_slide_xml(
         res.schema_order_valid = False
         res.errors.append(f"Invalid child tag order in <p:sld>: {child_tags} (must follow ECMA-376 CT_Slide sequence)")
 
-    # 4. Extract Shapes from <p:spTree> (spid and names)
+    # 4. Extract Shapes from <p:spTree> (spid, names, geometry, text)
     shape_map: Dict[str, Dict[str, Any]] = {}
-    for cNvPr in root.xpath(".//p:cSld/p:spTree//p:cNvPr", namespaces=NSMAP):
+    name_to_sids: Dict[str, List[str]] = {}
+    morph_name_counts: Dict[str, int] = {}
+    for sp_el in root.xpath("./p:cSld/p:spTree/*[self::p:sp or self::p:pic or self::p:cxnSp or self::p:grpSp]", namespaces=NSMAP):
+        cnv_list = sp_el.xpath(".//p:cNvPr", namespaces=NSMAP)
+        if not cnv_list:
+            continue
+        cNvPr = cnv_list[0]
         sid = cNvPr.get("id")
         name = cNvPr.get("name", "")
-        if sid:
+        if not sid:
+            continue
+        tag = etree.QName(sp_el).localname
+        prst_list = sp_el.xpath(".//a:prstGeom/@prst", namespaces=NSMAP)
+        prst = prst_list[0] if prst_list else ""
+        off_list = sp_el.xpath("./p:spPr/a:xfrm/a:off | ./p:grpSpPr/a:xfrm/a:off", namespaces=NSMAP)
+        ext_list = sp_el.xpath("./p:spPr/a:xfrm/a:ext | ./p:grpSpPr/a:xfrm/a:ext", namespaces=NSMAP)
+        x_in = int(off_list[0].get("x", "0")) / EMU if off_list else None
+        y_in = int(off_list[0].get("y", "0")) / EMU if off_list else None
+        w_in = int(ext_list[0].get("cx", "0")) / EMU if ext_list else None
+        h_in = int(ext_list[0].get("cy", "0")) / EMU if ext_list else None
+        txt_joined = "".join(sp_el.xpath(".//p:txBody//a:t/text()", namespaces=NSMAP)).strip()
+        # Check forbidden legacy/hallucinated terms per shape (normalized whitespace)
+        if txt_joined:
+            para_texts = [
+                "".join(p_el.xpath(".//a:t/text()", namespaces=NSMAP))
+                for p_el in sp_el.xpath(".//p:txBody//a:p", namespaces=NSMAP)
+            ]
+            norm_shape_txt = re.sub(r"\s+", " ", "\n".join(para_texts) if para_texts else txt_joined).strip()
+            for term_label, term_re in FORBIDDEN_TERM_PATTERNS:
+                if term_re.search(norm_shape_txt):
+                    res.errors.append(
+                        f"Slide {slide_num:02d} [FORBIDDEN TERM]: Обнаружен запрещённый термин '{term_label}' в '{name or sid}'"
+                    )
+        is_morph = name.startswith("!!")
+
+        info = {
+            "id": sid,
+            "name": name,
+            "tag": tag,
+            "prst": prst,
+            "x": x_in,
+            "y": y_in,
+            "w": w_in,
+            "h": h_in,
+            "has_text": bool(txt_joined),
+            "is_morph": is_morph,
+        }
+        shape_map[sid] = info
+        res.spids_in_tree.add(sid)
+        if name:
+            name_to_sids.setdefault(name, []).append(sid)
+        if is_morph:
+            morph_name_counts[name] = morph_name_counts.get(name, 0) + 1
+            res.morph_shapes_meta[name] = info
+
+    # Fallback scan for any nested cNvPr not already captured (e.g. inside groups)
+    for cNvPr in root.xpath(".//p:cSld/p:spTree//p:cNvPr", namespaces=NSMAP):
+        sid = cNvPr.get("id")
+        if sid and sid not in shape_map:
+            name = cNvPr.get("name", "")
             shape_map[sid] = {
                 "id": sid,
                 "name": name,
+                "tag": "nested",
+                "prst": "",
+                "x": None,
+                "y": None,
+                "w": None,
+                "h": None,
+                "has_text": False,
                 "is_morph": name.startswith("!!"),
             }
             res.spids_in_tree.add(sid)
 
     res.total_shapes_in_tree = len(res.spids_in_tree)
-    res.morph_shapes_count = sum(1 for s in shape_map.values() if s["is_morph"])
+    res.morph_shapes_count = sum(morph_name_counts.values())
 
-    # 5. Slide Transition & MCE Inspection
+    # Gate 5 (per-slide): canonical morph allowlist & duplicate !! check
+    for m_name, cnt in sorted(morph_name_counts.items()):
+        if m_name not in CANONICAL_MORPH_TAGS:
+            res.errors.append(
+                f"Slide {slide_num:02d} [MORPH GATE]: Non-canonical morph shape '{m_name}' "
+                f"(allowed: {sorted(CANONICAL_MORPH_TAGS)})"
+            )
+        if cnt > 1:
+            res.errors.append(
+                f"Slide {slide_num:02d} [MORPH GATE]: Duplicate morph tag '{m_name}' ({cnt}x on slide)"
+            )
+
+    # 5. Slide Transition & MCE Inspection (Gate 6 transition spec)
     alt_elements = root.xpath("./mc:AlternateContent", namespaces=NSMAP)
     res.has_alternate_content = len(alt_elements) > 0
 
     trans_elements = root.xpath("./p:transition", namespaces=NSMAP)
+    expected_spd = "med" if slide_num in (1, total_slides) else "fast"
+
+    # Global slide-level check: forbid any p14 namespace or p14:dur anywhere in transitions
+    for tr_any in root.xpath(".//p:transition", namespaces=NSMAP):
+        for k in tr_any.attrib.keys():
+            if "dur" in k or P14_NS in k:
+                res.errors.append(f"Slide {slide_num:02d} [TRANSITION GATE]: Forbidden p14:dur attribute '{k}' in <p:transition>")
 
     if edition_mode == "safe_ecma376":
-        # SafeCompat Mode: STRICTLY NO AlternateContent, NO p159:morph
+        # SafeCompat Mode: STRICTLY NO AlternateContent, NO p159:morph, NO mc:Ignorable
         if res.has_alternate_content:
             res.errors.append("Found <mc:AlternateContent> in SafeCompat mode (must be pure ECMA-376 Part 1)")
         if b"p159:morph" in raw_xml_bytes:
@@ -253,34 +375,57 @@ def audit_single_slide_xml(
         if res.root_has_mc_ignorable:
             res.errors.append("mc:Ignorable attribute found on <p:sld> in SafeCompat mode")
 
-        # Must have pure standard <p:transition>
         if trans_elements:
             tr = trans_elements[0]
             res.transition_spd = tr.get("spd")
-            # Determine transition type
+            res.fallback_spd = tr.get("spd")
+            res.fallback_adv_click = tr.get("advClick")
             tr_children = [etree.QName(c).localname for c in tr if etree.QName(c).localname not in ("extLst",)]
             res.transition_summary = f"standard:{','.join(tr_children) if tr_children else 'none'}"
+            res.fallback_summary = res.transition_summary
+
+            if tr_children != ["fade"]:
+                res.errors.append(
+                    f"Slide {slide_num:02d} [TRANSITION GATE]: SafeCompat transition must be <p:fade/>, got {tr_children}"
+                )
+            if res.transition_spd != expected_spd:
+                res.errors.append(
+                    f"Slide {slide_num:02d} [TRANSITION GATE]: SafeCompat spd='{res.transition_spd}', expected '{expected_spd}'"
+                )
+            if res.fallback_adv_click != "1":
+                res.errors.append(
+                    f"Slide {slide_num:02d} [TRANSITION GATE]: SafeCompat missing advClick='1'"
+                )
         else:
-            if slide_num == 1:
-                res.warnings.append("Slide 01 has no <p:transition> element")
-            else:
-                res.errors.append(f"Slide {slide_num:02d} missing standard <p:transition>")
+            res.errors.append(f"Slide {slide_num:02d} missing standard <p:transition>")
 
     else:
         # Morph Mode (SkillUp_Cinema_v2.pptx)
         if slide_num == 1:
-            # Slide 01: Standard entrance transition (e.g. fade), NO morph
+            # Slide 01: Standard fade transition, NO AlternateContent, NO mc:Ignorable
             if res.has_alternate_content:
                 res.errors.append("Slide 01 has unexpected <mc:AlternateContent> (Slide 01 must use standard transition)")
+            if res.root_has_mc_ignorable:
+                res.errors.append("Slide 01 has unexpected mc:Ignorable='p159' without AlternateContent")
             if trans_elements:
                 tr = trans_elements[0]
                 res.transition_spd = tr.get("spd")
-                tr_children = [etree.QName(c).localname for c in tr]
-                res.transition_summary = f"standard:{','.join(tr_children)}"
+                res.fallback_spd = tr.get("spd")
+                res.fallback_adv_click = tr.get("advClick")
+                tr_children = [etree.QName(c).localname for c in tr if etree.QName(c).localname not in ("extLst",)]
+                res.transition_summary = f"standard:{','.join(tr_children) if tr_children else 'none'}"
+                res.fallback_summary = res.transition_summary
+                if tr_children != ["fade"]:
+                    res.errors.append(f"Slide 01 [TRANSITION GATE]: Expected <p:fade/>, got {tr_children}")
+                if res.transition_spd != expected_spd:
+                    res.errors.append(f"Slide 01 [TRANSITION GATE]: Expected spd='{expected_spd}', got '{res.transition_spd}'")
+                if res.fallback_adv_click != "1":
+                    res.errors.append("Slide 01 [TRANSITION GATE]: Missing advClick='1'")
             else:
                 res.transition_summary = "none"
+                res.errors.append("Slide 01 missing standard <p:transition>")
         else:
-            # Slides 02–16: Must have Continuous Morph via <mc:AlternateContent>
+            # Slides 02–16: Continuous Morph via <mc:AlternateContent> + <p:fade/> Fallback
             if not res.has_alternate_content:
                 res.errors.append(f"Slide {slide_num:02d} missing <mc:AlternateContent> for continuous morph")
             else:
@@ -298,14 +443,24 @@ def audit_single_slide_xml(
                     morph_el = choice.xpath(".//p159:morph", namespaces=NSMAP)
                     if morph_el:
                         res.has_morph = True
-                        res.transition_summary = "morph(byObject)"
+                        opt = morph_el[0].get("option", "")
+                        res.transition_summary = f"morph({opt or 'missing'})"
+                        if opt != "byObject":
+                            res.errors.append(f"Slide {slide_num:02d} [TRANSITION GATE]: <p159:morph> option='{opt}', expected 'byObject'")
                     else:
                         res.errors.append(f"Slide {slide_num:02d}: <mc:Choice> missing <p159:morph>")
 
-                    # Check for non-standard p14:dur in choice
                     choice_tr = choice.find(f"{{{P_NS}}}transition")
-                    if choice_tr is not None:
+                    if choice_tr is None:
+                        res.errors.append(f"Slide {slide_num:02d}: <mc:Choice> missing <p:transition>")
+                    else:
                         res.transition_spd = choice_tr.get("spd")
+                        if res.transition_spd != expected_spd:
+                            res.errors.append(
+                                f"Slide {slide_num:02d} [TRANSITION GATE]: Choice spd='{res.transition_spd}', expected '{expected_spd}'"
+                            )
+                        if choice_tr.get("advClick") != "1":
+                            res.errors.append(f"Slide {slide_num:02d} [TRANSITION GATE]: Choice missing advClick='1'")
                         for k in choice_tr.attrib.keys():
                             if "dur" in k or P14_NS in k:
                                 res.has_p14_dur_in_choice = True
@@ -318,12 +473,27 @@ def audit_single_slide_xml(
                     if fb_tr is None:
                         res.errors.append(f"Slide {slide_num:02d}: <mc:Fallback> missing <p:transition>")
                     else:
+                        res.fallback_spd = fb_tr.get("spd")
+                        res.fallback_adv_click = fb_tr.get("advClick")
+                        fb_children = [etree.QName(c).localname for c in fb_tr if etree.QName(c).localname not in ("extLst",)]
+                        res.fallback_summary = f"standard:{','.join(fb_children) if fb_children else 'none'}"
+                        if fb_children != ["fade"]:
+                            res.errors.append(
+                                f"Slide {slide_num:02d} [TRANSITION GATE]: Fallback must be <p:fade/>, got {fb_children}"
+                            )
+                        if res.fallback_spd != expected_spd:
+                            res.errors.append(
+                                f"Slide {slide_num:02d} [TRANSITION GATE]: Fallback spd='{res.fallback_spd}', expected '{expected_spd}'"
+                            )
+                        if res.fallback_adv_click != "1":
+                            res.errors.append(
+                                f"Slide {slide_num:02d} [TRANSITION GATE]: Fallback missing advClick='1'"
+                            )
                         for k in fb_tr.attrib.keys():
                             if "dur" in k or P14_NS in k:
                                 res.has_p14_dur_in_fallback = True
                                 res.errors.append(f"Slide {slide_num:02d}: Found non-standard p14:dur in <mc:Fallback>")
 
-            # Validate root xmlns bindings for Morph mode
             if res.has_alternate_content:
                 if not literal_mc:
                     res.errors.append(f"Slide {slide_num:02d}: Root <p:sld> missing explicit xmlns:mc declaration")
@@ -342,7 +512,6 @@ def audit_single_slide_xml(
 
     tm = timing_nodes[0]
 
-    # Count all animation nodes (animMotion, animScale, animEffect, anim, set, etc.)
     anim_nodes = [el for el in tm.iter() if etree.QName(el).localname.startswith("anim") or etree.QName(el).localname == "set"]
     res.anim_element_count = len(anim_nodes)
 
@@ -372,18 +541,18 @@ def audit_single_slide_xml(
         res.duplicate_ctn_ids = dup_ctn
         res.errors.append(f"Slide {slide_num:02d}: Found {len(dup_ctn)} duplicate cTn@id in <p:timing>: {dup_ctn[:5]}")
 
-    # 7. Shape ID (spid) Integrity Verification
-    # Check all <p:spTgt spid="...">
+    # 7. Shape ID (spid) Integrity & bldLst 100% Coverage (Gate 6)
     sp_targets = tm.xpath(".//p:spTgt", namespaces=NSMAP)
+    animated_spids_in_timing: Set[str] = set()
     for tgt in sp_targets:
         sid = tgt.get("spid")
         if sid:
             res.referenced_spids_in_timing.add(sid)
+            animated_spids_in_timing.add(sid)
             if sid not in res.spids_in_tree:
                 res.dangling_spids.append(sid)
                 res.errors.append(f"Slide {slide_num:02d}: spTgt references non-existent spid='{sid}' in <p:spTree>")
 
-    # Check <p:bldLst>/<p:bldP spid="..." animBg="1"/>
     bldp_nodes = tm.xpath(".//p:bldLst/p:bldP", namespaces=NSMAP)
     res.bldp_count = len(bldp_nodes)
 
@@ -401,64 +570,232 @@ def audit_single_slide_xml(
 
             if bp.get("animBg") != "1":
                 res.bldp_missing_anim_bg.append(sid)
-                res.warnings.append(f"Slide {slide_num:02d}: bldP spid='{sid}' missing animBg='1' (may flicker fill in WPS)")
+                res.errors.append(f"Slide {slide_num:02d} [BLDLST GATE]: bldP spid='{sid}' missing animBg='1'")
 
-    # 8. Morph + Entrance Conflict Audit (Slides 02–16)
-    # Shapes participating in morph (names starting with '!!') must NOT have entrance animations on slides 2..16.
-    if slide_num >= 2:
-        # Search all animation wrappers in timing
-        for par in tm.xpath(".//p:par", namespaces=NSMAP):
-            # Check cTn presetClass
-            c_nodes = par.xpath("./p:cTn[@presetClass='entr']", namespaces=NSMAP)
-            for c_entr in c_nodes:
-                # Find targets inside this entrance node
-                for tgt in c_entr.xpath(".//p:spTgt", namespaces=NSMAP):
-                    sid = tgt.get("spid")
-                    if sid and sid in shape_map:
-                        sh_info = shape_map[sid]
-                        if sh_info["is_morph"]:
-                            conflict_msg = (
-                                f"Slide {slide_num:02d}: Conflict! Persistent morph shape '{sh_info['name']}' "
-                                f"(spid={sid}) has presetClass='entr' entrance animation"
-                            )
-                            res.morph_entrance_conflicts.append(conflict_msg)
-                            res.errors.append(conflict_msg)
+    missing_bldp = sorted(animated_spids_in_timing - seen_bldp)
+    if missing_bldp:
+        res.errors.append(
+            f"Slide {slide_num:02d} [BLDLST GATE]: {len(missing_bldp)} animated spids missing from <p:bldLst>: {missing_bldp[:6]}"
+        )
 
-            # Check animEffect transition="in"
-            for aff in par.xpath(".//p:animEffect[@transition='in']", namespaces=NSMAP):
-                cbhvr = aff.find(f"{{{P_NS}}}cBhvr")
-                if cbhvr is not None:
-                    tgt = cbhvr.find(f"{{{P_NS}}}tgtEl/{{{P_NS}}}spTgt")
-                    if tgt is not None:
-                        sid = tgt.get("spid")
-                        if sid and sid in shape_map:
-                            sh_info = shape_map[sid]
-                            if sh_info["is_morph"]:
-                                conflict_msg = (
-                                    f"Slide {slide_num:02d}: Conflict! Persistent morph shape '{sh_info['name']}' "
-                                    f"(spid={sid}) has animEffect transition='in'"
-                                )
-                                res.morph_entrance_conflicts.append(conflict_msg)
-                                res.errors.append(conflict_msg)
+    # 8. Contract QA Gates 1-6 on <p:timing>
+    # 8a. Gate 6: Smart Hybrid Click Budget (1 on CLICK_SLIDES, 0 on auto-cascade slides) & Canonical withGroup Hierarchy
+    click_ctns = tm.xpath(".//p:cTn[@nodeType='clickEffect']", namespaces=NSMAP)
+    res.click_count = len(click_ctns)
+    expected_clicks = 1 if slide_num in CLICK_SLIDES else 0
+    if res.click_count != expected_clicks:
+        res.errors.append(
+            f"Slide {slide_num:02d} [CLICK GATE]: Expected {expected_clicks} clickEffect, found {res.click_count}"
+        )
 
-            # Check style.visibility visible
-            for s_el in par.xpath(".//p:set", namespaces=NSMAP):
-                cbhvr = s_el.find(f"{{{P_NS}}}cBhvr")
-                if cbhvr is not None:
-                    attr = cbhvr.xpath(".//p:attrNameLst/p:attrName", namespaces=NSMAP)
-                    if attr and attr[0].text == "style.visibility":
-                        tgt = cbhvr.find(f"{{{P_NS}}}tgtEl/{{{P_NS}}}spTgt")
-                        if tgt is not None:
-                            sid = tgt.get("spid")
-                            if sid and sid in shape_map:
-                                sh_info = shape_map[sid]
-                                if sh_info["is_morph"]:
-                                    conflict_msg = (
-                                        f"Slide {slide_num:02d}: Conflict! Persistent morph shape '{sh_info['name']}' "
-                                        f"(spid={sid}) has visibility entrance trigger"
-                                    )
-                                    res.morph_entrance_conflicts.append(conflict_msg)
-                                    res.errors.append(conflict_msg)
+    main_seqs = tm.xpath(".//p:seq/p:cTn[@nodeType='mainSeq']", namespaces=NSMAP)
+    if len(main_seqs) != 1:
+        res.errors.append(f"Slide {slide_num:02d} [TIMING GATE]: Expected 1 mainSeq, found {len(main_seqs)}")
+        step_pars = []
+    else:
+        step_pars = main_seqs[0].xpath("./p:childTnLst/p:par", namespaces=NSMAP)
+
+    # Track entrance assignments per spid: spid -> list of (step_idx, delay_str, preset_id, node_type)
+    entr_assignments: Dict[str, List[Tuple[int, str, str, str]]] = {}
+    all_spid_steps: Dict[str, List[Tuple[int, str, str]]] = {}
+
+    for step_idx, step_par in enumerate(step_pars):
+        step_ctn = step_par.find(f"{{{P_NS}}}cTn")
+        if step_ctn is None:
+            continue
+        grp_pars = step_ctn.xpath("./p:childTnLst/p:par", namespaces=NSMAP)
+        if len(grp_pars) != 1:
+            res.errors.append(
+                f"Slide {slide_num:02d} [WITHGROUP GATE]: mainSeq step {step_idx} has {len(grp_pars)} level-2 <p:par> "
+                f"(must have exactly 1 canonical withGroup <p:par>)"
+            )
+            eff_containers = grp_pars
+        else:
+            eff_containers = grp_pars
+
+        for grp_par in eff_containers:
+            grp_ctn = grp_par.find(f"{{{P_NS}}}cTn")
+            if grp_ctn is None:
+                continue
+            eff_pars = grp_ctn.xpath("./p:childTnLst/p:par", namespaces=NSMAP)
+            for eff_par in eff_pars:
+                eff_ctn = eff_par.find(f"{{{P_NS}}}cTn")
+                if eff_ctn is None:
+                    continue
+                # Check there isn't an extra nested withGroup inside level-3 effect par
+                nested_pars = eff_ctn.xpath("./p:childTnLst/p:par", namespaces=NSMAP)
+                if nested_pars:
+                    res.errors.append(
+                        f"Slide {slide_num:02d} [WITHGROUP GATE]: Unexpected nested <p:par> inside level-3 effect cTn@{eff_ctn.get('id')}"
+                    )
+                preset_cls = eff_ctn.get("presetClass", "")
+                preset_id = eff_ctn.get("presetID", "")
+                node_type = eff_ctn.get("nodeType", "")
+                delays = eff_ctn.xpath("./p:stCondLst/p:cond/@delay", namespaces=NSMAP)
+                delay_val = delays[0] if delays else "0"
+                tgts = sorted({t.get("spid") for t in eff_ctn.xpath(".//p:spTgt", namespaces=NSMAP) if t.get("spid")})
+                for sid in tgts:
+                    all_spid_steps.setdefault(sid, []).append((step_idx, delay_val, preset_cls))
+                    if preset_cls == "entr":
+                        entr_assignments.setdefault(sid, []).append((step_idx, delay_val, preset_id, node_type))
+
+    # Gate 6: Zero duplicate entr animations per spid
+    for sid, entries in entr_assignments.items():
+        if len(entries) > 1:
+            sh_nm = shape_map.get(sid, {}).get("name", sid)
+            res.errors.append(
+                f"Slide {slide_num:02d} [DUP ENTR GATE]: Shape '{sh_nm}' (spid={sid}) has {len(entries)} entrance animations"
+            )
+
+    # 8b. Gate 5: ZERO animations of any kind on !! morph shapes (S01-S16)
+    for sid in animated_spids_in_timing | seen_bldp:
+        sh_info = shape_map.get(sid)
+        if sh_info and sh_info["is_morph"]:
+            conflict_msg = (
+                f"Slide {slide_num:02d} [MORPH ANIM GATE]: Persistent morph shape '{sh_info['name']}' "
+                f"(spid={sid}) MUST NOT have any animations/bldP in <p:timing>"
+            )
+            res.morph_entrance_conflicts.append(conflict_msg)
+            res.errors.append(conflict_msg)
+
+    # 8c. Gate 1: Zero Orphan Static Content Shapes (non-hud_, non-!!)
+    for sid, info in shape_map.items():
+        if info.get("tag") == "nested":
+            continue
+        nm = info["name"]
+        if nm.startswith("hud_") or nm.startswith("!!"):
+            continue
+        if sid not in entr_assignments and sid not in all_spid_steps:
+            res.orphan_shapes_count += 1
+            res.errors.append(
+                f"Slide {slide_num:02d} [ORPHAN GATE]: Content shape '{nm or sid}' (spid={sid}) is static (missing from <p:timing>)"
+            )
+
+    # 8d. Gate 2: Card Atomicity (same clickStep, same delay, same presetID across card sub-shapes)
+    # Explicit per-slide logical groups
+    for grp_label, member_names in _build_card_groups_for_slide(slide_num).items():
+        found_sigs: List[Tuple[str, Tuple[int, str, str]]] = []
+        missing_members: List[str] = []
+        for m_name in member_names:
+            sids = name_to_sids.get(m_name, [])
+            if not sids:
+                continue
+            sid = sids[0]
+            if sid not in entr_assignments:
+                missing_members.append(m_name)
+            else:
+                st_idx, dly, pid, _ = entr_assignments[sid][0]
+                found_sigs.append((m_name, (st_idx, dly, pid)))
+        if missing_members:
+            res.errors.append(
+                f"Slide {slide_num:02d} [ATOMICITY GATE]: Group '{grp_label}' has un-animated members: {missing_members}"
+            )
+        if found_sigs:
+            unique_sigs = {sig for _, sig in found_sigs}
+            if len(unique_sigs) > 1:
+                detail = ", ".join(f"{nm}@step{sig[0]}:{sig[1]}ms(p{sig[2]})" for nm, sig in found_sigs)
+                res.errors.append(
+                    f"Slide {slide_num:02d} [ATOMICITY GATE]: Group '{grp_label}' desynced/split: {detail}"
+                )
+
+    # Generic companion suffix & kpi_bar containment check
+    for base_name, sids in name_to_sids.items():
+        if not sids or base_name.startswith("hud_") or base_name.startswith("!!"):
+            continue
+        base_sid = sids[0]
+        for suf in COMPANION_SUFFIXES:
+            comp_name = f"{base_name}{suf}"
+            if comp_name in name_to_sids:
+                comp_sid = name_to_sids[comp_name][0]
+                if base_sid in entr_assignments and comp_sid in entr_assignments:
+                    b_sig = entr_assignments[base_sid][0][:3]
+                    c_sig = entr_assignments[comp_sid][0][:3]
+                    if b_sig != c_sig:
+                        res.errors.append(
+                            f"Slide {slide_num:02d} [ATOMICITY GATE]: Companion '{comp_name}' {c_sig} differs from '{base_name}' {b_sig}"
+                        )
+
+    # 8e. Gate 3: animMotion Syntax & S08 Packet Bounds
+    motion_by_spid: Dict[str, Tuple[float, float]] = {}
+    for am in tm.xpath(".//p:animMotion", namespaces=NSMAP):
+        origin = am.get("origin", "")
+        edit_mode = am.get("pathEditMode", "")
+        pts_types = am.get("ptsTypes", "")
+        path_str = am.get("path", "").strip()
+        tgts = am.xpath(".//p:spTgt/@spid", namespaces=NSMAP)
+        sid = tgts[0] if tgts else "?"
+        sh_nm = shape_map.get(sid, {}).get("name", sid)
+
+        if origin != "layout":
+            res.errors.append(f"Slide {slide_num:02d} [MOTION GATE]: animMotion on '{sh_nm}' origin='{origin}', expected 'layout'")
+        if edit_mode != "relative":
+            res.errors.append(f"Slide {slide_num:02d} [MOTION GATE]: animMotion on '{sh_nm}' pathEditMode='{edit_mode}', expected 'relative'")
+        if pts_types != "AA":
+            res.errors.append(f"Slide {slide_num:02d} [MOTION GATE]: animMotion on '{sh_nm}' ptsTypes='{pts_types}', expected 'AA'")
+        m_path = ANIM_MOTION_PATH_RE.match(path_str)
+        if not m_path:
+            res.errors.append(
+                f"Slide {slide_num:02d} [MOTION GATE]: animMotion on '{sh_nm}' invalid path='{path_str}' (must match 'M x y L 0 0 E')"
+            )
+        elif sid != "?":
+            motion_by_spid[sid] = (float(m_path.group(1)), float(m_path.group(2)))
+
+    stage_names = [nm for nm in name_to_sids if nm.endswith("webrtc_stage_hd")]
+    if stage_names:
+        stage_sids = name_to_sids.get(stage_names[0], [])
+        if stage_sids and stage_sids[0] in shape_map:
+            st = shape_map[stage_sids[0]]
+            pic_x, pic_y, pic_w, pic_h = st["x"], st["y"], st["w"], st["h"]
+            for sh_name, sids in sorted(name_to_sids.items()):
+                if not ("_pkt_" in sh_name or "_pass_" in sh_name):
+                    continue
+                sid = sids[0]
+                info = shape_map[sid]
+                if sid not in motion_by_spid:
+                    res.errors.append(f"Slide {slide_num:02d} [PACKET GATE]: Packet '{sh_name}' missing valid animMotion")
+                    continue
+                if info["x"] is None or info["w"] is None:
+                    continue
+                tx = info["x"] + info["w"] / 2.0
+                ty = info["y"] + info["h"] / 2.0
+                mx, my = motion_by_spid[sid]
+                sx = tx + mx * SLIDE_W
+                sy = ty + my * SLIDE_H
+
+                if not (pic_x <= tx <= pic_x + pic_w and pic_y <= ty <= pic_y + pic_h):
+                    res.errors.append(
+                        f"Slide {slide_num:02d} [PACKET GATE]: Packet '{sh_name}' end ({tx:.2f},{ty:.2f}) outside diagram bounds"
+                    )
+                if not (pic_x <= sx <= pic_x + pic_w and pic_y <= sy <= pic_y + pic_h):
+                    res.errors.append(
+                        f"Slide {slide_num:02d} [PACKET GATE]: Packet '{sh_name}' start ({sx:.2f},{sy:.2f}) outside diagram bounds"
+                    )
+
+    # 8f. Gate 4: animScale Safety Gate
+    for asc in tm.xpath(".//p:animScale", namespaces=NSMAP):
+        tgts = asc.xpath(".//p:spTgt/@spid", namespaces=NSMAP)
+        sid = tgts[0] if tgts else "?"
+        sh_info = shape_map.get(sid, {})
+        sh_nm = sh_info.get("name", sid)
+
+        if asc.get("zoomContents") != "1":
+            res.errors.append(
+                f"Slide {slide_num:02d} [SCALE GATE]: animScale on '{sh_nm}' missing zoomContents='1'"
+            )
+        if sh_info.get("tag") == "sp" and sh_info.get("has_text"):
+            res.errors.append(
+                f"Slide {slide_num:02d} [SCALE GATE]: Forbidden animScale on text shape '{sh_nm}' (spid={sid})"
+            )
+
+        # Check enclosing effect presetClass for emph -> autoRev="1"
+        anc_ctns = asc.xpath("./ancestor::p:par/p:cTn[@presetClass]", namespaces=NSMAP)
+        if anc_ctns and anc_ctns[-1].get("presetClass") == "emph":
+            cb_ctn = asc.xpath("./p:cBhvr/p:cTn", namespaces=NSMAP)
+            auto_rev = cb_ctn[0].get("autoRev") if cb_ctn else None
+            if auto_rev != "1":
+                res.errors.append(
+                    f"Slide {slide_num:02d} [SCALE GATE]: Emph animScale on '{sh_nm}' missing autoRev='1'"
+                )
 
     return res
 
@@ -498,10 +835,26 @@ def audit_presentation_file(
             slide_entries.sort(key=lambda x: int(re.search(r"slide(\d+)\.xml", x).group(1)))
 
             report.total_slides = len(slide_entries)
-            if report.total_slides != 16:
+            if report.total_slides != EXPECTED_SLIDES:
                 # Flag incorrect slide count
-                err = f"Expected exactly 16 slide XMLs, found {report.total_slides}"
-                report.total_errors += 1
+                err = f"Expected exactly {EXPECTED_SLIDES} slide XMLs, found {report.total_slides}"
+                report.cross_slide_errors.append(err)
+
+            # Verify ppt/presentation.xml has p:sldSz@type == "screen16x9"
+            if "ppt/presentation.xml" in zf.namelist():
+                try:
+                    pres_root = etree.fromstring(zf.read("ppt/presentation.xml"))
+                    sld_sz = pres_root.find(f".//{{{P_NS}}}sldSz")
+                    if sld_sz is None:
+                        report.cross_slide_errors.append("ppt/presentation.xml missing <p:sldSz>")
+                    elif sld_sz.get("type") != "screen16x9":
+                        report.cross_slide_errors.append(
+                            f"ppt/presentation.xml <p:sldSz type='{sld_sz.get('type')}'> != 'screen16x9'"
+                        )
+                except Exception as pres_exc:
+                    report.cross_slide_errors.append(f"Failed to parse ppt/presentation.xml: {pres_exc}")
+            else:
+                report.cross_slide_errors.append("Missing ppt/presentation.xml in PPTX package")
 
             # Auto-detect mode if needed
             effective_mode = mode
@@ -529,6 +882,7 @@ def audit_presentation_file(
                     slide_num=s_num,
                     slide_filename=entry,
                     edition_mode=effective_mode,
+                    total_slides=report.total_slides,
                 )
                 report.slides.append(s_res)
 
@@ -547,11 +901,16 @@ def audit_presentation_file(
                 total_referenced_spids += ref_count
                 total_valid_spids += max(0, ref_count - dangling_count)
 
+            # Cross-slide Gate 5: Morph Continuity, Geometry Match & Zero X-Collision
+            cross_errs = _audit_cross_slide_morph_continuity(report.slides)
+            report.cross_slide_errors.extend(cross_errs)
+
             report.timing_coverage = f"{total_timing_slides}/{report.total_slides}"
-            report.morph_coverage = f"{total_morph_slides}/15" if effective_mode == "morph" else f"{total_morph_slides}/0"
+            exp_morph = max(0, report.total_slides - 1)
+            report.morph_coverage = f"{total_morph_slides}/{exp_morph}" if effective_mode == "morph" else f"{total_morph_slides}/0"
             report.anim_total_count = total_anims
             report.morph_conflicts_count = total_conflicts
-            report.total_errors = len(all_errors)
+            report.total_errors = sum(len(s.errors) for s in report.slides) + len(report.cross_slide_errors)
             report.total_warnings = len(all_warnings)
 
             if total_referenced_spids > 0:
@@ -559,33 +918,94 @@ def audit_presentation_file(
             else:
                 report.spid_validity_pct = 100.0
 
-            # Requirements for PASS:
-            # 1. 0 errors
-            # 2. total_slides == 16
-            # 3. timing on 16/16 slides
-            # 4. anim_total_count >= 16
-            # 5. In morph mode: 15/15 morph transitions
-            # 6. In safe mode: 0 morph transitions, 0 AlternateContent
-            # 7. 0 morph conflicts
-            # 8. spid validity 100%
             is_pass = (
                 report.total_errors == 0
-                and report.total_slides == 16
-                and total_timing_slides == 16
-                and total_anims >= 16
+                and report.total_slides == EXPECTED_SLIDES
+                and total_timing_slides == EXPECTED_SLIDES
+                and total_anims >= EXPECTED_SLIDES
                 and total_conflicts == 0
                 and report.spid_validity_pct == 100.0
             )
-            if effective_mode == "morph" and total_morph_slides != 15:
+            if effective_mode == "morph" and total_morph_slides != (EXPECTED_SLIDES - 1):
                 is_pass = False
 
             report.overall_status = "PASS" if is_pass else "FAIL"
 
     except Exception as exc:
+        report.cross_slide_errors.append(f"Fatal audit exception: {exc}")
         report.total_errors += 1
         report.overall_status = "FAIL"
 
     return report
+
+
+def _audit_cross_slide_morph_continuity(slides: List[SlideAuditResult]) -> List[str]:
+    """Gate 5 cross-slide checks: neighbor continuity, geometry match, zero head-on X-collisions."""
+    errors: List[str] = []
+    if not slides:
+        return errors
+
+    for i, cur in enumerate(slides):
+        prev_meta = slides[i - 1].morph_shapes_meta if i > 0 else {}
+        next_meta = slides[i + 1].morph_shapes_meta if i + 1 < len(slides) else {}
+        for m_name in sorted(cur.morph_shapes_meta.keys()):
+            if m_name not in prev_meta and m_name not in next_meta:
+                errors.append(
+                    f"Slide {cur.slide_num:02d} [MORPH GATE]: Isolated morph tag '{m_name}' has no neighbor on Slide {cur.slide_num - 1:02d} or {cur.slide_num + 1:02d}"
+                )
+
+    for i in range(len(slides) - 1):
+        s_a = slides[i]
+        s_b = slides[i + 1]
+        shared = sorted(set(s_a.morph_shapes_meta.keys()) & set(s_b.morph_shapes_meta.keys()))
+        moves: List[Tuple[str, float, float, float, float]] = []
+        for m_name in shared:
+            ma = s_a.morph_shapes_meta[m_name]
+            mb = s_b.morph_shapes_meta[m_name]
+            if ma["tag"] != mb["tag"] or ma["prst"] != mb["prst"]:
+                errors.append(
+                    f"Transition {s_a.slide_num:02d}->{s_b.slide_num:02d} [MORPH GATE]: Geometry mismatch for '{m_name}': "
+                    f"{ma['tag']}:{ma['prst']} -> {mb['tag']}:{mb['prst']}"
+                )
+            if ma["x"] is not None and mb["x"] is not None and ma["y"] is not None and mb["y"] is not None:
+                moves.append((m_name, ma["x"], ma["y"], mb["x"], mb["y"]))
+
+        # Check head-on X-collisions in same horizontal band
+        for idx_1 in range(len(moves)):
+            n1, x1a, y1a, x1b, y1b = moves[idx_1]
+            dx1 = x1b - x1a
+            for idx_2 in range(idx_1 + 1, len(moves)):
+                n2, x2a, y2a, x2b, y2b = moves[idx_2]
+                dx2 = x2b - x2a
+                same_band = (abs(y1a - y2a) < 1.0) or (abs(y1b - y2b) < 1.0)
+                opposite_x = (dx1 > 2.0 and dx2 < -2.0) or (dx1 < -2.0 and dx2 > 2.0)
+                if same_band and opposite_x:
+                    errors.append(
+                        f"Transition {s_a.slide_num:02d}->{s_b.slide_num:02d} [MORPH COLLISION GATE]: "
+                        f"Head-on X-collision between '{n1}' (dx={dx1:+.2f}\") and '{n2}' (dx={dx2:+.2f}\")"
+                    )
+    return errors
+
+
+def verify_cross_edition_parity(
+    morph_report: Optional[FileAuditReport],
+    safe_report: Optional[FileAuditReport],
+) -> List[str]:
+    """Gate 6 cross-edition check: Morph Fallback == SafeCompat <p:transition> on all 16 slides."""
+    errors: List[str] = []
+    if not morph_report or not safe_report:
+        return errors
+    count = min(len(morph_report.slides), len(safe_report.slides))
+    for i in range(count):
+        ms = morph_report.slides[i]
+        ss = safe_report.slides[i]
+        m_sig = (ms.fallback_summary, ms.fallback_spd, ms.fallback_adv_click)
+        s_sig = (ss.transition_summary, ss.transition_spd, ss.fallback_adv_click)
+        if m_sig != s_sig:
+            errors.append(
+                f"Slide {ms.slide_num:02d} [PARITY GATE]: Morph Fallback {m_sig} != SafeCompat {s_sig}"
+            )
+    return errors
 
 
 # ==============================================================================
@@ -593,22 +1013,30 @@ def audit_presentation_file(
 # ==============================================================================
 
 SCENE_NAMES = {
-    1: "Титульная витрина / SkillUp Platform",
-    2: "Структура / 5 ключевых блоков",
-    3: "Миссия & Ценность / Проблемы & Решение",
-    4: "4-Слойная Архитектура и Стек",
-    5: "Путь студента / 6 этапов & Скриншоты",
-    6: "Личный кабинет (/cabinet) & Мотивация",
-    7: "PDF-сертификаты А4 & QR-верификация",
-    8: "WebRTC-вебинары / Workerman Hub :5002",
-    9: "Интерактивный чат, опросы & Нагрузка",
-    10: "QuizEngine / 4 типа тестов & /lesson",
-    11: "Защита доступа / 152-ФЗ, 2FA, OWASP",
-    12: "Медиаконвейер HLS AES-128 & FileStorage",
-    13: "Стандарты безопасности & 48 тестов CI",
-    14: "Экономика внедрения (TCO & ROI +257%)",
-    15: "Дорожная карта развития (12–18 мес.)",
-    16: "Итоги защиты проекта / /health = OK",
+    1: "Титульный слайд КСТ (09.02.07)",
+    2: "Титульная витрина / SkillUp Platform",
+    3: "Структура защиты / 5 блоков",
+    4: "Цель, задачи ВКР & Аналоги",
+    5: "Ценность & Ролевая модель RBAC",
+    6: "Архитектура / Слои 1–2 (SPA и API)",
+    7: "Архитектура / Слои 3–4 (WS и Данные)",
+    8: "Укрупнённая ER-модель (41 таблица)",
+    9: "Путь студента / 6 этапов обучения",
+    10: "Живые экраны пути студента",
+    11: "Личный кабинет студента (6 курсов)",
+    12: "Рабочие места Teacher & Admin",
+    13: "PDF-сертификаты А4 & QR-верификация",
+    14: "WebRTC P2P + Workerman WS :5002",
+    15: "Чат, опросы & Нагрузочный профиль",
+    16: "QuizEngine (4 типа) & Урок HLS",
+    17: "Защита доступа, 2FA & OWASP",
+    18: "Медиаконвейер HLS AES-128 & Whisper",
+    19: "Zero Trust файловое хранилище",
+    20: "CI/CD, 52 теста PHPUnit & PHPStan",
+    21: "Экономика внедрения (TCO & ROI)",
+    22: "Дорожная карта развития Q1–Q4",
+    23: "Open Server 5.4.3 & Воспроизводимость",
+    24: "Итоги защиты проекта (126/41/52)",
 }
 
 
@@ -634,21 +1062,21 @@ def print_comparative_matrix(
     s_exists = f"{'Да' if safe_report and safe_report.file_exists else 'Нет'} ({safe_report.file_size_kb if safe_report else 0} КБ)"
     print(f"{'1. Наличие файла презентации':<36} | {m_exists:<25} | {s_exists:<25} | {'Оба файла':<8}")
 
-    m_slides = f"{morph_report.total_slides if morph_report else 0} / 16"
-    s_slides = f"{safe_report.total_slides if safe_report else 0} / 16"
-    print(f"{'2. Количество слайдов (XML)':<36} | {m_slides:<25} | {s_slides:<25} | {'16':<8}")
+    m_slides = f"{morph_report.total_slides if morph_report else 0} / {EXPECTED_SLIDES}"
+    s_slides = f"{safe_report.total_slides if safe_report else 0} / {EXPECTED_SLIDES}"
+    print(f"{'2. Количество слайдов (XML)':<36} | {m_slides:<25} | {s_slides:<25} | {str(EXPECTED_SLIDES):<8}")
 
     m_timing = f"{morph_report.timing_coverage if morph_report else '0/0'}"
     s_timing = f"{safe_report.timing_coverage if safe_report else '0/0'}"
-    print(f"{'3. Наличие <p:timing> (покрытие)':<36} | {m_timing:<25} | {s_timing:<25} | {'16/16':<8}")
+    print(f"{'3. Наличие <p:timing> (покрытие)':<36} | {m_timing:<25} | {s_timing:<25} | {f'{EXPECTED_SLIDES}/{EXPECTED_SLIDES}':<8}")
 
     m_anims = f"{morph_report.anim_total_count if morph_report else 0} анимаций"
     s_anims = f"{safe_report.anim_total_count if safe_report else 0} анимаций"
-    print(f"{'4. Кинетические эффекты (anim*)':<36} | {m_anims:<25} | {s_anims:<25} | {'>= 16':<8}")
+    print(f"{'4. Кинетические эффекты (anim*)':<36} | {m_anims:<25} | {s_anims:<25} | {f'>= {EXPECTED_SLIDES}':<8}")
 
     m_morph = f"{morph_report.morph_coverage if morph_report else '0/0'} (byObject)"
     s_morph = f"{safe_report.morph_coverage if safe_report else '0/0'} (0 MCE)"
-    print(f"{'5. Непрерывный Morph / MCE':<36} | {m_morph:<25} | {s_morph:<25} | {'15 / 0':<8}")
+    print(f"{'5. Непрерывный Morph / MCE':<36} | {m_morph:<25} | {s_morph:<25} | {f'{EXPECTED_SLIDES-1} / 0':<8}")
 
     m_spid = f"{morph_report.spid_validity_pct if morph_report else 0}% валидных"
     s_spid = f"{safe_report.spid_validity_pct if safe_report else 0}% валидных"
@@ -669,7 +1097,7 @@ def print_comparative_matrix(
     print("-" * 98)
 
     # 2. Slide-by-Slide Comparative Table
-    print("\n[ ПОСЛАЙДОВАЯ ДЕТАЛИЗАЦИЯ И СРАВНЕНИЕ (16 СЦЕН) ]")
+    print(f"\n[ ПОСЛАЙДОВАЯ ДЕТАЛИЗАЦИЯ И СРАВНЕНИЕ ({EXPECTED_SLIDES} СЦЕН) ]")
     print("=" * 98)
     print(
         f"{'#':<3} | {'Сцена':<26} | {'Morph Trans':<14} | {'Safe Trans':<13} | "
@@ -677,7 +1105,7 @@ def print_comparative_matrix(
     )
     print("-" * 98)
 
-    for idx in range(1, 17):
+    for idx in range(1, EXPECTED_SLIDES + 1):
         m_s = morph_report.slides[idx - 1] if (morph_report and len(morph_report.slides) >= idx) else None
         s_s = safe_report.slides[idx - 1] if (safe_report and len(safe_report.slides) >= idx) else None
 
@@ -718,6 +1146,8 @@ def print_comparative_matrix(
         for s in morph_report.slides:
             for err in s.errors:
                 print(f"  * {err}")
+        for err in morph_report.cross_slide_errors:
+            print(f"  * {err}")
 
     if safe_report and safe_report.total_errors > 0:
         has_any_errors = True
@@ -725,11 +1155,20 @@ def print_comparative_matrix(
         for s in safe_report.slides:
             for err in s.errors:
                 print(f"  * {err}")
+        for err in safe_report.cross_slide_errors:
+            print(f"  * {err}")
+
+    parity_errs = verify_cross_edition_parity(morph_report, safe_report)
+    if parity_errs:
+        has_any_errors = True
+        print(f"\n[ОШИБКИ ПАРИТЕТА MORPH <-> SAFECOMPAT ({len(parity_errs)})]:")
+        for err in parity_errs:
+            print(f"  * {err}")
 
     if not has_any_errors:
-        print("\n>>> ВЕРДИКТ МАТРИЦЫ: 100% PASS! ОБЕ ВЕРСИИ ПОЛНОСТЬЮ СООТВЕТСТВУЮТ СТАНДАРТУ ECMA-376 <<<")
+        print("\n>>> ВЕРДИКТ МАТРИЦЫ: 100% PASS! ОБЕ ВЕРСИИ ПОЛНОСТЬЮ СООТВЕТСТВУЮТ СТАНДАРТУ ECMA-376 И MOTION_CONTRACT <<<")
     else:
-        print("\n>>> ВЕРДИКТ МАТРИЦЫ: FAIL! ОБНАРУЖЕНЫ КРИТИЧЕСКИЕ НАРУШЕНИЯ СХЕМЫ ИЛИ АНИМАЦИЙ <<<")
+        print("\n>>> ВЕРДИКТ МАТРИЦЫ: FAIL! ОБНАРУЖЕНЫ КРИТИЧЕСКИЕ НАРУШЕНИЯ СХЕМЫ, АНИМАЦИЙ ИЛИ MOTION_CONTRACT <<<")
 
 
 # ==============================================================================
@@ -806,26 +1245,26 @@ def main() -> None:
     # Dual-file audit
     morph_rep = audit_presentation_file(args.morph, mode="morph") if args.morph.exists() else None
     safe_rep = audit_presentation_file(args.safe, mode="safe_ecma376") if args.safe.exists() else None
+    parity_errs = verify_cross_edition_parity(morph_rep, safe_rep)
+
+    overall_pass = bool(
+        morph_rep and safe_rep and
+        morph_rep.overall_status == "PASS" and
+        safe_rep.overall_status == "PASS" and
+        len(parity_errs) == 0
+    )
 
     if args.json:
         data = {
             "morph_edition": _serialize_report(morph_rep),
             "safe_edition": _serialize_report(safe_rep),
-            "both_pass": bool(
-                morph_rep and safe_rep and
-                morph_rep.overall_status == "PASS" and
-                safe_rep.overall_status == "PASS"
-            ),
+            "parity_errors": parity_errs,
+            "both_pass": overall_pass,
         }
         print(json.dumps(data, indent=2, ensure_ascii=False))
     else:
         print_comparative_matrix(morph_rep, safe_rep, verbose=args.verbose)
 
-    overall_pass = bool(
-        morph_rep and safe_rep and
-        morph_rep.overall_status == "PASS" and
-        safe_rep.overall_status == "PASS"
-    )
     sys.exit(0 if overall_pass else 1)
 
 

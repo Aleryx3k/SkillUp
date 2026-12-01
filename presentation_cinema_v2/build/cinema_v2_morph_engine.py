@@ -7,12 +7,14 @@ Architectural Mission & Compatibility Guarantees:
 1. Dual Compatibility Modes:
    - compat_mode="morph" (Modern PowerPoint 365/2021/2024 + WPS Presentation):
      * Slide 01: Standard ECMA-376 transition (<p:transition spd="med" advClick="1"><p:fade/></p:transition>)
-     * Slides 02–16: <mc:AlternateContent> with:
-         <mc:Choice Requires="p159"> -> <p:transition spd="med" advClick="1"><p159:morph option="byObject"/></p:transition>
-         <mc:Fallback> -> <p:transition spd="med" advClick="1"><p:push dir="l"/></p:transition>
+       without mc:Ignorable="p159" or <mc:AlternateContent>.
+     * Slides 02–15: <mc:AlternateContent> with:
+         <mc:Choice Requires="p159"> -> <p:transition spd="fast" advClick="1"><p159:morph option="byObject"/></p:transition>
+         <mc:Fallback> -> <p:transition spd="fast" advClick="1"><p:fade/></p:transition>
+     * Slide 16: <mc:AlternateContent> with spd="med" and <p:fade/> fallback.
    - compat_mode="safe_ecma376" (100% Strict ECMA-376 Part 1, 0 MCE, zero repair prompts on classroom PCs):
-     * Slide 01: Standard <p:transition spd="med" advClick="1"><p:fade/></p:transition>
-     * Slides 02–16: Standard <p:transition spd="med" advClick="1"><p:push dir="l"/></p:transition> (or wipe/fade)
+     * Slide 01 & 16: Standard <p:transition spd="med" advClick="1"><p:fade/></p:transition>
+     * Slides 02–15: Standard <p:transition spd="fast" advClick="1"><p:fade/></p:transition>
 
 2. Complete Elimination of p14:dur:
    - ALL <p:transition> tags in Choice, Fallback, and standalone transitions use ONLY standard ECMA-376
@@ -174,9 +176,30 @@ def remove_transitions(slide_or_sld: Any) -> None:
 # MORPH TRANSITION GENERATOR & INSERTER (CLEAN ECMA-376, NO p14:dur)
 # ==============================================================================
 
+def _clear_p159_ignorable(sld: etree._Element) -> None:
+    """Remove 'p159' from mc:Ignorable on <p:sld> if present (e.g. Slide 01 / safe mode)."""
+    ign_attr_qname = f"{{{NS_MC}}}Ignorable"
+    if ign_attr_qname in sld.attrib:
+        prefixes = [p for p in sld.attrib[ign_attr_qname].split() if p != "p159"]
+        if prefixes:
+            sld.set(ign_attr_qname, " ".join(prefixes))
+        else:
+            del sld.attrib[ign_attr_qname]
+
+
+def _resolve_fallback_xml(fallback: str = "fade", fallback_dir: Optional[str] = None) -> str:
+    """Resolve fallback transition inner XML; 'fade' or fallback_dir=None always yields <p:fade/> for fade."""
+    if fallback == "fade" or fallback_dir is None:
+        inner = TRANSITION_FALLBACK_MAP.get(fallback, fallback).strip()
+        if not inner.startswith("<"):
+            inner = f"<p:{inner}/>"
+        return inner
+    return f'<p:push dir="{fallback_dir}"/>'
+
+
 def build_morph_alternate_content(
-    spd: str = "med",
-    fallback: str = "push_left",
+    spd: str = "fast",
+    fallback: str = "fade",
     option: str = "byObject",
     adv_click: bool = True,
     fallback_dir: Optional[str] = None,
@@ -185,21 +208,14 @@ def build_morph_alternate_content(
 ) -> etree._Element:
     """
     Build a clean OOXML <mc:AlternateContent> XML element:
-      - Modern Choice: <p:transition spd="med" advClick="1"><p159:morph option="byObject"/></p:transition>
-      - Fallback:      <p:transition spd="med" advClick="1"><p:push dir="l"/></p:transition>
+      - Modern Choice: <p:transition spd="fast" advClick="1"><p159:morph option="byObject"/></p:transition>
+      - Fallback:      <p:transition spd="fast" advClick="1"><p:fade/></p:transition>
 
     NOTE: dur_ms and duration_ms are accepted for backward compatibility, but intentionally
-    ignored: p14:dur is completely omitted from both Choice and Fallback to prevent
-    MCE / XML repair prompts on classroom PCs.
+    ignored: p14:dur and xmlns:p14 are completely omitted from both Choice and Fallback.
     """
     adv_attr = ' advClick="1"' if adv_click else ' advClick="0"'
-
-    if fallback_dir is not None:
-        fallback_xml = f'<p:push dir="{fallback_dir}"/>'
-    else:
-        fallback_xml = TRANSITION_FALLBACK_MAP.get(fallback, fallback).strip()
-        if not fallback_xml.startswith("<"):
-            fallback_xml = f'<p:{fallback_xml}/>'
+    fallback_xml = _resolve_fallback_xml(fallback=fallback, fallback_dir=fallback_dir)
 
     xml_str = f"""<mc:AlternateContent xmlns:mc="{NS_MC}">
   <mc:Choice xmlns:p159="{NS_P159}" Requires="p159">
@@ -219,8 +235,8 @@ def build_morph_alternate_content(
 
 def apply_morph_transition(
     slide: Any,
-    spd: str = "med",
-    fallback: str = "push_left",
+    spd: str = "fast",
+    fallback: str = "fade",
     option: str = "byObject",
     adv_click: bool = True,
     fallback_dir: Optional[str] = None,
@@ -232,13 +248,13 @@ def apply_morph_transition(
     Apply transition to a slide supporting both 'morph' and 'safe_ecma376' modes.
 
     - In 'safe_ecma376' mode:
-      Generates pure standard ECMA-376 <p:transition> with fallback transition (e.g. push_left).
+      Generates pure standard ECMA-376 <p:transition> with fallback transition (default fade).
       NO <mc:AlternateContent> or extension namespaces.
-    
+
     - In 'morph' mode:
       Generates clean <mc:AlternateContent> with <mc:Choice Requires="p159"> and <mc:Fallback>.
       Root <p:sld> receives mc:Ignorable="p159".
-      Zero p14:dur attributes.
+      Zero p14:dur attributes and zero xmlns:p14.
 
     Returns the inserted transition or AlternateContent element.
     """
@@ -247,7 +263,7 @@ def apply_morph_transition(
 
     if compat_mode == "safe_ecma376":
         # Pure ECMA-376 transition without AlternateContent
-        fb_kind = f"push_{fallback_dir}" if fallback_dir else fallback
+        fb_kind = fallback if (fallback == "fade" or fallback_dir is None) else f"push_{fallback_dir}"
         return apply_standard_transition(sld, kind=fb_kind, spd=spd, adv_click=adv_click)
 
     # Otherwise 'morph' mode
@@ -291,10 +307,11 @@ def apply_standard_transition(
     """
     Apply a standard pure ECMA-376 transition (<p:transition>) without AlternateContent.
     Used for Scene 01 (fade entrance) or across all slides in 'safe_ecma376' mode.
-    NO p14:dur attributes.
+    Ensures mc:Ignorable="p159" is NOT present on the slide root and zero p14:dur attributes.
     """
     sld = _get_element(slide)
     remove_transitions(sld)
+    _clear_p159_ignorable(sld)
 
     adv_attr = ' advClick="1"' if adv_click else ' advClick="0"'
 
@@ -321,6 +338,24 @@ def apply_standard_transition(
     return tr_el
 
 
+def apply_fade_transition(
+    slide: Any,
+    spd: str = "med",
+    adv_click: bool = True,
+    dur_ms: Optional[int] = None,
+    duration_ms: Optional[int] = None,
+) -> etree._Element:
+    """Convenience wrapper / compatibility alias for pure ECMA-376 fade transition."""
+    return apply_standard_transition(
+        slide,
+        kind="fade",
+        spd=spd,
+        adv_click=adv_click,
+        dur_ms=dur_ms,
+        duration_ms=duration_ms,
+    )
+
+
 # Backward compatibility alias
 add_slide_transition = apply_standard_transition
 
@@ -333,9 +368,9 @@ def apply_continuous_morph(
     target: Any,
     duration_ms: Optional[int] = None,
     option: str = "byObject",
-    fallback_dir: str = "l",
-    spd: str = "med",
-    fallback: str = "push_left",
+    fallback_dir: Optional[str] = None,
+    spd: str = "fast",
+    fallback: str = "fade",
     dur_ms: Optional[int] = None,
     start_idx: int = 1,
     slide1_kind: str = "fade",
@@ -344,17 +379,17 @@ def apply_continuous_morph(
 ) -> Any:
     """
     Universal Continuous Morph application function for Dual-Build:
-    
+
     Parameters:
       - target: Presentation object (with .slides) or single Slide.
       - compat_mode: 'morph' (PowerPoint 365/2021 + WPS) or 'safe_ecma376' (Pure ECMA-376).
-      - spd: Transition speed ('med', 'fast', 'slow'). Pure ECMA-376 speed attribute.
-      - fallback: Fallback transition for WPS or safe mode (default 'push_left').
+      - spd: Transition speed ('fast', 'med', 'slow'). Pure ECMA-376 speed attribute.
+      - fallback: Fallback transition for WPS or safe mode (default 'fade').
       - option: Morph matching scope ('byObject', 'byWord', 'byChar').
-      - fallback_dir: Push direction ('l', 'r', 'u', 'd').
+      - fallback_dir: Optional push direction ('l', 'r', 'u', 'd'), ignored when fallback='fade'.
       - slide1_kind: Transition for Slide 01 (default 'fade').
       - slide1_spd: Speed for Slide 01 transition (default 'med').
-    
+
     Returns the count of transitions applied (if target is Presentation) or the element.
     """
     # Check if target is a Presentation
@@ -369,12 +404,13 @@ def apply_continuous_morph(
 
         morph_count = 0
         for idx in range(start_idx, len(slides)):
+            slide_spd = "med" if idx == len(slides) - 1 else spd
             apply_morph_transition(
                 slides[idx],
-                spd=spd,
+                spd=slide_spd,
                 fallback=fallback,
                 option=option,
-                fallback_dir=fallback_dir if fallback_dir != "l" else None,
+                fallback_dir=fallback_dir,
                 compat_mode=compat_mode,
             )
             morph_count += 1

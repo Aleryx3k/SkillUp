@@ -1,15 +1,18 @@
 """
 cinema_v2_scenes_p2.py
 ======================
-Сцены 09–16 для SkillUp Cinema v2 (100% ДНК бренда SkillUp, Light/Dark ритм,
-3x Hi-DPI графика, реальные факты проекта и кинематическая хореография).
+Сцены 13–24 для SkillUp Cinema v2 (ГЭК Edition · 24 слайда, номера 13 / 24 – 24 / 24).
+Весь нативный текст строго >= 12.0 pt, координаты x в [0.55", 12.783"], контент y_bottom <= 6.86".
+Чистый автокаскад: 0 click_hint наложений, 0 off-canvas !!morph_*_out фигур.
 """
 
 from __future__ import annotations
 
-from typing import Any, List
+import json
+from typing import Any, Dict, List, Optional, Tuple
 
 from pptx import Presentation
+from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Inches, Pt
@@ -20,517 +23,1042 @@ import cinema_v2_morph_engine as morph
 import cinema_v2_motion as motion
 
 
-# ==============================================================================
-# СЛАЙД 09 (LIGHT): ЧАТ, ОПРОСЫ И НАГРУЗОЧНЫЙ ПРОФИЛЬ WORKERMAN WS
-# ==============================================================================
-
-def build_slide_09(prs: Presentation) -> Any:
-    slide = prs.slides.add_slide(prs.slide_layouts[6])
-    ct.apply_slide_background(slide, dark=False)
-    morph.apply_continuous_morph(slide, fallback="push_left")
-
-    _, hdr_title, _ = ct.add_header(
-        slide, "АКТ 03 · БЛОК 03 · ИНТЕРАКТИВНЫЕ ТЕХНОЛОГИИ",
-        "Интерактивный чат, антифлуд и нагрузочный профиль", 9,
-        dark=False, badge_bg=ct.PINK_SOFT, badge_fg=ct.PINK,
-    )
-
-    # Слева — 3x HD макет живого вебинарного чата и опроса
-    chat_pic = cs.add_picture_fit(
-        slide, ct.HD_DIR / "chat_webinar_hd.png",
-        0.55, 1.34, 6.10, 5.50, name="s09_chat_hd",
-    )
-
-    # Справа — 3 структурные карточки
-    cards_data = [
-        (
-            "Anti-flood & Rate Limiting",
-            "Ограничение: не более 5 сообщений за 10 секунд (AtomicThrottle). "
-            "Автоматическая защита от спам-ботов и срыва трансляций в прямом эфире.",
-            ct.PINK, "shield",
-        ),
-        (
-            "Роли и модерация в реальном времени",
-            "Права преподавателя и модератора: временный мут участника, удаление сообщений, "
-            "выдача права слова (floor) и закрепление ключевых тезисов.",
-            ct.COBALT, "users",
-        ),
-        (
-            "Нагрузочный профиль Workerman WS :5002",
-            "Асинхронный событийный цикл выдерживает до 500 одновременных WebSocket-клиентов "
-            "при потреблении ~85 МБ RAM и медианной задержке доставки P99 < 45 мс.",
-            ct.EMERALD, "activity",
-        ),
-    ]
-    right_shapes: List[Any] = []
-    for idx, (title, desc, col, ico) in enumerate(cards_data):
-        cy = 1.38 + idx * (1.66 + 0.22)
-        c = cs.add_surface_card(slide, 6.88, cy, 5.90, 1.66, dark=False, accent_left=col, radius=0.06, name=f"s09_card_{idx+1}")
-        ib, ip = cs.add_icon_badge(slide, 7.12, cy + 0.24, 0.38, ico, col, name=f"s09_ico_{idx+1}")
-        t = cs.add_textbox(slide, 7.64, cy + 0.20, 4.94, 0.30, title, pt=12.5, bold=True, color=ct.LIGHT_INK, name=f"s09_t_{idx+1}")
-        d = cs.add_textbox(slide, 7.64, cy + 0.56, 4.94, 0.96, desc, pt=10.0, color=ct.LIGHT_MUTED, line_spacing=1.22, name=f"s09_d_{idx+1}")
-        right_shapes.extend([c, ib, t, d])
-        if ip:
-            right_shapes.append(ip)
-
-    slide.notes_slide.notes_text_frame.text = (
-        "[КЛИК 1] Вебинарный чат и опросы работают поверх Workerman WS (:5002). "
-        "Встроен лимит AtomicThrottle (5 сообщ./10с), права модерации и подтверждённая ёмкость 500 онлайн при ~85 МБ RAM и P99 < 45 мс."
-    )
-
-    auto_items = [(hdr_title, "fly_right", 20)]
-    if chat_pic:
-        auto_items.append((chat_pic, "zoom_pop", 60))
-    click1 = [(sh, "fly_left", i * 25) for i, sh in enumerate(right_shapes)]
-    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[click1])
-    return slide
+def _hex_to_rgb(hx: str) -> RGBColor:
+    h = hx.lstrip("#")
+    return RGBColor(int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
 
 
-# ==============================================================================
-# СЛАЙД 10 (LIGHT): QUIZENGINE И СРЕДА УРОКА
-# ==============================================================================
+def _resolve_coord_pt(val: Any, coords: Dict[str, Any]) -> Optional[Tuple[float, float]]:
+    """Нормированная точка (x, y) из числа/словаря или имени узла в webrtc_coords.json."""
+    if isinstance(val, (list, tuple)) and len(val) >= 2:
+        return float(val[0]), float(val[1])
+    if isinstance(val, dict):
+        if "center" in val:
+            return _resolve_coord_pt(val["center"], coords)
+        if "x" in val and "y" in val:
+            return float(val["x"]), float(val["y"])
+    if isinstance(val, str) and val in coords:
+        return _resolve_coord_pt(coords[val], coords)
+    return None
 
-def build_slide_10(prs: Presentation) -> Any:
-    slide = prs.slides.add_slide(prs.slide_layouts[6])
-    ct.apply_slide_background(slide, dark=False)
-    morph.apply_continuous_morph(slide, fallback="push_left")
 
-    _, hdr_title, _ = ct.add_header(
-        slide, "АКТ 03 · БЛОК 03 · ИНТЕРАКТИВНЫЕ ТЕХНОЛОГИИ",
-        "QuizEngine: 4 типа тестирования и среда урока", 10,
-        dark=False, badge_bg=ct.PINK_SOFT, badge_fg=ct.PINK,
-    )
+def _build_webrtc_kinetics(slide: Any, stage_pic: Any) -> Tuple[List[Any], Optional[Any], Optional[Any]]:
+    """Строит кинетику пакетов и пульсов поверх webrtc_stage_hd.png по webrtc_coords.json."""
+    packet_items: List[Any] = []
+    pulse_ring = None
+    live_pulse = None
 
-    # Слева — реальный скриншот экрана урока (/lesson)
-    lesson_card, lesson_pic = cs.add_mockup_frame(
-        slide, 0.55, 1.34, 5.10, 5.52,
-        ct.ASSETS_DIR / "mockup_lesson.png",
-        dark=False,
-        top_title="Экран урока (/lesson)",
-        top_pill=("HLS + QUIZENGINE", ct.COBALT_SOFT, ct.COBALT),
-        border_color=ct.LIGHT_BORDER,
-        name="s10_lesson_showcase",
-    )
+    coords_path = ct.HD_DIR / "webrtc_coords.json"
+    if stage_pic is None or not coords_path.exists():
+        return packet_items, pulse_ring, live_pulse
 
-    # Справа — сетка 2x2 типов тестирования
-    qtypes = [
-        ("SINGLE CHOICE", ct.COBALT_SOFT, ct.COBALT, "Один верный ответ", "Классические тесты для быстрой проверки фактологии и базовых определений."),
-        ("MULTI CHOICE", ct.EMERALD_SOFT, ct.EMERALD, "Множественный выбор", "Комплексный анализ: выбор всех подходящих архитектурных решений."),
-        ("NUMERIC / TEXT", ct.PINK_SOFT, ct.PINK, "Точный ответ / код", "Проверка числовых расчётов, регулярных выражений и сниппетов кода."),
-        ("ORDERING", ct.INDIGO_SOFT, ct.INDIGO, "Упорядочивание", "Выстраивание этапов конвейера CI/CD или шагов шифрования видео."),
-    ]
-    grid_shapes: List[Any] = []
-    for idx, (badge, pbg, pfg, title, desc) in enumerate(qtypes):
-        col_i = idx % 2
-        row_i = idx // 2
-        qx = 5.88 + col_i * (3.34 + 0.22)
-        qy = 1.34 + row_i * (1.82 + 0.20)
-        qc = cs.add_surface_card(slide, qx, qy, 3.34, 1.82, dark=False, radius=0.06, name=f"s10_qt_{idx+1}")
-        qp = cs.add_pill(slide, qx + 0.18, qy + 0.18, 1.36, 0.26, badge, pbg, pfg, pt=8.0, name=f"s10_qp_{idx+1}")
-        qt = cs.add_textbox(slide, qx + 0.18, qy + 0.54, 2.98, 0.30, title, pt=12.0, bold=True, color=ct.LIGHT_INK, name=f"s10_qtit_{idx+1}")
-        qd = cs.add_textbox(slide, qx + 0.18, qy + 0.88, 2.98, 0.80, desc, pt=9.5, color=ct.LIGHT_MUTED, line_spacing=1.20, name=f"s10_qd_{idx+1}")
-        grid_shapes.extend([qc, qp, qt, qd])
+    try:
+        coords: Dict[str, Any] = json.loads(coords_path.read_text(encoding="utf-8"))
+    except Exception:
+        return packet_items, pulse_ring, live_pulse
 
-    # Нижний правый блок серверной защиты тестов
-    anti_cheat = cs.add_surface_card(
-        slide, 5.88, 5.38, 6.90, 1.48, dark=False,
-        border_color=ct.EMERALD, border_pt=1.2, accent_left=ct.EMERALD,
-        radius=0.06, name="s10_anticheat_card",
-    )
-    ac_t = cs.add_textbox(
-        slide, 6.14, 5.54, 6.40, 0.30,
-        "Мгновенная серверная проверка и защита от читерства",
-        pt=12.0, bold=True, color=ct.LIGHT_INK, name="s10_ac_title",
-    )
-    ac_d = cs.add_textbox(
-        slide, 6.14, 5.90, 6.40, 0.80,
-        "Проверка ответов вынесена на сервер в QuizEngine.php. Клиент не получает эталонные ключи в API-ответе; "
-        "повторные попытки и начисление опыта (XP) защищены транзакцией MySQL.",
-        pt=9.8, color=ct.LIGHT_MUTED, line_spacing=1.22, name="s10_ac_desc",
-    )
+    pic_x = stage_pic.left / 914400.0
+    pic_y = stage_pic.top / 914400.0
+    pic_w = stage_pic.width / 914400.0
+    pic_h = stage_pic.height / 914400.0
 
-    slide.notes_slide.notes_text_frame.text = (
-        "[КЛИК 1] Модуль QuizEngine.php поддерживает 4 типа тестов с моментальной серверной проверкой без утечки "
-        "правильных ответов на фронтенд. Всё интегрировано прямо под видеоплеером на странице урока (/lesson)."
-    )
+    hub_pt = _resolve_coord_pt(coords.get("hub_center") or coords.get("hub"), coords)
+    if hub_pt is not None:
+        hcx = pic_x + hub_pt[0] * pic_w
+        hcy = pic_y + hub_pt[1] * pic_h
+        diam_arr = coords.get("hub_ring_diam_norm")
+        ring_d = float(diam_arr[0]) * pic_w if isinstance(diam_arr, (list, tuple)) and diam_arr else 0.10 * pic_w
+        pulse_ring = slide.shapes.add_shape(
+            MSO_SHAPE.OVAL,
+            Inches(hcx - ring_d / 2.0), Inches(hcy - ring_d / 2.0),
+            Inches(ring_d), Inches(ring_d),
+        )
+        pulse_ring.name = "s14_hub_pulse_ring"
+        ct.disable_shadow(pulse_ring)
+        pulse_ring.fill.background()
+        pulse_ring.line.color.rgb = ct.LEMON
+        pulse_ring.line.width = Pt(1.4)
 
-    auto_items = [(hdr_title, "fly_right", 20), (lesson_card, "zoom_pop", 60)]
-    if lesson_pic:
-        auto_items.append((lesson_pic, "fade", 110))
-    click1 = [(sh, "float_up", i * 22) for i, sh in enumerate(grid_shapes)] + [
-        (anti_cheat, "float_up", 300), (ac_t, "fade", 330), (ac_d, "fade", 350),
-    ]
-    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[click1])
-    return slide
+    lx = pic_x + 0.0316 * pic_w
+    ly = pic_y + 0.0702 * pic_h
+    live_pulse = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(lx - 0.07), Inches(ly - 0.07), Inches(0.14), Inches(0.14))
+    live_pulse.name = "s14_live_pulse"
+    ct.disable_shadow(live_pulse)
+    live_pulse.fill.background()
+    live_pulse.line.color.rgb = ct.EMERALD_DARK
+    live_pulse.line.width = Pt(1.2)
+
+    streams = coords.get("streams")
+    if isinstance(streams, dict) and streams:
+        stream_idx = 0
+        for s_key, s_data in streams.items():
+            st_pt = _resolve_coord_pt(s_data.get("start"), coords)
+            en_pt = _resolve_coord_pt(s_data.get("end"), coords)
+            if st_pt is None or en_pt is None:
+                continue
+            sx, sy = pic_x + st_pt[0] * pic_w, pic_y + st_pt[1] * pic_h
+            ex, ey = pic_x + en_pt[0] * pic_w, pic_y + en_pt[1] * pic_h
+            pcol = _hex_to_rgb(s_data.get("color", "#60A5FA"))
+            is_host = "host" in s_key
+            base_delay = 360 if is_host else (640 + stream_idx * 70)
+            n_pass = 3 if is_host else 2
+            if not is_host:
+                stream_idx += 1
+
+            dx_n = (ex - sx) / ct.SLIDE_W
+            dy_n = (ey - sy) / ct.SLIDE_H
+            for p_idx in range(n_pass):
+                dot = cs.add_packet_dot(
+                    slide, ex, ey, size=0.10,
+                    fill_color=pcol, border_color=ct.WHITE,
+                    name=f"s14_pass_{s_key}_{p_idx+1}",
+                )
+                packet_items.append((dot, "packet_pass", base_delay + p_idx * 150, 480, (dx_n, dy_n)))
+
+            for p_idx, samp in enumerate(s_data.get("samples", [])[:2]):
+                sp = _resolve_coord_pt(samp, coords)
+                if sp is None:
+                    continue
+                tx, ty = pic_x + sp[0] * pic_w, pic_y + sp[1] * pic_h
+                dot = cs.add_packet_dot(
+                    slide, tx, ty, size=0.10,
+                    fill_color=pcol, border_color=ct.WHITE,
+                    name=f"s14_pkt_{s_key}_{p_idx+1}",
+                )
+                packet_items.append((dot, "packet_flight", 1120 + p_idx * 110, 460, ((tx - sx) / ct.SLIDE_W, (ty - sy) / ct.SLIDE_H)))
+    else:
+        routes = coords.get("routes")
+        if isinstance(routes, list):
+            for idx, rt in enumerate(routes[:6]):
+                if not isinstance(rt, dict):
+                    continue
+                st_pt = _resolve_coord_pt(rt.get("start") or rt.get("from"), coords)
+                en_pt = _resolve_coord_pt(rt.get("end") or rt.get("to"), coords)
+                if st_pt is None or en_pt is None:
+                    continue
+                sx, sy = pic_x + st_pt[0] * pic_w, pic_y + st_pt[1] * pic_h
+                ex, ey = pic_x + en_pt[0] * pic_w, pic_y + en_pt[1] * pic_h
+                pcol = _hex_to_rgb(rt.get("color", "#FFE45C" if idx else "#60A5FA"))
+                dx_n = (ex - sx) / ct.SLIDE_W
+                dy_n = (ey - sy) / ct.SLIDE_H
+                for p_idx in range(2):
+                    dot = cs.add_packet_dot(
+                        slide, ex, ey, size=0.10,
+                        fill_color=pcol, border_color=ct.WHITE,
+                        name=f"s14_route_{idx+1}_{p_idx+1}",
+                    )
+                    packet_items.append((dot, "packet_pass", 380 + idx * 110 + p_idx * 160, 480, (dx_n, dy_n)))
+
+    return packet_items, pulse_ring, live_pulse
 
 
 # ==============================================================================
-# СЛАЙД 11 (DARK): ЗАЩИТА ДОСТУПА, АККАУНТОВ И ПДН (152-ФЗ + OWASP)
-# ==============================================================================
-
-def build_slide_11(prs: Presentation) -> Any:
-    slide = prs.slides.add_slide(prs.slide_layouts[6])
-    ct.apply_slide_background(slide, dark=True)
-    morph.apply_continuous_morph(slide, fallback="push_left")
-
-    _, hdr_title, _ = ct.add_header(
-        slide, "АКТ 04 · БЛОК 04 · НАДЁЖНОСТЬ И БЕЗОПАСНОСТЬ",
-        "Защита доступа, аккаунтов и персональных данных", 11,
-        dark=True, badge_bg=ct.INDIGO_DARK_SOFT, badge_fg=ct.INDIGO_DARK,
-    )
-
-    sec_cards = [
-        (
-            "ХРАНЕНИЕ В РФ", ct.COBALT_DARK_SOFT, ct.COBALT_LIGHT_TXT, "database", False,
-            "Меры 152-ФЗ (Персональные данные)",
-            "База MySQL и хранилище файлов разворачиваются полностью на сервере заказчика в РФ (self-hosted). "
-            "В публичных эндпоинтах персональные поля скрыты, а критичные действия фиксируются в журнале аудита.",
-        ),
-        (
-            "JWT HS256 + 2FA", ct.LEMON, ct.LEMON_INK, "key", True,
-            "Аутентификация и сессии",
-            "Защита сессий токенами JWT HS256 в HttpOnly-куках и обязательный второй фактор 2FA TOTP "
-            "(Google Authenticator) при входе. Встроены счётчики защиты от брутфорса и автоблокировка.",
-        ),
-        (
-            "LARAVEL POLICIES", ct.EMERALD_DARK_SOFT, ct.EMERALD_DARK, "lock", False,
-            "Ролевая модель и доступ (RBAC)",
-            "Чёткое разделение 3 ролей: студент, преподаватель, администратор. Авторизация проверяется на уровне "
-            "middleware auth:api и доменных политик CourseAccess на каждом из 114 маршрутов.",
-        ),
-        (
-            "A01..A10 МЕРЫ", ct.PINK_DARK_SOFT, ct.PINK_DARK, "shield", False,
-            "Безопасность по OWASP Top 10",
-            "Системная защита от SQL-инъекций (Eloquent ORM), XSS (экранирование шаблонов и PDF), CSRF, "
-            "SSRF (белый список -protocol_whitelist file в ffprobe) и гибкое лимитирование частоты запросов.",
-        ),
-    ]
-
-    grid_shapes: List[Any] = []
-    for idx, (badge, pbg, pfg, ico, ink_ico, title, desc) in enumerate(sec_cards):
-        col_i = idx % 2
-        row_i = idx // 2
-        sx = 0.55 + col_i * (5.98 + 0.27)
-        sy = 1.36 + row_i * (2.64 + 0.24)
-        sc = cs.add_surface_card(slide, sx, sy, 5.98, 2.64, dark=True, radius=0.07, name=f"s11_sec_{idx+1}")
-        sp = cs.add_pill(slide, sx + 0.28, sy + 0.26, 1.56, 0.30, badge, pbg, pfg, pt=8.5, name=f"s11_sp_{idx+1}")
-        ico_bg_col = ct.LEMON if ink_ico else (ct.COBALT_DARK if idx == 0 else (ct.EMERALD if idx == 2 else ct.PINK))
-        ib, ip = cs.add_icon_badge(slide, sx + 5.26, sy + 0.24, 0.42, ico, ico_bg_col, ink_icon=ink_ico, name=f"s11_ico_{idx+1}")
-        st = cs.add_textbox(slide, sx + 0.28, sy + 0.76, 5.38, 0.34, title, pt=14.0, bold=True, color=pfg if not ink_ico else ct.LEMON, name=f"s11_st_{idx+1}")
-        sd = cs.add_textbox(slide, sx + 0.28, sy + 1.18, 5.38, 1.24, desc, pt=10.5, color=ct.DARK_MUTED, line_spacing=1.26, name=f"s11_sd_{idx+1}")
-        grid_shapes.extend([sc, sp, ib, st, sd])
-        if ip:
-            grid_shapes.append(ip)
-
-    slide.notes_slide.notes_text_frame.text = (
-        "[КЛИК 1] Безопасность контура выстроена от фундамента: хранение ПДн на сервере в РФ (152-ФЗ), "
-        "JWT HS256 в HttpOnly-куках + 2FA TOTP, строгие Laravel Policies на каждом API-методе и защита по OWASP Top 10."
-    )
-
-    auto_items = [(hdr_title, "fly_right", 20)] + [(sh, "float_up", 50 + i * 20) for i, sh in enumerate(grid_shapes[:12])]
-    click1 = [(sh, "float_up", i * 20) for i, sh in enumerate(grid_shapes[12:])]
-    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[click1])
-    return slide
-
-
-# ==============================================================================
-# СЛАЙД 12 (LIGHT): МЕДИАКОНВЕЙЕР HLS AES-128, WHISPER AI И FILESTORAGE
-# ==============================================================================
-
-def build_slide_12(prs: Presentation) -> Any:
-    slide = prs.slides.add_slide(prs.slide_layouts[6])
-    ct.apply_slide_background(slide, dark=False)
-    morph.apply_continuous_morph(slide, fallback="push_left")
-
-    _, hdr_title, _ = ct.add_header(
-        slide, "АКТ 04 · БЛОК 04 · НАДЁЖНОСТЬ И БЕЗОПАСНОСТЬ",
-        "Медиаконвейер HLS AES-128, Whisper AI и защита файлов", 12,
-        dark=False, badge_bg=ct.INDIGO_SOFT, badge_fg=ct.INDIGO,
-    )
-
-    # Верхняя 3x HD диаграмма 4 этапов медиаконвейера
-    pipe_pic = cs.add_picture_fit(
-        slide, ct.HD_DIR / "media_pipeline_hd.png",
-        0.55, 1.28, ct.CONTENT_W, 1.98, name="s12_pipeline_hd",
-    )
-
-    # Нижние 2 детальные карточки
-    c_left = cs.add_surface_card(slide, 0.55, 3.44, 5.98, 3.42, dark=False, accent_left=ct.COBALT, radius=0.06, name="s12_left")
-    p_left = cs.add_pill(slide, 0.80, 3.64, 2.75, 0.28, "VIDEOPIPELINE.PHP · HLS + WHISPER", ct.COBALT_SOFT, ct.COBALT, pt=8.0, name="s12_pl")
-    t_left = cs.add_textbox(slide, 0.80, 4.00, 5.45, 0.30, "Конвейер шифрования и субтитров", pt=12.5, bold=True, color=ct.LIGHT_INK, name="s12_tl")
-    b_left = cs.add_bullet_list(slide, 0.80, 4.38, 5.45, 2.34, [
-        "1. Проверка ffprobe: файл до 2 ГБ инспектируется с -protocol_whitelist file против SSRF (откат на mode=original).",
-        "2. Нарезка HLS и AES-128: очередь ProcessVideo режет видео в .ts сегменты и шифрует уникальным ключом video_keys.",
-        "3. Локальный Whisper AI: фоновое задание GenerateSubtitles создаёт транскрипт и субтитры без облачных API.",
-        "4. Защита выдачи: плейлист, ключ /key/{lesson} (TTL 300 с) и сегменты проверяют CourseAccess и HMAC.",
-    ], dark=False, pt=9.5, bullet_color=ct.COBALT, space_after_pt=6.0, name="s12_bl")
-
-    c_right = cs.add_surface_card(slide, 6.80, 3.44, 5.98, 3.42, dark=False, accent_left=ct.PINK, radius=0.06, name="s12_right")
-    p_right = cs.add_pill(slide, 7.05, 3.64, 2.40, 0.28, "FILESTORAGE.PHP · ZERO TRUST", ct.PINK_SOFT, ct.PINK, pt=8.0, name="s12_pr")
-    t_right = cs.add_textbox(slide, 7.05, 4.00, 5.45, 0.30, "Защита от вредоносных загрузок", pt=12.5, bold=True, color=ct.LIGHT_INK, name="s12_tr")
-    b_right = cs.add_bullet_list(slide, 7.05, 4.38, 5.45, 2.34, [
-        "Блокировка расширений: запрещены 25 исполняемых форматов (.php, .phtml, .phar, .exe, .sh, .ps1), двойные (report.php.txt) и .htaccess.",
-        "Инспекция Magic Bytes: сервер не верит MIME из запроса — сканирует первые 512 байт на PHP-теги, ELF, PE, shebang и PHAR.",
-        "Изоляция путей: имя файла генерирует только сервер; хранилище расположено вне public/ в storage/app/files.",
-        "Приватная выдача: скачивание материалов и ДЗ происходит строго по временным HMAC-ссылкам FileLinks (3 ч).",
-    ], dark=False, pt=9.5, bullet_color=ct.PINK, space_after_pt=6.0, name="s12_br")
-
-    slide.notes_slide.notes_text_frame.text = (
-        "[КЛИК 1] Защита видео и файлов построена по принципу Zero Trust: видео шифруется AES-128 в HLS с ключами на 300 секунд, "
-        "субтитры генерирует локальный Whisper, а загружаемые файлы проверяются по первым 512 байтам Magic Bytes."
-    )
-
-    auto_items = [(hdr_title, "fly_right", 20)]
-    if pipe_pic:
-        auto_items.append((pipe_pic, "zoom_pop", 60))
-    auto_items.extend([
-        (c_left, "float_up", 110), (p_left, "fade", 130), (t_left, "fade", 150), (b_left, "float_up", 170),
-    ])
-    click1 = [
-        (c_right, "float_up", 0), (p_right, "fade", 40), (t_right, "fade", 70), (b_right, "float_up", 100),
-    ]
-    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[click1])
-    return slide
-
-
-# ==============================================================================
-# СЛАЙД 13 (LIGHT): СТАНДАРТЫ БЕЗОПАСНОСТИ И КОНТРОЛЬ КАЧЕСТВА (48 ТЕСТОВ)
+# СЦЕНА 13 (LIGHT, 13 / 24): БЛОК 02 — СЕРВЕРНЫЕ PDF-СЕРТИФИКАТЫ И QR-ВЕРИФИКАЦИЯ
 # ==============================================================================
 
 def build_slide_13(prs: Presentation) -> Any:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     ct.apply_slide_background(slide, dark=False)
-    morph.apply_continuous_morph(slide, fallback="push_left")
+    morph.apply_continuous_morph(slide, spd="fast", fallback="fade")
 
     _, hdr_title, _ = ct.add_header(
-        slide, "АКТ 04 · БЛОК 04 · НАДЁЖНОСТЬ И БЕЗОПАСНОСТЬ",
-        "Соответствие стандартам безопасности и контроль качества", 13,
-        dark=False, badge_bg=ct.INDIGO_SOFT, badge_fg=ct.INDIGO,
+        slide, "02 · ПУТЬ СТУДЕНТА",
+        "Серверные PDF-сертификаты и публичная QR-верификация", 13,
+        dark=False, badge_bg=ct.EMERALD_SOFT, badge_fg=ct.EMERALD,
     )
 
-    cols = [
-        {
-            "badge": "ЛОКАЛИЗАЦИЯ В РФ", "pbg": ct.COBALT_SOFT, "pfg": ct.COBALT,
-            "title": "Меры защиты по 152-ФЗ",
-            "rows": [
-                ("Хранение данных в РФ", "База MySQL и файловое хранилище разворачиваются на сервере заказчика без зарубежного SaaS."),
-                ("Технические меры и оговорки", "Свой WebRTC и российские STUN-серверы; для полного комплаенса школа добавляет чекбокс согласия."),
-                ("Минимизация и аудит", "Доступ к ПДн разграничен по ролям, в публичных API поля скрыты, действия пишутся в таблицу Audit."),
-            ],
-        },
-        {
-            "badge": "ВЕБ-БЕЗОПАСНОСТЬ", "pbg": ct.EMERALD_SOFT, "pfg": ct.EMERALD,
-            "title": "OWASP Top 10 · Практика защиты",
-            "rows": [
-                ("A01 · Access Control", "Laravel Policies, проверка CourseAccess и сверка активной роли по БД на каждом API-запросе."),
-                ("A03 / A10 · Injection и SSRF", "ORM Eloquent + FormRequest, экранирование PDF, запрет сети в Dompdf и белый список ffprobe."),
-                ("A05 / A06 · Конфиг и апгрейд", "Лимиты JSON, AtomicThrottle. Baseline PHP 7.4 / Laravel 8 запланирован к апгрейду в Q1–Q2."),
-            ],
-        },
-        {
-            "badge": "КАЧЕСТВО И НАДЁЖНОСТЬ", "pbg": ct.INDIGO_SOFT, "pfg": ct.INDIGO,
-            "title": "Тестирование и CI-конвейер",
-            "rows": [
-                ("48 автотестов PHPUnit", "10 тестовых файлов: 18 Feature-тестов (ApiSmoke, Access, CertificateFlow) и 30 Unit-тестов (Quiz, Files, Hub)."),
-                ("Статический анализ и CI", "Конвейер GitHub Actions (.github/workflows/ci.yml): синтаксис php -l, PHPUnit и PHPStan Level 5."),
-                ("Предсказуемость схемы", "Идемпотентность выпуска дипломов и учёта посещаемости, автосверка БД через skillup:schema-diff."),
-            ],
-        },
+    cert_card, cert_pic = cs.add_mockup_frame(
+        slide, 0.55, 1.28, 5.65, 5.56,
+        ct.HD_DIR / "cert_preview_hd.png",
+        dark=False,
+        caption="Реальный шаблон CertificatePdf (А4 альбомный, DejaVu Sans)",
+        border_color=ct.LIGHT_BORDER,
+        name="s13_cert_card",
+    )
+
+    specs = [
+        (
+            "Условие выпуска",
+            "Выпуск по запросу студента из личного кабинета при достижении 100% прогресса по курсу.",
+            ct.COBALT, "award",
+        ),
+        (
+            "Идемпотентность в БД",
+            "Уникальный индекс «студент + курс» исключает дубликаты при повторном клике; рендер PDF вынесен вне транзакции.",
+            ct.EMERALD, "database",
+        ),
+        (
+            "Безопасный рендеринг PDF",
+            "Dompdf 3.0 с кириллицей DejaVu Sans, экранированием HTML и изолированным рендером без сетевых запросов.",
+            ct.PINK_BADGE, "shield",
+        ),
+        (
+            "Публичная QR-верификация",
+            "Endroid QR кодирует ссылку на страницу проверки подлинности с криптостойким 16-символьным кодом.",
+            ct.INDIGO, "check",
+        ),
     ]
-
-    col_shapes: List[Any] = []
-    for c_idx, c in enumerate(cols):
-        cx = 0.55 + c_idx * (3.91 + 0.25)
-        main_card = cs.add_surface_card(slide, cx, 1.36, 3.91, 5.48, dark=False, accent_top=c["pfg"], radius=0.06, name=f"s13_col_{c_idx+1}")
-        cp = cs.add_pill(slide, cx + 0.20, 1.56, 1.85, 0.26, c["badge"], c["pbg"], c["pfg"], pt=8.0, name=f"s13_cp_{c_idx+1}")
-        ctit = cs.add_textbox(slide, cx + 0.20, 1.92, 3.51, 0.34, c["title"], pt=12.2, bold=True, color=ct.LIGHT_INK, name=f"s13_ct_{c_idx+1}")
-        col_shapes.extend([main_card, cp, ctit])
-
-        for r_idx, (r_title, r_desc) in enumerate(c["rows"]):
-            ry = 2.40 + r_idx * (1.36 + 0.14)
-            rc = cs.add_surface_card(slide, cx + 0.20, ry, 3.51, 1.36, dark=False, fill_color=ct.LIGHT_SOFT, border_color=ct.LIGHT_BORDER, radius=0.07, name=f"s13_r_{c_idx+1}_{r_idx+1}")
-            rt = cs.add_textbox(slide, cx + 0.34, ry + 0.14, 3.23, 0.26, r_title, pt=10.5, bold=True, color=c["pfg"], name=f"s13_rt_{c_idx+1}_{r_idx+1}")
-            rd = cs.add_textbox(slide, cx + 0.34, ry + 0.44, 3.23, 0.80, r_desc, pt=9.2, color=ct.LIGHT_INK, line_spacing=1.18, name=f"s13_rd_{c_idx+1}_{r_idx+1}")
-            col_shapes.extend([rc, rt, rd])
+    spec_groups: List[List[Any]] = []
+    for idx, (title, desc, col, ico) in enumerate(specs):
+        sy = 1.28 + idx * (1.28 + 0.14)
+        sc = cs.add_surface_card(slide, 6.42, sy, 6.36, 1.28, dark=False, accent_left=col, radius=0.06, name=f"s13_spec_{idx+1}")
+        ib, ip = cs.add_icon_badge(slide, 6.64, sy + 0.22, 0.38, ico, col, name=f"s13_ico_{idx+1}")
+        st = cs.add_textbox(slide, 7.16, sy + 0.12, 5.44, 0.34, title, pt=13.0, bold=True, color=ct.LIGHT_INK, name=f"s13_st_{idx+1}")
+        sd = cs.add_textbox(slide, 7.16, sy + 0.48, 5.44, 0.74, desc, pt=12.0, color=ct.LIGHT_MUTED, line_spacing=1.15, name=f"s13_sd_{idx+1}")
+        grp: List[Any] = [sc, ib]
+        if ip is not None:
+            grp.append(ip)
+        grp.extend([st, sd])
+        spec_groups.append(grp)
 
     slide.notes_slide.notes_text_frame.text = (
-        "[КЛИК 1] Инженерная зрелость кода подтверждена 48 автотестами PHPUnit (18 Feature + 30 Unit), "
-        "статическим анализатором PHPStan Level 5 в GitHub Actions CI и строгим аудитом по 152-ФЗ и OWASP Top 10."
+        "Завершаем блок пути студента выпуском серверного PDF-сертификата. При достижении 100% прогресса по курсу "
+        "студент запрашивает сертификат из личного кабинета, и сервер формирует альбомный PDF формата А4 через CertificatePdf. "
+        "Уникальный индекс «студент + курс» в базе данных гарантирует идемпотентность при повторных кликах: дубликаты не создаются, "
+        "а сам рендер вынесен за пределы транзакции БД. Dompdf 3.0 со шрифтом DejaVu Sans поддерживает кириллицу и экранирует ввод, "
+        "сетевые запросы отключены, а Endroid QR кодирует ссылку на публичную страницу проверки подлинности."
     )
 
-    auto_items = [(hdr_title, "fly_right", 20)] + [(sh, "float_up", 40 + i * 14) for i, sh in enumerate(col_shapes[:24])]
-    click1 = [(sh, "float_up", i * 16) for i, sh in enumerate(col_shapes[24:])]
-    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[click1])
+    cert_group: List[Any] = [cert_card] + ([cert_pic] if cert_pic is not None else [])
+    auto_items: List[Any] = [
+        (hdr_title, "fly_right", 0, 280),
+        (cert_group, "fade", 60, 340),
+    ] + [(grp, "fly_left", 90 + i * 80, 320) for i, grp in enumerate(spec_groups)]
+
+    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
     return slide
 
 
 # ==============================================================================
-# СЛАЙД 14 (LIGHT): ЭКОНОМИКА ВНЕДРЕНИЯ И СРОК ОКУПАЕМОСТИ (TCO)
+# СЦЕНА 14 (DARK, 14 / 24): БЛОК 03 — ВСТРОЕННЫЕ WEBRTC-ВЕБИНАРЫ
 # ==============================================================================
 
 def build_slide_14(prs: Presentation) -> Any:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    ct.apply_slide_background(slide, dark=False)
-    morph.apply_continuous_morph(slide, fallback="push_left")
+    ct.apply_slide_background(slide, dark=True)
+    morph.apply_continuous_morph(slide, spd="fast", fallback="fade")
 
     _, hdr_title, _ = ct.add_header(
-        slide, "АКТ 05 · БЛОК 05 · ОКУПАЕМОСТЬ И РАЗВИТИЕ",
-        "Экономика внедрения и срок окупаемости", 14,
-        dark=False, badge_bg=ct.LEMON, badge_fg=ct.LEMON_INK,
+        slide, "03 · ИНТЕРАКТИВНЫЕ ТЕХНОЛОГИИ",
+        "Встроенные WebRTC-вебинары: честная P2P-архитектура", 14,
+        dark=True, badge_bg=ct.PINK_DARK_SOFT, badge_fg=ct.PINK_DARK,
     )
 
-    # 2 чистые белые карточки со светлыми графиками (без дублирования заголовков графиков)
-    tco_card, tco_pic = cs.add_mockup_frame(
-        slide, 0.55, 1.32, 5.98, 3.92,
-        ct.HD_DIR / "chart_tco_light.png",
-        dark=False, border_color=ct.LIGHT_BORDER, name="s14_tco_card",
-    )
-    pay_card, pay_pic = cs.add_mockup_frame(
-        slide, 6.80, 1.32, 5.98, 3.92,
-        ct.HD_DIR / "chart_payback_light.png",
-        dark=False, border_color=ct.LIGHT_BORDER, name="s14_pay_card",
+    stage_pic = cs.add_picture_fit(
+        slide, ct.HD_DIR / "webrtc_stage_hd.png",
+        0.55, 1.24, ct.CONTENT_W, 3.92,
+        name="s14_webrtc_stage_hd",
     )
 
-    # 3 нижние белые KPI-карточки (кликовый reveal, без конфликта с Morph)
+    packet_items, pulse_ring, live_pulse = _build_webrtc_kinetics(slide, stage_pic)
+
     kpis = cs.add_kpi_strip(slide, [
-        {"val": "-82%", "title": "Экономия на инфраструктуре", "desc": "135 тыс. ₽/год вместо ~760 тыс. ₽ за SaaS LMS + ВКС + видео", "color": ct.EMERALD, "tag": "s14_kpi_1"},
-        {"val": "6,7 мес.", "title": "Окупаемость внедрения (TCO)", "desc": "Экономия 625 тыс. ₽/год (~52 тыс./мес.) покрывает старт 350 тыс.", "color": ct.COBALT, "tag": "s14_kpi_2"},
-        {"val": "+257%", "title": "Чистый ROI за 24 месяца", "desc": "Чистый эффект +900 тыс. ₽ за 2 года; эквивалентно ~36 курсам", "color": ct.LEMON_INK, "tag": "s14_kpi_3"},
-    ], y=5.38, h=1.28, dark=False, gap=0.22, morph_tags=False)
-
-    # Примечание модели
-    note = cs.add_textbox(
-        slide, 0.55, 6.74, 12.23, 0.24,
-        "* Расчёт для учебного центра на 150–300 активных студентов (РФ): SaaS 760 тыс. vs SkillUp 135 тыс. ₽/год. Стартовый бюджет внедрения — 350 тыс. ₽.",
-        pt=8.2, color=ct.LIGHT_MUTED, name="s14_footnote",
-    )
+        {
+            "val": "P2P + WS :5002",
+            "title": "Честный медиастек",
+            "desc": "Прямые P2P-потоки (720p/30fps) + JSON-сигналинг",
+            "color": ct.PINK_DARK, "tag": "s14_kpi_1",
+        },
+        {
+            "val": "РФ STUN + TURN",
+            "title": "Прохождение NAT и запись",
+            "desc": "Sipnet / Zadarma, свой TURN, локальная запись .webm",
+            "color": ct.LEMON, "tag": "s14_kpi_2",
+        },
+        {
+            "val": "0 ₽ / мес",
+            "title": "Затрат на лицензии Zoom",
+            "desc": "Без абонплаты; SFU (LiveKit/mediasoup) -> Q2",
+            "color": ct.EMERALD_DARK, "tag": "s14_kpi_3",
+        },
+    ], y=5.30, h=1.54, dark=True, gap=0.22, morph_tags=False)
 
     slide.notes_slide.notes_text_frame.text = (
-        "[КЛИК 1] Финансовое обоснование внедрения для центра на 150–300 студентов: "
-        "стоимость владения падает на 82% (с 760 до 135 тыс. ₽/год), окупаемость наступает на 6,7 месяце, ROI за 24 мес. составляет +257%."
+        "Переходим к третьему блоку — интерактивным технологиям. Встроенные вебинары работают на базе "
+        "webinar-rtc.js и Workerman WS на порту 5002. Важно честно разделить роли: медиапоток передаётся напрямую "
+        "по WebRTC P2P (RTCPeerConnection, камера до 720p и экран до 30 кадров в секунду), а сервер Workerman "
+        "отвечает только за JSON-сигналинг SDP и ICE, присутствие и чат. Используются российские STUN-серверы "
+        "Sipnet и Zadarma, опциональный TURN coturn и локальная запись .webm. Это даёт 0 рублей в месяц затрат "
+        "на лицензии Zoom, а выделенный медиасервер SFU LiveKit или mediasoup вынесен в Q2."
     )
 
-    auto_items = [(hdr_title, "fly_right", 20), (tco_card, "zoom_pop", 60), (pay_card, "zoom_pop", 100)]
-    if tco_pic:
-        auto_items.append((tco_pic, "fade", 110))
-    if pay_pic:
-        auto_items.append((pay_pic, "fade", 140))
-    click1 = [(k, "float_up", i * 50) for i, k in enumerate(kpis)] + [(note, "fade", 180)]
-    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[click1])
+    auto_items: List[Any] = [(hdr_title, "fly_right", 0, 280)]
+    if stage_pic is not None:
+        auto_items.append((stage_pic, "zoom_pop", 40, 340))
+    if pulse_ring is not None:
+        auto_items.append((pulse_ring, "fade", 320, 220))
+        auto_items.append((pulse_ring, "node_pulse", 480, 650, {"scale": 1.08, "repeat_count": 5000}))
+    if live_pulse is not None:
+        auto_items.append((live_pulse, "fade", 320, 220))
+        auto_items.append((live_pulse, "node_pulse", 480, 650, {"scale": 1.25, "repeat_count": 5000}))
+    auto_items.extend(packet_items)
+    auto_items.extend([(k, "float_up", 180 + i * 80, 340) for i, k in enumerate(kpis)])
+
+    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
     return slide
 
 
 # ==============================================================================
-# СЛАЙД 15 (LIGHT): ДОРОЖНАЯ КАРТА РАЗВИТИЯ (12–18 МЕСЯЦЕВ)
+# СЦЕНА 15 (LIGHT, 15 / 24): БЛОК 03 — ЧАТ ВЕБИНАРА, МОДЕРАЦИЯ И НАГРУЗОЧНЫЙ ПРОФИЛЬ
 # ==============================================================================
 
 def build_slide_15(prs: Presentation) -> Any:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     ct.apply_slide_background(slide, dark=False)
-    morph.apply_continuous_morph(slide, fallback="push_left")
+    morph.apply_continuous_morph(slide, spd="fast", fallback="fade")
 
     _, hdr_title, _ = ct.add_header(
-        slide, "АКТ 05 · БЛОК 05 · ОКУПАЕМОСТЬ И РАЗВИТИЕ",
-        "Дорожная карта развития платформы (12–18 месяцев)", 15,
-        dark=False, badge_bg=ct.LEMON, badge_fg=ct.LEMON_INK,
+        slide, "03 · ИНТЕРАКТИВНЫЕ ТЕХНОЛОГИИ",
+        "Чат вебинара, модерация и нагрузочный профиль", 15,
+        dark=False, badge_bg=ct.PINK_SOFT, badge_fg=ct.PINK_BADGE,
     )
 
-    quarters = [
+    chat_frame_card, chat_pic = cs.add_mockup_frame(
+        slide, 0.55, 1.28, 7.10, 4.28,
+        ct.HD_DIR / "chat_webinar_hd.png",
+        dark=False,
+        top_title="Реальный экран вебинар-комнаты и чата",
+        top_pill=("WS :5002 · ОНЛАЙН", ct.PINK_SOFT, ct.PINK_BADGE),
+        border_color=ct.LIGHT_BORDER,
+        name="s15_chat_frame",
+    )
+
+    lb_card = cs.add_surface_card(
+        slide, 0.55, 5.70, 7.10, 1.14, dark=False,
+        accent_left=ct.COBALT, radius=0.06, name="s15_live_bar",
+    )
+    lb_t = cs.add_textbox(
+        slide, 0.78, 5.80, 6.66, 0.32,
+        "Реальный интерфейс вебинара в Open Server",
+        pt=13.0, bold=True, color=ct.LIGHT_INK, name="s15_lb_t",
+    )
+    lb_p1 = cs.add_pill(
+        slide, 0.78, 6.24, 2.05, 0.40,
+        "WebRTC · Онлайн", ct.EMERALD_SOFT, ct.EMERALD,
+        pt=12.0, auto_w=False, name="s15_lb_p1",
+    )
+    lb_p2 = cs.add_pill(
+        slide, 2.95, 6.24, 1.95, 0.40,
+        "Чат WS :5002", ct.PINK_SOFT, ct.PINK_BADGE,
+        pt=12.0, auto_w=False, name="s15_lb_p2",
+    )
+    lb_p3 = cs.add_pill(
+        slide, 5.02, 6.24, 2.42, 0.40,
+        "Запись и отчёт", ct.COBALT_SOFT, ct.COBALT,
+        pt=12.0, auto_w=False, name="s15_lb_p3",
+    )
+
+    cards_data = [
         (
-            "Q1 · 1–3 МЕС", ct.COBALT_SOFT, ct.COBALT, "Стабилизация и рост",
-            [
-                "Апгрейд стека: PHP 8.2 + Laravel 11 + PostgreSQL 16 (опционально)",
-                "Redis 7 для очередей, кэша и веб-сокетов Workerman",
-                "Поддержка внешнего S3-хранилища для видеолекций",
-            ],
+            "Антифлуд: 6 сообщ. / 10 с",
+            "В WebinarHub действует лимит в памяти (7-е сообщение за 10 с блокируется). "
+            "На HTTP API — AtomicThrottle (429).",
+            ct.PINK_BADGE, "shield",
         ),
         (
-            "Q2 · 4–6 МЕС", ct.EMERALD_SOFT, ct.EMERALD, "Медиасервер и связь",
-            [
-                "Масштабирование WebRTC SFU до 1000 участников онлайн",
-                "Адаптивный битрейт (ABR) для стабильной работы в слабых сетях",
-                "Интерактивная доска для совместного рисования на вебинаре",
-            ],
+            "Модерация и опросы",
+            "Права ведущего: мут, бан, удаление сообщений, выдача слова в эфире. "
+            "Живые опросы (3 варианта) по REST API.",
+            ct.COBALT, "users",
         ),
         (
-            "Q3 · 7–12 МЕС", ct.PINK_SOFT, ct.PINK, "Монетизация и комплаенс",
-            [
-                "Интеграция приёма оплат: СБП, ЮKassa, Т-Банк",
-                "Автогенерация оферт и чекбоксов согласий по 152-ФЗ",
-                "Офлайн-PWA и мобильное приложение для студентов",
-            ],
-        ),
-        (
-            "Q4 · 13–18 МЕС", ct.LEMON, ct.LEMON_INK, "Интеллектуальные сервисы",
-            [
-                "AI-тьютор для помощи по материалам на базе локальной LLM",
-                "Суммаризация вебинаров по транскрипции Whisper AI",
-                "Предиктивная аналитика риска отчисления студентов",
-            ],
+            "Профиль нагрузки (ChatBench)",
+            "ChatBench проверяет хаб на 500 виртуальных сессиях. "
+            "На Windows ~255 сокетов; на Linux снимается событийным циклом.",
+            ct.EMERALD, "activity",
         ),
     ]
-
-    q_shapes: List[Any] = []
-    for idx, (qtag, pbg, pfg, qtitle, qitems) in enumerate(quarters):
-        qx = 0.55 + idx * (2.91 + 0.197)
-        qc = cs.add_surface_card(slide, qx, 1.36, 2.91, 4.54, dark=False, accent_top=ct.LEMON if idx == 3 else pfg, radius=0.06, name=f"s15_q_{idx+1}")
-        qp = cs.add_pill(slide, qx + 0.18, 1.54, 1.44, 0.28, qtag, pbg, pfg, pt=8.5, auto_w=False, name=f"s15_qp_{idx+1}")
-        qt = cs.add_textbox(slide, qx + 0.18, 1.90, 2.55, 0.44, qtitle, pt=11.0, bold=True, color=ct.LIGHT_INK, name=f"s15_qt_{idx+1}")
-        q_shapes.extend([qc, qp, qt])
-
-        for m_idx, item_txt in enumerate(qitems):
-            my = 2.42 + m_idx * (1.02 + 0.14)
-            mc = cs.add_surface_card(slide, qx + 0.18, my, 2.55, 1.02, dark=False, fill_color=ct.LIGHT_SOFT, border_color=ct.LIGHT_BORDER, radius=0.07, name=f"s15_m_{idx+1}_{m_idx+1}")
-            mt = cs.add_textbox(slide, qx + 0.30, my + 0.16, 2.31, 0.72, f"•  {item_txt}", pt=9.2, color=ct.LIGHT_INK, line_spacing=1.18, name=f"s15_mt_{idx+1}_{m_idx+1}")
-            q_shapes.extend([mc, mt])
-
-    # Нижняя плашка инженерного задела (на уровне архитектурной преемственности)
-    res_card = cs.add_surface_card(
-        slide, 0.55, 6.08, 12.23, 0.76, dark=False,
-        fill_color=ct.COBALT_SOFT, border_color=ct.COBALT, border_pt=1.1,
-        radius=0.08, name="s15_reserve_card",
-    )
-    res_pill = cs.add_pill(slide, 0.76, 6.31, 1.95, 0.30, "ИНЖЕНЕРНЫЙ ЗАДЕЛ", ct.COBALT, ct.WHITE, pt=8.2, name="s15_res_pill")
-    res_txt = cs.add_textbox(
-        slide, 2.88, 6.22, 9.68, 0.48,
-        "Задел в коде уже заложен: драйвер FileStorage готов к S3, транскрибация Whisper работает в GenerateSubtitles, схема масштабирования WebinarHub спроектирована.",
-        pt=10.0, bold=True, color=ct.LIGHT_INK, name="s15_res_txt",
-    )
+    card_groups: List[List[Any]] = []
+    for idx, (title, desc, col, ico) in enumerate(cards_data):
+        cy = 1.28 + idx * (1.74 + 0.16)
+        c = cs.add_surface_card(slide, 7.85, cy, 4.93, 1.74, dark=False, accent_left=col, radius=0.06, name=f"s15_card_{idx+1}")
+        ib, ip = cs.add_icon_badge(slide, 8.06, cy + 0.20, 0.38, ico, col, name=f"s15_ico_{idx+1}")
+        t = cs.add_textbox(slide, 8.56, cy + 0.12, 4.06, 0.34, title, pt=13.0, bold=True, color=ct.LIGHT_INK, name=f"s15_t_{idx+1}")
+        d = cs.add_textbox(slide, 8.56, cy + 0.48, 4.06, 1.18, desc, pt=12.0, color=ct.LIGHT_MUTED, line_spacing=1.14, name=f"s15_d_{idx+1}")
+        grp: List[Any] = [c, ib]
+        if ip:
+            grp.append(ip)
+        grp.extend([t, d])
+        card_groups.append(grp)
 
     slide.notes_slide.notes_text_frame.text = (
-        "[КЛИК 1] Чёткая дорожная карта на 12–18 месяцев: в Q1 переводим стек на PHP 8.2 / Laravel 11 / Redis и S3, "
-        "далее расширяем SFU до 1000 слушателей, подключаем СБП/ЮKassa и локального AI-тьютора на базе уже работающего Whisper."
+        "На слайде представлен реальный экран вебинарной комнаты и чата в Open Server: слева — встроенный "
+        "WebRTC-плеер в статусе подключения и управления эфиром, справа — чат вебинара в реальном времени "
+        "на порту 5002 (WebinarHub). От флуда защищает лимит в памяти (6 сообщений за 10 секунд, 7-е блокируется), "
+        "а на HTTP-маршрутах работает AtomicThrottle с кодом 429. Доступны модерация (мут, бан, удаление сообщений, "
+        "выдача слова в эфире) и живые опросы через REST API. Профиль нагрузки проверен утилитой ChatBench на 500 виртуальных сессиях."
     )
 
-    auto_items = [(hdr_title, "fly_right", 20)] + [(sh, "float_up", 40 + i * 14) for i, sh in enumerate(q_shapes[:18])]
-    click1 = [(sh, "float_up", i * 14) for i, sh in enumerate(q_shapes[18:])] + [
-        (res_card, "float_up", 280), (res_pill, "zoom_pop", 310), (res_txt, "fade", 330),
-    ]
-    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[click1])
+    chat_group: List[Any] = [chat_frame_card] + ([chat_pic] if chat_pic is not None else [])
+    auto_items: List[Any] = [
+        (hdr_title, "fly_right", 0, 280),
+        (chat_group, "fade", 50, 340),
+        ([lb_card, lb_t, lb_p1, lb_p2, lb_p3], "float_up", 110, 300),
+    ] + [(grp, "fly_left", 120 + idx * 85, 320) for idx, grp in enumerate(card_groups)]
+
+    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
     return slide
 
 
 # ==============================================================================
-# СЛАЙД 16 (DARK): ИТОГИ ЗАЩИТЫ ПРОЕКТА
+# СЦЕНА 16 (DARK, 16 / 24): БЛОК 03 — QUIZENGINE И ЗАЩИЩЁННЫЙ УРОК HLS
 # ==============================================================================
 
 def build_slide_16(prs: Presentation) -> Any:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     ct.apply_slide_background(slide, dark=True)
-    morph.apply_continuous_morph(slide, fallback="push_left")
+    morph.apply_continuous_morph(slide, spd="fast", fallback="fade")
 
-    # Логотип Skill + Lemon Up слева сверху (ровно по левой направляющей 0.55")
-    ct.add_brand_logo(slide, x=0.55, y=0.40, dark=True, morph=True, scale=1.25, align_left=True)
-
-    # Пилл справа сверху
-    cs.add_pill(
-        slide, 10.30, 0.42, 2.48, 0.32,
-        "ИТОГИ ЗАЩИТЫ ПРОЕКТА",
-        ct.COBALT_DARK_SOFT, ct.COBALT_LIGHT_TXT, pt=8.5, auto_w=False, name="!!act_badge",
+    _, hdr_title, _ = ct.add_header(
+        slide, "03 · ИНТЕРАКТИВНЫЕ ТЕХНОЛОГИИ",
+        "QuizEngine и защищённый урок HLS с водяным знаком", 16,
+        dark=True, badge_bg=ct.PINK_DARK_SOFT, badge_fg=ct.PINK_DARK,
     )
 
-    tb_title = slide.shapes.add_textbox(Inches(0.55), Inches(1.00), Inches(12.20), Inches(1.22))
-    tb_title.name = "s16_hero_title"
+    lesson_card, lesson_pic = cs.add_mockup_frame(
+        slide, 0.55, 1.26, 6.45, 4.04,
+        ct.ASSETS_DIR / "mockup_lesson.png",
+        dark=True,
+        top_title="Урок · Полный плеер HLS",
+        top_pill=("ВОДЯНОЙ ЗНАК", ct.PINK_DARK_SOFT, ct.PINK_DARK),
+        caption="Плеер HLS с водяным знаком студента и сайдбаром",
+        border_color=ct.COBALT_DARK,
+        name="s16_lesson_showcase",
+    )
+
+    quiz_card, quiz_pic = cs.add_mockup_frame(
+        slide, 7.22, 1.26, 5.56, 4.04,
+        ct.HD_DIR / "quiz_engine_hd.png",
+        dark=True,
+        top_title="QuizEngine · 4 типа",
+        top_pill=("НА СЕРВЕРЕ", ct.EMERALD_DARK_SOFT, ct.EMERALD_DARK),
+        caption="4 режима: выбор, множественный, пары, текст",
+        border_color=ct.DARK_BORDER,
+        name="s16_quiz_showcase",
+    )
+
+    anti_cheat = cs.add_surface_card(
+        slide, 0.55, 5.42, ct.CONTENT_W, 1.42, dark=True,
+        border_color=ct.EMERALD_DARK, border_pt=1.2, accent_left=ct.EMERALD_DARK,
+        radius=0.06, name="s16_anticheat_card",
+    )
+    ac_t = cs.add_textbox(
+        slide, 0.84, 5.52, 11.70, 0.34,
+        "4 реальных типа проверки в QuizEngine и защита от читерства",
+        pt=13.5, bold=True, color=ct.DARK_INK, name="s16_ac_title",
+    )
+    ac_d = cs.add_textbox(
+        slide, 0.84, 5.90, 11.70, 0.86,
+        "Одиночный и множественный выбор (строгое совпадение), сопоставление пар с защищёнными HMAC-ключами "
+        "и открытый текстовый ответ (с очисткой пробелов и учётом регистра). Проверка идёт на сервере; XP защищено транзакцией MySQL.",
+        pt=12.0, color=ct.DARK_MUTED, line_spacing=1.15, name="s16_ac_desc",
+    )
+
+    slide.notes_slide.notes_text_frame.text = (
+        "На странице урока объединены два ключевых модуля: защищённый HLS-плеер и движок тестирования QuizEngine.php. "
+        "На скриншоте реального интерфейса виден полный плеер с левым сайдбаром и динамическим клиентским водяным знаком "
+        "с ФИО и почтой студента поверх видео. Справа показана схема четырёх реализованных типов вопросов: SINGLE_CHOICE, "
+        "MULTIPLE_CHOICE, MATCHING с непрозрачными HMAC-идентификаторами пар и OPEN_ANSWER с нормализацией trim и флагом "
+        "caseSensitive. Эталонные ответы не отдаются клиенту, а баллы и опыт XP фиксируются в транзакции MySQL."
+    )
+
+    lesson_group = [lesson_card] + ([lesson_pic] if lesson_pic else [])
+    quiz_group = [quiz_card] + ([quiz_pic] if quiz_pic else [])
+    auto_items = [
+        (hdr_title, "fly_right", 0, 280),
+        (lesson_group, "fade", 60, 340),
+        (quiz_group, "float_up", 130, 340),
+        ([anti_cheat, ac_t, ac_d], "float_up", 220, 320),
+    ]
+    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
+    return slide
+
+
+# ==============================================================================
+# СЦЕНА 17 (LIGHT, 17 / 24): БЛОК 04 — ЗАЩИТА ДОСТУПА, АККАУНТОВ И OWASP
+# ==============================================================================
+
+def build_slide_17(prs: Presentation) -> Any:
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    ct.apply_slide_background(slide, dark=False)
+    morph.apply_continuous_morph(slide, spd="fast", fallback="fade")
+
+    _, hdr_title, _ = ct.add_header(
+        slide, "04 · НАДЁЖНОСТЬ И БЕЗОПАСНОСТЬ",
+        "Защита доступа, аккаунтов и прикладной контур OWASP", 17,
+        dark=False, badge_bg=ct.INDIGO_SOFT, badge_fg=ct.INDIGO,
+    )
+
+    sec_cards = [
+        (
+            "JWT BEARER + 2FA", ct.COBALT_SOFT, ct.COBALT, "key",
+            "Аутентификация и сессии",
+            "Токен JWT (HS256, 7 дн.) передаётся в заголовке запроса (не в cookie). "
+            "2FA TOTP хранит секрет зашифрованным с одноразовым шагом входа; от брутфорса — AtomicThrottle (429).",
+        ),
+        (
+            "4 POLICIES · RBAC", ct.EMERALD_SOFT, ct.EMERALD, "lock",
+            "Ролевая модель и 126 маршрутов",
+            "Роли STUDENT, TEACHER и ADMIN сверяются по базе данных на каждом запросе. "
+            "4 политики Laravel (курсы, уроки, вебинары, задания) контролируют 126 маршрутов API.",
+        ),
+        (
+            "OWASP A01 / A03 / A07 / A10", ct.PINK_SOFT, ct.PINK_BADGE, "shield",
+            "Прикладной контур и апгрейд A06",
+            "Закрыты A01 (политики доступа), A03 (параметризованный PDO, экранирование PDF), A07 (JWT/2FA/429), A10 (фильтр протоколов ffprobe). "
+            "PHP 7.4 выбран под Open Server 5.4.3; апгрейд A06 — в Q1.",
+        ),
+        (
+            "152-ФЗ · РФ СЕРВЕР", ct.INDIGO_SOFT, ct.INDIGO, "database",
+            "Локализация ПДн и согласие",
+            "MySQL, файлы и WebRTC/STUN размещаются на собственном сервере в РФ; публичные API не раскрывают ПДн, "
+            "действия фиксируются в аудите. Явный чекбокс согласия по 152-ФЗ при регистрации добавляется в Q1.",
+        ),
+    ]
+
+    card_groups: List[List[Any]] = []
+    ico_rings: List[Any] = []
+    for idx, (badge, pbg, pfg, ico, title, desc) in enumerate(sec_cards):
+        col_i = idx % 2
+        row_i = idx // 2
+        sx = 0.55 + col_i * (5.98 + 0.27)
+        sy = 1.28 + row_i * (2.68 + 0.18)
+        sc = cs.add_surface_card(slide, sx, sy, 5.98, 2.68, dark=False, accent_left=pfg, radius=0.07, name=f"s17_sec_{idx+1}")
+        sp = cs.add_pill(slide, sx + 0.26, sy + 0.18, 2.10, 0.34, badge, pbg, pfg, pt=12.0, name=f"s17_sp_{idx+1}")
+        ib, ip = cs.add_icon_badge(slide, sx + 5.26, sy + 0.16, 0.42, ico, pfg, name=f"s17_ico_{idx+1}")
+
+        ring = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(sx + 5.21), Inches(sy + 0.11), Inches(0.52), Inches(0.52))
+        ring.name = f"s17_ring_{idx+1}"
+        ct.disable_shadow(ring)
+        ring.fill.background()
+        ring.line.color.rgb = pfg
+        ring.line.width = Pt(1.2)
+        ico_rings.append(ring)
+
+        st = cs.add_textbox(slide, sx + 0.26, sy + 0.64, 5.44, 0.34, title, pt=14.0, bold=True, color=ct.LIGHT_INK, name=f"s17_st_{idx+1}")
+        sd = cs.add_textbox(slide, sx + 0.26, sy + 1.04, 5.44, 1.50, desc, pt=12.0, color=ct.LIGHT_MUTED, line_spacing=1.18, name=f"s17_sd_{idx+1}")
+        grp: List[Any] = [sc, sp, ib]
+        if ip:
+            grp.append(ip)
+        grp.extend([st, sd])
+        card_groups.append(grp)
+
+    slide.notes_slide.notes_text_frame.text = (
+        "Открываем четвёртый блок — надёжность и безопасность. Авторизация построена на JwtAuthenticate: токен HS256 "
+        "со сроком жизни 7 дней передаётся в заголовке Authorization: Bearer и проверяется middleware jwt, а роль "
+        "сверяется по БД на каждом запросе. 2FA TOTP шифрует секрет через APP_KEY с токеном pending2fa, от перебора "
+        "защищает AtomicThrottle с кодом 429. Закрыты прикладные категории OWASP A01, A03, A07 и A10; выбор PHP 7.4 "
+        "обоснован учебным стендом Open Server 5.4.3, а апгрейд A06 до PHP 8.2 и чекбокс согласия 152-ФЗ при регистрации запланированы на Q1."
+    )
+
+    auto_items: List[Any] = [(hdr_title, "fly_right", 0, 280)] + [
+        (grp, "float_up", 60 + i * 75, 320) for i, grp in enumerate(card_groups)
+    ]
+    for i, r in enumerate(ico_rings):
+        auto_items.append((r, "fade", 280 + i * 60, 220))
+        auto_items.append((r, "node_pulse", 440 + i * 60, 680, {"scale": 1.14, "repeat_count": 3000}))
+
+    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
+    return slide
+
+
+# ==============================================================================
+# СЦЕНА 18 (DARK, 18 / 24): БЛОК 04 — МЕДИАКОНВЕЙЕР HLS AES-128, WATERMARK И WHISPER
+# ==============================================================================
+
+def build_slide_18(prs: Presentation) -> Any:
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    ct.apply_slide_background(slide, dark=True)
+    morph.apply_continuous_morph(slide, spd="fast", fallback="fade")
+
+    _, hdr_title, _ = ct.add_header(
+        slide, "04 · НАДЁЖНОСТЬ И БЕЗОПАСНОСТЬ",
+        "Медиаконвейер HLS AES-128, водяной знак и Whisper AI", 18,
+        dark=True, badge_bg=ct.INDIGO_DARK_SOFT, badge_fg=ct.INDIGO_DARK,
+    )
+
+    pipe_pic = cs.add_picture_fit(
+        slide, ct.HD_DIR / "media_pipeline_hd.png",
+        0.55, 1.24, ct.CONTENT_W, 1.86, name="s18_pipeline_hd",
+    )
+
+    pipe_kinetics: List[Any] = []
+    if pipe_pic is not None:
+        px = pipe_pic.left / 914400.0
+        py = pipe_pic.top / 914400.0
+        pw = pipe_pic.width / 914400.0
+        ph = pipe_pic.height / 914400.0
+
+        arrows = [
+            (0.234, 0.2475, 0.50, ct.COBALT_LIGHT_TXT, "a1"),
+            (0.486, 0.5000, 0.50, ct.INDIGO_DARK, "a2"),
+            (0.739, 0.7525, 0.50, ct.PINK_DARK, "a3"),
+        ]
+        for idx, (x0_n, mx_n, y_n, col, tag) in enumerate(arrows):
+            sx = px + x0_n * pw
+            mx = px + mx_n * pw
+            cy = py + y_n * ph
+            dx_n = (mx - sx) / ct.SLIDE_W
+            dot_c = cs.add_packet_dot(slide, mx, cy, size=0.10, fill_color=col, border_color=ct.WHITE, name=f"s18_pkt_{tag}")
+            pipe_kinetics.append((dot_c, "packet_flight", 420 + idx * 180, 420, (dx_n, 0.0)))
+
+    steps_det = [
+        (
+            "1. Инспекция ffprobe и откат",
+            "VideoPipeline проверяет видеофайл через ffprobe с белым списком локальных протоколов против SSRF. "
+            "Без FFmpeg срабатывает мягкий откат на исходное видео.",
+            ct.COBALT_LIGHT_TXT, "terminal",
+        ),
+        (
+            "2. Нарезка HLS AES-128-CBC",
+            "Фоновая очередь нарезает ролик на .ts-сегменты и шифрует AES-128-CBC; "
+            "ключ из базы выдаётся по HMAC-подписи на 300 секунд.",
+            ct.INDIGO_DARK, "lock",
+        ),
+        (
+            "3. Динамический водяной знак",
+            "React-плеер выводит клиентский водяной знак (ФИО · email) поверх видео. "
+            "Честная роль: защита от бытового копирования и прямых ссылок (не Widevine DRM).",
+            ct.PINK_DARK, "shield",
+        ),
+        (
+            "4. Локальный Whisper + фоллбэк .vtt",
+            "Фоновая задача запускает локальную утилиту Whisper на сервере; "
+            "при её отсутствии доступна ручная загрузка субтитров .vtt.",
+            ct.EMERALD_DARK, "mic",
+        ),
+    ]
+
+    det_groups: List[List[Any]] = []
+    for i, (st, sd, col, ico) in enumerate(steps_det):
+        ci = i % 2
+        ri = i // 2
+        bx = 0.55 + ci * (5.98 + 0.27)
+        by = 3.24 + ri * (1.72 + 0.16)
+        bc = cs.add_surface_card(slide, bx, by, 5.98, 1.72, dark=True, accent_left=col, radius=0.06, name=f"s18_sb_{i+1}")
+        ib, ip = cs.add_icon_badge(slide, bx + 0.22, by + 0.16, 0.36, ico, col, ink_icon=(col == ct.LEMON), name=f"s18_ico_{i+1}")
+        bt = cs.add_textbox(slide, bx + 0.70, by + 0.14, 5.06, 0.34, st, pt=13.0, bold=True, color=col, name=f"s18_st_{i+1}")
+        bd = cs.add_textbox(slide, bx + 0.22, by + 0.54, 5.54, 1.08, sd, pt=12.0, color=ct.DARK_MUTED, line_spacing=1.15, name=f"s18_sd_{i+1}")
+        grp: List[Any] = [bc, ib]
+        if ip:
+            grp.append(ip)
+        grp.extend([bt, bd])
+        det_groups.append(grp)
+
+    slide.notes_slide.notes_text_frame.text = (
+        "Защита видеоконтента в VideoPipeline.php выстроена в четыре шага без скрытых оговорок. Сначала ffprobe "
+        "с белым списком протоколов -protocol_whitelist file инспектирует файл и защищает от SSRF, а без ffmpeg "
+        "платформа мягко откатывается на mode=original. Далее ProcessVideo нарезает HLS и шифрует сегменты AES-128-CBC "
+        "с ключом на 300 секунд. Поверх плеера выводится клиентский динамический водяной знак студента против бытового "
+        "копирования, а GenerateSubtitles запускает внешний CLI whisper с фоллбэком на ручную загрузку субтитров .vtt."
+    )
+
+    auto_items: List[Any] = [(hdr_title, "fly_right", 0, 280)]
+    if pipe_pic:
+        auto_items.append((pipe_pic, "zoom_pop", 50, 340))
+    auto_items.extend(pipe_kinetics)
+    auto_items.extend([(grp, "float_up", 140 + i * 75, 320) for i, grp in enumerate(det_groups)])
+
+    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
+    return slide
+
+
+# ==============================================================================
+# СЦЕНА 19 (LIGHT, 19 / 24): БЛОК 04 — ZERO TRUST ФАЙЛОВОЕ ХРАНИЛИЩЕ
+# ==============================================================================
+
+def build_slide_19(prs: Presentation) -> Any:
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    ct.apply_slide_background(slide, dark=False)
+    morph.apply_continuous_morph(slide, spd="fast", fallback="fade")
+
+    _, hdr_title, _ = ct.add_header(
+        slide, "04 · НАДЁЖНОСТЬ И БЕЗОПАСНОСТЬ",
+        "Zero Trust файловое хранилище (FileStorage)", 19,
+        dark=False, badge_bg=ct.INDIGO_SOFT, badge_fg=ct.INDIGO,
+    )
+
+    rules = [
+        (
+            "РАСШИРЕНИЯ И КОНФИГИ", "Блокировка опасных форматов",
+            "Запрещены исполняемые файлы (.php, .phtml, .phar, .exe, .sh), двойные расширения (shell.php.jpg) и конфиги (.htaccess, .user.ini, web.config).",
+            ct.PINK_BADGE, ct.PINK_SOFT, "shield",
+        ),
+        (
+            "MAGIC BYTES · 512 Б", "Инспекция первых 512 байт",
+            "Сервер не доверяет клиентскому MIME-типу: анализирует сигнатуры PHP-тегов, ELF, PE (MZ), shebang (#!) и PHAR в заголовке файла.",
+            ct.COBALT, ct.COBALT_SOFT, "file-check",
+        ),
+        (
+            "ИЗОЛЯЦИЯ ХРАНИЛИЩА", "Вне публичной папки и переход на S3",
+            "Файлы переименовываются на сервере и лежат вне публичного каталога на локальном диске (PHP 7.4). Подключение S3 — после апгрейда PHP 8.2 в Q1.",
+            ct.INDIGO, ct.INDIGO_SOFT, "lock",
+        ),
+        (
+            "HMAC-ССЫЛКИ · TTL 3 Ч", "Временная выдача материалов",
+            "Скачивание учебных материалов и домашних заданий выполняется строго по подписанным HMAC-ссылкам со сроком действия 3 часа.",
+            ct.EMERALD, ct.EMERALD_SOFT, "key",
+        ),
+    ]
+    rule_groups: List[List[Any]] = []
+    for idx, (badge, title, desc, col, pbg, ico) in enumerate(rules):
+        ci = idx % 2
+        ri = idx // 2
+        rx = 0.55 + ci * (5.98 + 0.27)
+        ry = 1.28 + ri * (2.14 + 0.18)
+        rc = cs.add_surface_card(slide, rx, ry, 5.98, 2.14, dark=False, accent_left=col, radius=0.06, name=f"s19_rule_{idx+1}")
+        rp = cs.add_pill(slide, rx + 0.24, ry + 0.16, 2.10, 0.34, badge, pbg, col, pt=12.0, name=f"s19_rp_{idx+1}")
+        ib, ip = cs.add_icon_badge(slide, rx + 5.34, ry + 0.14, 0.38, ico, col, name=f"s19_ico_{idx+1}")
+        rt = cs.add_textbox(slide, rx + 0.24, ry + 0.62, 5.46, 0.34, title, pt=14.0, bold=True, color=ct.LIGHT_INK, name=f"s19_rt_{idx+1}")
+        rd = cs.add_textbox(slide, rx + 0.24, ry + 1.02, 5.46, 0.98, desc, pt=12.0, color=ct.LIGHT_MUTED, line_spacing=1.18, name=f"s19_rd_{idx+1}")
+        grp: List[Any] = [rc, rp, ib]
+        if ip:
+            grp.append(ip)
+        grp.extend([rt, rd])
+        rule_groups.append(grp)
+
+    zt_bg = cs.add_surface_card(slide, 0.55, 5.92, ct.CONTENT_W, 0.92, dark=False, fill_color=ct.LIGHT_CARD, border_color=ct.LIGHT_BORDER, radius=0.07, name="s19_zt_bg")
+    n_cli = cs.add_pill(slide, 0.80, 6.20, 2.50, 0.36, "Файл от клиента", ct.LIGHT_SOFT, ct.LIGHT_INK, pt=12.0, auto_w=False, border_color=ct.LIGHT_BORDER, name="s19_n_cli")
+    n_shd = cs.add_pill(slide, 4.72, 6.18, 3.80, 0.40, "ЩИТ · Фильтры + Magic Bytes 512 Б", ct.COBALT, ct.WHITE, pt=12.0, auto_w=False, name="s19_n_shd")
+    n_sto = cs.add_pill(slide, 9.72, 6.20, 2.82, 0.36, "Закрытый диск (S3 -> Q1)", ct.EMERALD_SOFT, ct.EMERALD, pt=12.0, auto_w=False, border_color=ct.EMERALD, name="s19_n_sto")
+
+    bad_dot = cs.add_packet_dot(slide, 4.68, 6.38, size=0.12, fill_color=ct.DANGER, border_color=ct.WHITE, name="s19_pkt_bad")
+    dx_bad = (4.68 - 3.32) / ct.SLIDE_W
+    ok_dot = cs.add_packet_dot(slide, 9.68, 6.38, size=0.12, fill_color=ct.EMERALD, border_color=ct.WHITE, name="s19_pkt_ok")
+    dx_ok = (9.68 - 8.54) / ct.SLIDE_W
+
+    slide.notes_slide.notes_text_frame.text = (
+        "Загрузка пользовательских файлов реализована по принципу Zero Trust в классе FileStorage.php. Система блокирует "
+        "опасные и двойные расширения, а также серверные конфиги вроде .htaccess, .user.ini и web.config. Затем инспектируются "
+        "первые 512 байт Magic Bytes на сигнатуры PHP, ELF, PE MZ, shebang и PHAR. Безопасные файлы переименовываются, "
+        "изолируются вне папки public/ на локальном диске skillup под PHP 7.4 и выдаются только по HMAC-ссылкам с TTL 3 часа; "
+        "драйвер S3 включается после перехода на PHP 8.2 в первом квартале."
+    )
+
+    auto_items = [
+        (hdr_title, "fly_right", 0, 280),
+        ([zt_bg, n_cli, n_shd, n_sto], "fade", 260, 300),
+        (bad_dot, "packet_pass", 420, 500, (dx_bad, 0.0)),
+        (ok_dot, "packet_pass", 820, 480, (dx_ok, 0.0)),
+    ] + [(grp, "float_up", 60 + i * 70, 320) for i, grp in enumerate(rule_groups)]
+    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
+    return slide
+
+
+# ==============================================================================
+# СЦЕНА 20 (DARK, 20 / 24): БЛОК 04 — КОНТРОЛЬ КАЧЕСТВА: 52 ТЕСТА, PHPSTAN L5 И CI
+# ==============================================================================
+
+def build_slide_20(prs: Presentation) -> Any:
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    ct.apply_slide_background(slide, dark=True)
+    morph.apply_continuous_morph(slide, spd="fast", fallback="fade")
+
+    _, hdr_title, _ = ct.add_header(
+        slide, "04 · НАДЁЖНОСТЬ И БЕЗОПАСНОСТЬ",
+        "Контроль качества: 52 автотеста PHPUnit, PHPStan L5 и CI", 20,
+        dark=True, badge_bg=ct.INDIGO_DARK_SOFT, badge_fg=ct.INDIGO_DARK,
+    )
+
+    ci_pic = cs.add_picture_fit(
+        slide, ct.HD_DIR / "ci_quality_hd.png",
+        0.55, 1.24, ct.CONTENT_W, 3.50, name="s20_ci_hd",
+    )
+
+    cards = [
+        (
+            "52 теста PHPUnit (11 файлов)",
+            "22 Feature (API, RBAC, сертификаты) и 30 Unit (QuizEngine, FileStorage, WebinarHub).",
+            ct.INDIGO_DARK, "check",
+        ),
+        (
+            "GitHub Actions CI",
+            "Автозапуск на PHP 7.4 при каждом обновлении ветки: проверка синтаксиса, прогон 52 тестов PHPUnit и статический анализ PHPStan Level 5.",
+            ct.COBALT_LIGHT_TXT, "terminal",
+        ),
+        (
+            "Ручные утилиты вне CI",
+            "Отдельная диагностика разработчика: утилита сверки схемы БД (миграции vs MySQL) и нагрузочный тест чата ChatBench.",
+            ct.EMERALD_DARK, "database",
+        ),
+    ]
+
+    card_groups: List[List[Any]] = []
+    cw = (ct.CONTENT_W - 2 * 0.22) / 3.0
+    for idx, (tit, desc, col, ico) in enumerate(cards):
+        cx = 0.55 + idx * (cw + 0.22)
+        c = cs.add_surface_card(slide, cx, 4.88, cw, 1.96, dark=True, accent_top=col, radius=0.06, name=f"s20_c_{idx+1}")
+        ib, ip = cs.add_icon_badge(slide, cx + 0.18, 5.06, 0.36, ico, col, name=f"s20_ico_{idx+1}")
+        ct_b = cs.add_textbox(slide, cx + 0.64, 5.06, cw - 0.80, 0.44, tit, pt=12.5, bold=True, color=col, name=f"s20_t_{idx+1}")
+        cd_b = cs.add_textbox(slide, cx + 0.18, 5.56, cw - 0.36, 1.18, desc, pt=12.0, color=ct.DARK_MUTED, line_spacing=1.15, name=f"s20_d_{idx+1}")
+        grp: List[Any] = [c, ib]
+        if ip:
+            grp.append(ip)
+        grp.extend([ct_b, cd_b])
+        card_groups.append(grp)
+
+    slide.notes_slide.notes_text_frame.text = (
+        "Инженерное качество проекта проверяется многоуровневым конвейером. В файле .github/workflows/ci.yml "
+        "на целевой версии PHP 7.4 автоматически выполняются проверка синтаксиса php -l, 52 автотеста PHPUnit "
+        "в 11 файлах (из них 22 Feature-теста и 30 Unit-тестов) и статический анализ PHPStan Level 5 без подавления "
+        "ключевых проверок. При этом диагностические команды Artisan — skillup:schema-diff для контроля дрейфа "
+        "таблиц и skillup:chat-bench для проверки логики веб-сокетов — честно выделены как ручные CLI-утилиты вне CI."
+    )
+
+    auto_items: List[Any] = [(hdr_title, "fly_right", 0, 280)]
+    if ci_pic is not None:
+        auto_items.append((ci_pic, "zoom_pop", 50, 340))
+    auto_items.extend([(grp, "float_up", 140 + i * 80, 320) for i, grp in enumerate(card_groups)])
+
+    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
+    return slide
+
+
+# ==============================================================================
+# СЦЕНА 21 (LIGHT, 21 / 24): БЛОК 05 — ОЦЕНКА ЭКОНОМИЧЕСКОГО ЭФФЕКТА TCO / ROI
+# ==============================================================================
+
+def build_slide_21(prs: Presentation) -> Any:
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    ct.apply_slide_background(slide, dark=False)
+    morph.apply_continuous_morph(slide, spd="fast", fallback="fade")
+
+    _, hdr_title, _ = ct.add_header(
+        slide, "05 · ОКУПАЕМОСТЬ И РАЗВИТИЕ",
+        "Оценка экономического эффекта внедрения (TCO / ROI)", 21,
+        dark=False, badge_bg=ct.LEMON, badge_fg=ct.LEMON_INK,
+    )
+
+    tco_card, tco_pic = cs.add_mockup_frame(
+        slide, 0.55, 1.24, 5.98, 3.18,
+        ct.HD_DIR / "chart_tco_light.png",
+        dark=False, border_color=ct.LIGHT_BORDER, name="s21_tco_card",
+    )
+    pay_card, pay_pic = cs.add_mockup_frame(
+        slide, 6.80, 1.24, 5.98, 3.18,
+        ct.HD_DIR / "chart_payback_light.png",
+        dark=False, border_color=ct.LIGHT_BORDER, name="s21_pay_card",
+    )
+
+    kpis = cs.add_kpi_strip(slide, [
+        {
+            "val": "350 тыс. ₽",
+            "title": "CAPEX внедрения (разово)",
+            "desc": "Внедрение 120 + старт 130 + перенос 100",
+            "color": ct.COBALT, "tag": "s21_kpi_1",
+        },
+        {
+            "val": "135 / 250 тыс.",
+            "title": "OPEX в год (Базовый / SLA)",
+            "desc": "VPS, админ/SLA, TURN; SSL = 0 ₽",
+            "color": ct.EMERALD, "tag": "s21_kpi_2",
+        },
+        {
+            "val": "6,7–8,2 мес.",
+            "title": "Окупаемость vs SaaS 760к",
+            "desc": "Эффект M24: +900к (Баз.) / +670к (SLA)",
+            "color": ct.LEMON_INK, "tag": "s21_kpi_3",
+        },
+    ], y=4.52, h=1.40, dark=False, gap=0.22, morph_tags=False)
+
+    note_card = cs.add_surface_card(
+        slide, 0.55, 6.00, ct.CONTENT_W, 0.84, dark=False,
+        fill_color=ct.LIGHT_SOFT, border_color=ct.LIGHT_BORDER, radius=0.06, name="s21_note_card",
+    )
+    note_txt = cs.add_textbox(
+        slide, 0.76, 6.08, 11.82, 0.72,
+        "Допущения (150–300 студентов, РФ): SaaS = 760 тыс. ₽/год (GetCourse 360к + Zoom 240к + Видео 160к). "
+        "Базовый = 135 тыс./год (VPS 72к + админ 48к + TURN/бэкапы 15к); SLA = 250 тыс./год (VPS 100к + аутсорс 120к + TURN 30к). Let's Encrypt SSL = 0 ₽.",
+        pt=12.0, color=ct.LIGHT_INK, line_spacing=1.14, name="s21_footnote",
+    )
+
+    slide.notes_slide.notes_text_frame.text = (
+        "Открываем заключительный блок оценкой экономической эффективности для учебного центра на 150–300 активных "
+        "студентов. Годовой SaaS-стек обходится примерно в 760 тысяч рублей: платформа, Zoom и видеохостинг. Разовый "
+        "CAPEX внедрения SkillUp составляет 350 тысяч: развёртывание 120, настройка и брендирование 130, миграция курсов 100 тысяч. "
+        "Мы закладываем два честных сценария OPEX: базовый 135 тысяч в год со штатным админом и SLA 250 тысяч с внешним "
+        "аутсорсом; SSL-сертификаты Let's Encrypt бесплатны (0 рублей). Окупаемость наступает через 6,7–8,2 месяца, "
+        "давая +900 или +670 тысяч рублей чистого эффекта к концу второго года."
+    )
+
+    tco_group = [tco_card] + ([tco_pic] if tco_pic else [])
+    pay_group = [pay_card] + ([pay_pic] if pay_pic else [])
+    auto_items: List[Any] = [
+        (hdr_title, "fly_right", 0, 280),
+        (tco_group, "fade", 60, 340),
+        (pay_group, "fade", 140, 340),
+    ] + [(k, "float_up", 200 + i * 70, 320) for i, k in enumerate(kpis)] + [
+        ([note_card, note_txt], "fade", 360, 280),
+    ]
+
+    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
+    return slide
+
+
+# ==============================================================================
+# СЦЕНА 22 (DARK, 22 / 24): БЛОК 05 — ДОРОЖНАЯ КАРТА РАЗВИТИЯ Q1–Q4
+# ==============================================================================
+
+def build_slide_22(prs: Presentation) -> Any:
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    ct.apply_slide_background(slide, dark=True)
+    morph.apply_continuous_morph(slide, spd="fast", fallback="fade")
+
+    _, hdr_title, _ = ct.add_header(
+        slide, "05 · ОКУПАЕМОСТЬ И РАЗВИТИЕ",
+        "Дорожная карта развития платформы (Q1–Q4 · 1–18 мес.)", 22,
+        dark=True, badge_bg=ct.LEMON, badge_fg=ct.LEMON_INK,
+    )
+
+    gantt_pic = cs.add_picture_fit(
+        slide, ct.HD_DIR / "roadmap_gantt_hd.png",
+        0.55, 1.24, ct.CONTENT_W, 3.86, name="s22_gantt_hd",
+    )
+
+    quarters = [
+        ("Q1 · 1–3 МЕС", ct.COBALT_LIGHT_TXT, "PHP 8.2 / Laravel 11 + S3, ЮKassa/СБП (54-ФЗ), чекбокс 152-ФЗ."),
+        ("Q2 · 4–6 МЕС", ct.EMERALD_DARK, "Медиа-SFU LiveKit/mediasoup (500+), ABR, PostgreSQL 16 / Redis 7."),
+        ("Q3 · 7–12 МЕС", ct.PINK_DARK, "Офлайн-PWA, мобильный UX, аналитика и конструктор курсов."),
+        ("Q4 · 13–18 МЕС", ct.LEMON, "Локальная LLM в GPU-контуре по транскриптам Whisper."),
+    ]
+    q_groups: List[List[Any]] = []
+    qw = (ct.CONTENT_W - 3 * 0.16) / 4.0
+    for idx, (qtag, qcol, qdesc) in enumerate(quarters):
+        qx = 0.55 + idx * (qw + 0.16)
+        qc = cs.add_surface_card(slide, qx, 5.22, qw, 1.62, dark=True, accent_top=qcol, radius=0.06, name=f"s22_q_{idx+1}")
+        qt = cs.add_textbox(slide, qx + 0.16, 5.34, qw - 0.32, 0.34, qtag, pt=13.0, bold=True, color=qcol, name=f"s22_qt_{idx+1}")
+        qd = cs.add_textbox(slide, qx + 0.16, 5.72, qw - 0.32, 1.04, qdesc, pt=12.0, color=ct.DARK_MUTED, line_spacing=1.14, name=f"s22_qd_{idx+1}")
+        q_groups.append([qc, qt, qd])
+
+    slide.notes_slide.notes_text_frame.text = (
+        "На дорожной карте на 18 месяцев чётко разделены готовый релиз и последующие этапы развития. В первом "
+        "квартале выполняется апгрейд рантайма до PHP 8.2 и Laravel 11 (закрытие OWASP A06), включается S3-хранилище, "
+        "интеграция оплат ЮKassa/СБП по 54-ФЗ и явный чекбокс согласия 152-ФЗ при регистрации. Во втором квартале "
+        "подключается выделенный медиа-SFU LiveKit или mediasoup с адаптивным битрейтом, а также PostgreSQL 16 и Redis 7. "
+        "В третьем — офлайн-PWA и расширенная аналитика, а в четвёртом — локальная LLM в изолированном GPU-контуре по транскриптам Whisper."
+    )
+
+    auto_items: List[Any] = [(hdr_title, "fly_right", 0, 280)]
+    if gantt_pic is not None:
+        auto_items.append((gantt_pic, "zoom_pop", 50, 340))
+    auto_items.extend([(grp, "float_up", 140 + i * 65, 320) for i, grp in enumerate(q_groups)])
+
+    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
+    return slide
+
+
+# ==============================================================================
+# СЦЕНА 23 (LIGHT, 23 / 24): БЛОК 05 — РАЗВЁРТЫВАНИЕ НА OPEN SERVER 5.4.3
+# ==============================================================================
+
+def build_slide_23(prs: Presentation) -> Any:
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    ct.apply_slide_background(slide, dark=False)
+    morph.apply_continuous_morph(slide, spd="fast", fallback="fade")
+
+    _, hdr_title, _ = ct.add_header(
+        slide, "05 · ОКУПАЕМОСТЬ И РАЗВИТИЕ",
+        "Развёртывание на Open Server 5.4.3 и воспроизводимость", 23,
+        dark=False, badge_bg=ct.LEMON, badge_fg=ct.LEMON_INK,
+    )
+
+    deploy_cards = [
+        (
+            "1. Первичная настройка", ct.COBALT_SOFT, ct.COBALT, "terminal",
+            "Автоустановка под Open Server 5.4.3",
+            "Скрипт setup.cmd проверяет PHP 7.4 и 12 расширений, генерирует секретные ключи, создаёт базу MySQL и опционально загружает демо-данные.",
+        ),
+        (
+            "2. Схема и дамп MySQL", ct.EMERALD_SOFT, ct.EMERALD, "database",
+            "Воспроизводимая схема MySQL 5.7+ / 8.0",
+            "Готовый SQL-дамп (42 таблицы со служебной) и 39 миграций Laravel для 41 доменной таблицы; повторный запуск настройки безопасен.",
+        ),
+        (
+            "3. Сервер чата и вебинаров", ct.PINK_SOFT, ct.PINK_BADGE, "activity",
+            "Отдельный процесс Workerman WS :5002",
+            "Скрипт start-chat.cmd поднимает отдельный процесс Workerman WS на порту 5002 для чата вебинаров, присутствия и WebRTC-сигналинга.",
+        ),
+        (
+            "4. Фоновая очередь задач", ct.INDIGO_SOFT, ct.INDIGO, "cpu",
+            "Фоновый обработчик очереди",
+            "Скрипт start-worker.cmd запускает обработчик очереди для нарезки видео HLS AES-128, субтитров Whisper и рассылки уведомлений.",
+        ),
+    ]
+
+    d_groups: List[List[Any]] = []
+    for idx, (badge, pbg, pfg, ico, title, desc) in enumerate(deploy_cards):
+        ci = idx % 2
+        ri = idx // 2
+        dx = 0.55 + ci * (5.98 + 0.27)
+        dy = 1.26 + ri * (1.82 + 0.14)
+        dc = cs.add_surface_card(slide, dx, dy, 5.98, 1.82, dark=False, accent_left=pfg, radius=0.06, name=f"s23_dc_{idx+1}")
+        dp = cs.add_pill(slide, dx + 0.24, dy + 0.14, 2.10, 0.34, badge, pbg, pfg, pt=12.0, name=f"s23_dp_{idx+1}")
+        ib, ip = cs.add_icon_badge(slide, dx + 5.34, dy + 0.12, 0.38, ico, pfg, name=f"s23_ico_{idx+1}")
+        dt = cs.add_textbox(slide, dx + 0.24, dy + 0.52, 5.48, 0.34, title, pt=13.5, bold=True, color=ct.LIGHT_INK, name=f"s23_dt_{idx+1}")
+        dd = cs.add_textbox(slide, dx + 0.24, dy + 0.86, 5.48, 0.90, desc, pt=12.0, color=ct.LIGHT_MUTED, line_spacing=1.14, name=f"s23_dd_{idx+1}")
+        grp: List[Any] = [dc, dp, ib]
+        if ip:
+            grp.append(ip)
+        grp.extend([dt, dd])
+        d_groups.append(grp)
+
+    arch_card = cs.add_surface_card(
+        slide, 0.55, 5.18, ct.CONTENT_W, 1.66, dark=False,
+        fill_color=ct.COBALT_SOFT, border_color=ct.COBALT, border_pt=1.1,
+        accent_left=ct.COBALT, radius=0.07, name="s23_bundle_card",
+    )
+    arch_t = cs.add_textbox(
+        slide, 0.84, 5.30, 11.70, 0.34,
+        "Автономность стенда без Node.js и две сборки фронтенда",
+        pt=13.5, bold=True, color=ct.LIGHT_INK, name="s23_bundle_title",
+    )
+    arch_b = cs.add_bullet_list(
+        slide, 0.84, 5.68, 11.70, 1.08,
+        [
+            "Скомпилированный клиент React 18 SPA уже включён в поставку: на Open Server не требуется установка Node.js и Composer.",
+            "Отдельная 5-страничная промо-витрина вынесена в независимую статическую сборку и не связана с рабочим кабинетом LMS.",
+        ],
+        dark=False, pt=12.0, bullet_color=ct.COBALT, space_after_pt=4.0, name="s23_bundle_bul",
+    )
+
+    slide.notes_slide.notes_text_frame.text = (
+        "Проект полностью воспроизводим на учебном стенде Open Server Panel 5.4.3 с модулями PHP 7.4 и MySQL 5.7+ без "
+        "установки Node.js или Composer. Скрипт setup.cmd проверяет двенадцать расширений PHP, создаёт .env со случайными "
+        "ключами, разворачивает таблицы из миграций или готового дампа database/skillup.sql и при необходимости загружает "
+        "демо-данные. Отдельные окна start-chat.cmd и start-worker.cmd запускают WebSocket-хаб на порту 5002 и обработчик "
+        "фоновой очереди. Скомпилированный бандл LMS лежит в skillup2/public/assets/, а папка spa/ выделена под промо-витрину."
+    )
+
+    auto_items: List[Any] = [(hdr_title, "fly_right", 0, 280)] + [
+        (grp, "float_up", 60 + i * 70, 320) for i, grp in enumerate(d_groups)
+    ] + [
+        ([arch_card, arch_t, arch_b], "float_up", 300, 320),
+    ]
+
+    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
+    return slide
+
+
+# ==============================================================================
+# СЦЕНА 24 (DARK, 24 / 24): ИТОГИ ЗАЩИТЫ ПРОЕКТА И ГОТОВНОСТЬ К ВОПРОСАМ ГЭК
+# ==============================================================================
+
+def build_slide_24(prs: Presentation) -> Any:
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    ct.apply_slide_background(slide, dark=True)
+    morph.apply_continuous_morph(slide, spd="med", fallback="fade")
+
+    # Возврат логотипа влево (без !!act_badge во избежание встречной X-коллизии при Morph 23 -> 24)
+    ct.add_brand_logo(slide, x=0.55, y=0.34, dark=True, morph=True, scale=1.25, align_left=True)
+
+    act_badge = cs.add_pill(
+        slide, 9.72, 0.36, 3.06, 0.36,
+        "ИТОГИ ЗАЩИТЫ ПРОЕКТА",
+        ct.COBALT_DARK_SOFT, ct.COBALT_LIGHT_TXT, pt=12.0, auto_w=False, name="s24_act_badge",
+    )
+
+    tb_title = slide.shapes.add_textbox(Inches(0.55), Inches(0.80), Inches(12.23), Inches(0.98))
+    tb_title.name = "s24_hero_title"
     tf = tb_title.text_frame
     tf.word_wrap = True
     tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = Inches(0)
@@ -539,75 +1067,121 @@ def build_slide_16(prs: Presentation) -> Any:
         ("с защитой контента, вебинарами и быстрой окупаемостью", ct.LEMON),
     ]):
         p = tf.paragraphs[0] if idx == 0 else tf.add_paragraph()
-        p.line_spacing = 1.10
+        p.line_spacing = 1.06
         r = p.add_run()
         r.text = txt_line
         r.font.name = ct.FONT_TITLE
-        r.font.size = Pt(24.0)
+        r.font.size = Pt(22.0)
         r.font.bold = True
         r.font.color.rgb = clr
 
     pillars = [
-        ("01 · Платформа", "Единый self-hosted стек на Laravel 8 + React 18 + MySQL (114 API /v1/*, 38 табл.) без SaaS-привязки.", "Laravel · React · MySQL", ct.COBALT_LIGHT_TXT),
-        ("02 · Студент", "Бесшовный путь от регистрации и каталога до XP-рейтинга и PDF-сертификата с QR-проверкой.", "JWT · XP · QR А4", ct.EMERALD_DARK),
-        ("03 · Интерактив", "Встроенный WebRTC (Workerman WS), антифлуд-чат, 4 типа тестов, практикумы и Whisper AI.", "WS :5002 · QuizEngine", ct.PINK_DARK),
-        ("04 · Надёжность", "JWT HS256, 2FA TOTP, Policies, видео HLS AES-128, Magic Bytes, меры 152-ФЗ и 48 тестов.", "AES-128 · 152-ФЗ · CI", ct.INDIGO_DARK),
-        ("05 · Экономика", "Снижение TCO на 82%, окупаемость внедрения за 6,7 мес. (ROI +257% за 24 мес.) и план на 18 мес.", "-82% TCO · 6,7 мес.", ct.LEMON),
+        ("01 · Платформа", "Свой сервер: Laravel 8 + React 18 + MySQL, 126 маршрутов API, 41 таблица.", "Laravel · React · MySQL", ct.COBALT_LIGHT_TXT),
+        ("02 · Студент", "Путь от регистрации до XP-рейтинга и PDF-сертификата с проверкой по QR.", "JWT · XP · QR А4", ct.EMERALD_DARK),
+        ("03 · Интерактив", "WebRTC P2P + Workerman WS :5002, антифлуд 6/10с, 4 типа QuizEngine.", "WS :5002 · QuizEngine", ct.PINK_DARK),
+        ("04 · Надёжность", "Bearer JWT + 2FA, 4 Policies, HLS AES-128 + водяной знак, Magic Bytes 512 Б, 52 теста CI.", "AES-128 · FileStorage · 52 теста", ct.INDIGO_DARK),
+        ("05 · Экономика", "OPEX 135–250 тыс./год против 760 тыс. SaaS, окупаемость 6,7–8,2 мес., план Q1–Q4.", "CAPEX 350к · 6,7–8,2 мес.", ct.LEMON),
     ]
-    p_shapes: List[Any] = []
-    for idx, (ptit, pdesc, pfoot, pcol) in enumerate(pillars):
-        px = 0.55 + idx * (2.31 + 0.17)
-        pc = cs.add_surface_card(slide, px, 2.34, 2.31, 2.66, dark=True, accent_top=pcol, radius=0.07, name=f"s16_pil_{idx+1}")
-        pt_b = cs.add_textbox(slide, px + 0.18, 2.54, 1.95, 0.30, ptit, pt=12.0, bold=True, color=pcol, name=f"s16_pt_{idx+1}")
-        pd_b = cs.add_textbox(slide, px + 0.18, 2.94, 1.95, 1.46, pdesc, pt=9.5, color=ct.DARK_INK, line_spacing=1.22, name=f"s16_pd_{idx+1}")
-        pf_b = cs.add_textbox(slide, px + 0.18, 4.54, 1.95, 0.28, pfoot, pt=8.5, bold=True, color=ct.DARK_MUTED, font_name=ct.FONT_MONO, name=f"s16_pf_{idx+1}")
-        p_shapes.extend([pc, pt_b, pd_b, pf_b])
+    pillar_groups: List[List[Any]] = []
+    for idx in range(3):
+        ptit, pdesc, pfoot, pcol = pillars[idx]
+        px = 0.55 + idx * (3.91 + 0.25)
+        pc = cs.add_surface_card(slide, px, 1.88, 3.91, 1.44, dark=True, accent_top=pcol, radius=0.07, name=f"s24_pil_{idx+1}")
+        pt_b = cs.add_textbox(slide, px + 0.18, 1.98, 3.55, 0.30, ptit, pt=13.0, bold=True, color=pcol, name=f"s24_pt_{idx+1}")
+        pd_b = cs.add_textbox(slide, px + 0.18, 2.30, 3.55, 0.62, pdesc, pt=12.0, color=ct.DARK_INK, line_spacing=1.14, name=f"s24_pd_{idx+1}")
+        pf_b = cs.add_textbox(slide, px + 0.18, 2.96, 3.55, 0.28, pfoot, pt=12.0, bold=True, color=ct.DARK_MUTED, font_name=ct.FONT_MONO, name=f"s24_pf_{idx+1}")
+        pillar_groups.append([pc, pt_b, pd_b, pf_b])
 
-    # Фирменный кобальтовый CTA-баннер с лимонной кнопкой
-    cta_banner = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.55), Inches(5.32), Inches(12.23), Inches(1.38))
-    cta_banner.name = "!!cta_banner"
+    for j in range(2):
+        idx = 3 + j
+        ptit, pdesc, pfoot, pcol = pillars[idx]
+        px = 0.55 + j * (5.98 + 0.27)
+        pc = cs.add_surface_card(slide, px, 3.44, 5.98, 1.38, dark=True, accent_top=pcol, radius=0.07, name=f"s24_pil_{idx+1}")
+        pt_b = cs.add_textbox(slide, px + 0.22, 3.54, 5.54, 0.32, ptit, pt=13.5, bold=True, color=pcol, name=f"s24_pt_{idx+1}")
+        pd_b = cs.add_textbox(slide, px + 0.22, 3.88, 5.54, 0.56, pdesc, pt=12.0, color=ct.DARK_INK, line_spacing=1.14, name=f"s24_pd_{idx+1}")
+        pf_b = cs.add_textbox(slide, px + 0.22, 4.48, 5.54, 0.28, pfoot, pt=12.0, bold=True, color=ct.DARK_MUTED, font_name=ct.FONT_MONO, name=f"s24_pf_{idx+1}")
+        pillar_groups.append([pc, pt_b, pd_b, pf_b])
+
+    cta_banner = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.55), Inches(4.94), Inches(12.23), Inches(1.90))
+    cta_banner.name = "s24_cta_banner"
     cs.style_card_shape(cta_banner, fill_color=ct.COBALT, border_color=None, radius=0.08)
 
     cta_t = cs.add_textbox(
-        slide, 0.88, 5.50, 8.20, 0.52,
-        "Спасибо за внимание! Готов ответить на вопросы комиссии.",
-        pt=17.0, bold=True, color=ct.WHITE, name="s16_cta_title",
+        slide, 0.82, 5.18, 6.62, 0.74,
+        "Готовы к вопросам государственной аттестационной комиссии",
+        pt=14.5, bold=True, color=ct.WHITE, name="s24_cta_title",
     )
     cta_s = cs.add_textbox(
-        slide, 0.88, 6.06, 8.20, 0.34,
-        "Автономная сборка · Open Server 5.4.3 / Linux · PHP 7.4 / Laravel 8 · MySQL 5.7+ · React 18 SPA",
-        pt=10.5, color=ct.COBALT_SOFT, name="s16_cta_sub",
-    )
-    cta_btn = cs.add_pill(
-        slide, 9.48, 5.70, 2.96, 0.62,
-        "SKILLUP · /HEALTH = OK",
-        ct.LEMON, ct.LEMON_INK, pt=11.0, bold=True, auto_w=False, name="s16_cta_btn",
+        slide, 0.82, 6.04, 6.62, 0.58,
+        "Open Server 5.4.3 · PHP 7.4 / Laravel 8 · MySQL · React 18 · Workerman WS :5002",
+        pt=12.0, color=ct.COBALT_SOFT, line_spacing=1.15, name="s24_cta_sub",
     )
 
-    ct.add_footer(slide, scene_num=16, dark=True)
+    gh_card = cs.add_surface_card(
+        slide, 7.64, 5.02, 5.02, 1.74, dark=True,
+        fill_color=ct.DARK_CARD, border_color=ct.LEMON, border_pt=1.3, radius=0.08, name="s24_gh_card",
+    )
+    gh_pill = cs.add_pill(
+        slide, 7.82, 5.18, 1.98, 0.32,
+        "КОД НА GITHUB", ct.LEMON, ct.LEMON_INK, pt=12.0, bold=True, auto_w=False, name="s24_gh_pill",
+    )
+    gh_url = cs.add_textbox(
+        slide, 7.82, 5.62, 2.98, 0.36,
+        "github.com/Aleryx3k/SkillUp",
+        pt=12.5, bold=True, color=ct.WHITE, name="s24_gh_url",
+    )
+    gh_sub = cs.add_textbox(
+        slide, 7.82, 6.02, 2.98, 0.62,
+        "Ветка main · исходный код\nи документация проекта",
+        pt=12.0, color=ct.DARK_MUTED, line_spacing=1.15, name="s24_gh_sub",
+    )
+    qr_bg = cs.add_surface_card(
+        slide, 10.92, 5.07, 1.64, 1.64, dark=False,
+        fill_color=ct.WHITE, border_color=ct.LIGHT_BORDER, border_pt=1.0, radius=0.05, name="s24_qr_bg",
+    )
+    qr_pic = slide.shapes.add_picture(
+        str(ct.ASSETS_DIR / "github_qr.png"),
+        Inches(10.97), Inches(5.12), width=Inches(1.54), height=Inches(1.54),
+    )
+    qr_pic.name = "s24_gh_qr"
+
+    ct.add_footer(slide, scene_num=24, dark=True)
 
     slide.notes_slide.notes_text_frame.text = (
-        "[КЛИК 1] Итоговый слайд защиты: 5 столпов SkillUp (Платформа, Студент, Интерактив, Надёжность и Экономика). "
-        "Система полностью собрана, протестирована 48 автотестами и готова к вопросам государственной аттестационной комиссии."
+        "Подведём итог защиты выпускной квалификационной работы. Разработана автономная российская LMS-платформа "
+        "SkillUp на стеке Laravel 8, React 18 и MySQL: 126 маршрутов REST API, 41 таблица базы данных, сквозной путь "
+        "студента от регистрации до серверного PDF-сертификата с проверкой по QR, встроенные вебинары WebRTC P2P "
+        "с сигналингом Workerman WS :5002, тестирование QuizEngine, защита видео HLS AES-128 с водяным знаком, "
+        "хранилище FileStorage и 52 автотеста с PHPStan L5 в CI. Экономика показывает окупаемость за 6,7–8,2 месяца. "
+        "Исходный код проекта доступен в репозитории GitHub по QR-коду справа (github.com/Aleryx3k/SkillUp). "
+        "Готовы к вопросам государственной аттестационной комиссии."
     )
 
-    auto_items = [(tb_title, "fly_right", 20)] + [(sh, "float_up", 50 + i * 18) for i, sh in enumerate(p_shapes)]
-    click1 = [(cta_t, "float_up", 0), (cta_s, "fade", 60), (cta_btn, "zoom_pop", 120)]
-    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[click1])
+    auto_items = [
+        (tb_title, "fly_right", 20, 280),
+        (act_badge, "fade", 40, 280),
+    ] + [(grp, "float_up", 80 + idx * 65, 320) for idx, grp in enumerate(pillar_groups)] + [
+        ([cta_banner, cta_t, cta_s, gh_card, gh_pill, gh_url, gh_sub, qr_bg, qr_pic], "float_up", 380, 360),
+    ]
+    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
     return slide
 
 
 def create_scene(scene_idx: int, prs: Presentation) -> Any:
     builders = {
-        9: build_slide_09,
-        10: build_slide_10,
-        11: build_slide_11,
-        12: build_slide_12,
         13: build_slide_13,
         14: build_slide_14,
         15: build_slide_15,
         16: build_slide_16,
+        17: build_slide_17,
+        18: build_slide_18,
+        19: build_slide_19,
+        20: build_slide_20,
+        21: build_slide_21,
+        22: build_slide_22,
+        23: build_slide_23,
+        24: build_slide_24,
     }
     if scene_idx not in builders:
-        raise ValueError(f"Scene {scene_idx} not in p2 (9..16)")
+        raise ValueError(f"Scene {scene_idx} not in p2 (13..24)")
     return builders[scene_idx](prs)

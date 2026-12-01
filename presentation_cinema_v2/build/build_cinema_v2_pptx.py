@@ -100,22 +100,22 @@ def build_dual_presentations(mode: str = "all") -> Tuple[Optional[Path], Optiona
     prs.slide_width = Inches(ct.SLIDE_W)
     prs.slide_height = Inches(ct.SLIDE_H)
 
-    print("\n[Фаза 1/3] Построение Сцен 01–08 (Архитектура, Воронка, WebRTC)...")
-    for s_idx in range(1, 9):
+    print("\n[Фаза 1/3] Построение Сцен 01–12 (Титул КСТ, Обзор, Аналоги, Архитектура, ER, Студент, Преподаватель/Админ)...")
+    for s_idx in range(1, 13):
         print(f"  -> Сцена {s_idx:02d}...")
         slide = scenes_p1.create_scene(s_idx, prs)
         morph.ensure_slide_element_order(slide)
 
-    print("\n[Фаза 2/3] Построение Сцен 09–16 (ИБ, Стек, Финпотоки, Оффер)...")
-    for s_idx in range(9, 17):
+    print("\n[Фаза 2/3] Построение Сцен 13–24 (Сертификат, WebRTC, Чат, Quiz, ИБ, HLS, FileStorage, CI, TCO, Roadmap, OpenServer, Итоги)...")
+    for s_idx in range(13, 25):
         print(f"  -> Сцена {s_idx:02d}...")
         slide = scenes_p2.create_scene(s_idx, prs)
         morph.ensure_slide_element_order(slide)
 
     slide_count = len(prs.slides)
     print(f"\n[Успех] Сгенерировано ровно {slide_count} слайдов.")
-    if slide_count != 16:
-        raise RuntimeError(f"Ожидалось 16 слайдов, но создано {slide_count}!")
+    if slide_count != 24:
+        raise RuntimeError(f"Ожидалось 24 слайда, но создано {slide_count}!")
 
     # Санитизация Morph-тегов (правило 5-10 устойчивых сущностей, устранение дубля Слайда 06)
     try:
