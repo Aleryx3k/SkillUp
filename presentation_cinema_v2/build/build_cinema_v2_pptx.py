@@ -128,7 +128,7 @@ def build_dual_presentations(mode: str = "all") -> Tuple[Optional[Path], Optiona
     prs.slide_width = Inches(ct.SLIDE_W)
     prs.slide_height = Inches(ct.SLIDE_H)
 
-    print("\n[Фаза 1/3] Построение Сцен 01–12 (Титул КСТ, Обзор, Аналоги, Архитектура, ER, Студент, Преподаватель/Админ)...")
+    print("\n[Фаза 1/3] Построение Сцен 01–12 (Титул проекта, Обзор, Аналоги, Архитектура, ER, Студент, Преподаватель/Админ)...")
     for s_idx in range(1, 13):
         print(f"  -> Сцена {s_idx:02d}...")
         slide = scenes_p1.create_scene(s_idx, prs)

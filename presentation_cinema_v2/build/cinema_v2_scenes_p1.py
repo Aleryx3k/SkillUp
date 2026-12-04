@@ -142,7 +142,7 @@ def _add_arch_bus_strip(
 
 
 # ==============================================================================
-# СЦЕНА 01 (LIGHT, 01 / 24): ТИТУЛЬНЫЙ СЛАЙД КСТ ИМ. В.А. ПАНОВА
+# СЦЕНА 01 (LIGHT, 01 / 24): ТИТУЛЬНЫЙ СЛАЙД ПРОЕКТА (09.02.07)
 # ==============================================================================
 
 def build_slide_01(prs: Presentation) -> Any:
@@ -170,7 +170,7 @@ def build_slide_01(prs: Presentation) -> Any:
     tf_o.word_wrap = True
     tf_o.margin_left = tf_o.margin_right = tf_o.margin_top = tf_o.margin_bottom = Inches(0)
     org_lines = [
-        ("ГБПОУ «Колледж современных технологий имени Героя Советского Союза В.А. Панова»", 14.0, True, ct.LIGHT_INK),
+        ("Выпускная квалификационная работа", 14.5, True, ct.LIGHT_INK),
         ("Специальность 09.02.07 «Информационные системы и программирование»", 12.5, True, ct.COBALT),
     ]
     for idx, (txt, sz, bld, col) in enumerate(org_lines):
@@ -226,13 +226,13 @@ def build_slide_01(prs: Presentation) -> Any:
         dark=False, accent_top=ct.COBALT, radius=0.06, name="s01_dev_card",
     )
     dev_pill = cs.add_pill(
-        slide, 0.80, 4.80, 2.30, 0.34,
-        "АВТОР И РАЗРАБОТЧИК", ct.COBALT_SOFT, ct.COBALT, pt=12.0, name="s01_dev_pill",
+        slide, 0.80, 4.80, 2.65, 0.34,
+        "АВТОРЫ И РАЗРАБОТЧИКИ", ct.COBALT_SOFT, ct.COBALT, pt=12.0, name="s01_dev_pill",
     )
     dev_txt = cs.add_textbox(
         slide, 0.80, 5.24, 5.48, 1.02,
-        "Разработчик: Арапов Н.Р.\nСоавтор: [указать при наличии]\nГруппа: [указать учебную группу]",
-        pt=13.0, bold=False, color=ct.LIGHT_INK, line_spacing=1.22, name="s01_dev_txt",
+        "Разработчики: Рытов А.А., Арапов Н.Р.\nНаправление: 09.02.07 (ИСиП)\nФормат: Self-hosted LMS · Open Server 5.4.3",
+        pt=12.5, bold=False, color=ct.LIGHT_INK, line_spacing=1.22, name="s01_dev_txt",
     )
 
     sup_card = cs.add_surface_card(
@@ -240,12 +240,12 @@ def build_slide_01(prs: Presentation) -> Any:
         dark=False, accent_top=ct.EMERALD, radius=0.06, name="s01_sup_card",
     )
     sup_pill = cs.add_pill(
-        slide, 7.05, 4.80, 2.60, 0.34,
-        "РУКОВОДСТВО И ПАРАМЕТРЫ", ct.EMERALD_SOFT, ct.EMERALD, pt=12.0, name="s01_sup_pill",
+        slide, 7.05, 4.80, 2.45, 0.34,
+        "ПАРАМЕТРЫ ПРОЕКТА", ct.EMERALD_SOFT, ct.EMERALD, pt=12.0, name="s01_sup_pill",
     )
     sup_txt = cs.add_textbox(
         slide, 7.05, 5.24, 5.48, 1.02,
-        "Руководитель: [ФИО, должность]\nСтек: PHP 7.4 · Laravel 8 · React 18 · MySQL · WS :5002\nБаза кода: 126 маршрутов API · 41 табл. · 52 теста",
+        "Стек: PHP 7.4 · Laravel 8 · React 18 · MySQL · WS :5002\nБаза кода: 126 маршрутов API · 41 табл. · 52 теста\nКачество: PHPStan Level 5 · GitHub Actions CI",
         pt=12.5, bold=False, color=ct.LIGHT_INK, line_spacing=1.22, name="s01_sup_txt",
     )
 
@@ -258,9 +258,9 @@ def build_slide_01(prs: Presentation) -> Any:
     ct.add_footer(slide, scene_num=1, dark=False)
 
     slide.notes_slide.notes_text_frame.text = (
-        "Уважаемые члены государственной экзаменационной комиссии! Представляю выпускную квалификационную работу "
-        "по специальности 09.02.07 «Информационные системы и программирование» в ГБПОУ КСТ имени В.А. Панова. "
-        "Тема проекта: «SkillUp — образовательная LMS-платформа с защищённым доступом», разработчик — Арапов Н.Р. "
+        "Уважаемые члены комиссии! Представляем выпускную квалификационную работу "
+        "по специальности 09.02.07 «Информационные системы и программирование». "
+        "Тема проекта: «SkillUp — образовательная LMS-платформа с защищённым доступом», разработчики — Рытов А.А. и Арапов Н.Р. "
         "Это полностью автономная self-hosted система на PHP 7.4, Laravel 8, React 18, MySQL и Workerman WebSocket, "
         "реализующая полный цикл обучения, 126 маршрутов API /v1/*, 41 таблицу БД и 52 автотеста PHPUnit."
     )

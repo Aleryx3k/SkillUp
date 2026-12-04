@@ -323,8 +323,8 @@ def make_tco_chart() -> None:
     # Столбец 1 (Базовый: 72 + 48 + 15 = 135) — подпись "+15" строго над своим столбцом (x=1.0), не сбоку!
     ax.text(1, 36, "72", ha="center", va="center", fontsize=9.5, fontweight="bold", color="#FFFFFF", zorder=4)
     ax.text(1, 96, "48", ha="center", va="center", fontsize=9.5, fontweight="bold", color="#FFFFFF", zorder=4)
-    ax.text(1, 143, "TURN/бэкапы: 15", ha="center", va="bottom", fontsize=7.6, fontweight="bold", color="#545976", zorder=4)
-    ax.text(1, 192, "135 тыс. ₽/год", ha="center", va="bottom", fontsize=11.5, fontweight="bold", color="#0B5C41", zorder=5)
+    ax.text(1, 146, "TURN/бэкапы: 15", ha="center", va="bottom", fontsize=7.6, fontweight="bold", color="#545976", zorder=4)
+    ax.text(1, 214, "135 тыс. ₽/год", ha="center", va="bottom", fontsize=11.5, fontweight="bold", color="#0B5C41", zorder=5)
 
     # Столбец 2 (SLA: 100 + 120 + 30 = 250) — подпись строго внутри/над столбцом (x=2.0)
     ax.text(2, 50, "100", ha="center", va="center", fontsize=9.5, fontweight="bold", color="#FFFFFF", zorder=4)
@@ -335,7 +335,7 @@ def make_tco_chart() -> None:
     # Выноска экономии
     ax.annotate(
         "Экономия OPEX к SaaS:\nБазовый: −82% (−625 тыс./год)\nSLA: −67% (−510 тыс./год)",
-        xy=(1.0, 232),
+        xy=(1.0, 260),
         xytext=(1.42, 585),
         ha="center",
         va="center",
@@ -431,26 +431,32 @@ def make_payback_chart() -> None:
         label="SkillUp Базовый (CAPEX 350 + OPEX 135/год)", zorder=5,
     )
 
-    # Точки окупаемости
+    # Точки окупаемости (две отдельные выноски без пересечения линий)
     ax.scatter([be_base_x, be_sla_x], [be_base_y, be_sla_y], s=[78, 72], color=["#0B5C41", "#7C3AED"], zorder=6)
     ax.annotate(
-        "Окупаемость: 6,7 мес. (Базовый)\nи 8,2 мес. (SLA)",
+        "Окупаемость (Базовый): 6,7 мес.",
         xy=(be_base_x, be_base_y),
-        xytext=(12.2, 220),
+        xytext=(13.0, 210),
         ha="center",
         va="center",
-        fontsize=8.6,
+        fontsize=8.3,
         fontweight="bold",
         color="#0B5C41",
-        bbox=dict(boxstyle="round,pad=0.38", facecolor="#D6F5E8", edgecolor="#0B5C41", linewidth=1.2),
+        bbox=dict(boxstyle="round,pad=0.35", facecolor="#D6F5E8", edgecolor="#0B5C41", linewidth=1.2),
         arrowprops=dict(arrowstyle="->", color="#0B5C41", lw=1.5, connectionstyle="arc3,rad=-0.12"),
         zorder=7,
     )
     ax.annotate(
-        "",
+        "SLA: 8,2 мес.",
         xy=(be_sla_x, be_sla_y),
-        xytext=(11.2, 285),
-        arrowprops=dict(arrowstyle="->", color="#7C3AED", lw=1.4, connectionstyle="arc3,rad=-0.08"),
+        xytext=(5.8, 835),
+        ha="center",
+        va="center",
+        fontsize=8.2,
+        fontweight="bold",
+        color="#6D28D9",
+        bbox=dict(boxstyle="round,pad=0.32", facecolor="#F3E8FF", edgecolor="#7C3AED", linewidth=1.2),
+        arrowprops=dict(arrowstyle="->", color="#7C3AED", lw=1.4, connectionstyle="arc3,rad=0.12"),
         zorder=7,
     )
 
@@ -539,7 +545,7 @@ def render_er_diagram(page) -> None:
         ("4 · Тесты и сертификаты", "4 таблицы", "#D81B7A", "#FDE7F2", [
             ("quizzes", "FK lesson_id · pass_score"),
             ("questions", "FK quiz_id · type · JSON"),
-            ("quiz_submissions", "FK quiz_id, user_id"),
+            ("quiz_submissions", "FK quiz_id, student_id"),
             ("certificates", "UNIQUE(user,course) · code"),
         ]),
         ("5 · Вебинары и комьюнити", "10 таблиц", "#B51262", "#FCE7F3", [
@@ -1309,16 +1315,16 @@ def render_roadmap_gantt(page) -> None:
     rows = [
         ("Q1", "1–3 мес.", "Индустриальный старт и платежи",
          "Апгрейд PHP 8.2 / Laravel 11 + объектное хранилище S3 + ЮKassa / СБП (54-ФЗ) + чекбокс 152-ФЗ при регистрации",
-         "#2F4BFF", "rgba(47,75,255,0.22)", 0, 22),
+         "#2F4BFF", "rgba(47,75,255,0.22)", 0, 16.7),
         ("Q2", "4–6 мес.", "Масштабирование вебинаров и БД",
          "Выделенный медиа-SFU (LiveKit / mediasoup) для 500+ потоков + ABR-транскодирование + PostgreSQL 16 / Redis 7",
-         "#10B981", "rgba(16,185,129,0.20)", 22, 22),
+         "#10B981", "rgba(16,185,129,0.20)", 16.7, 16.7),
         ("Q3", "7–12 мес.", "Мобильный UX и аналитика",
-         "Офлайн-PWA (Service Worker), мобильный плеер, расширенная когортная аналитика и конструктор курсов",
-         "#F59E0B", "rgba(245,158,11,0.20)", 44, 30),
+         "Офлайн-PWA (Service Worker), мобильный плеер, расширенная когортная аналитика и визуальный редактор уроков (SCORM)",
+         "#F59E0B", "rgba(245,158,11,0.20)", 33.4, 33.3),
         ("Q4", "13–18 мес.", "Enterprise GPU · Локальный AI",
          "Локальный AI-тьютор на базе транскриптов Whisper в изолированном GPU-контуре заказчика",
-         "#EC4899", "rgba(236,72,153,0.22)", 74, 26),
+         "#EC4899", "rgba(236,72,153,0.22)", 66.7, 33.3),
     ]
     bars_html = []
     for q, rng, title, desc, col, bg, left_pct, width_pct in rows:
@@ -1364,7 +1370,7 @@ def render_roadmap_gantt(page) -> None:
   .g-track {{ position: relative; display: flex; flex-direction: column; gap: 7px; }}
   .g-grid {{
     position: relative; height: 22px; background: #0E1228; border-radius: 999px;
-    border: 1px solid #28315E; display: grid; grid-template-columns: 22% 22% 30% 26%;
+    border: 1px solid #28315E; display: grid; grid-template-columns: 16.7% 16.7% 33.3% 33.3%;
   }}
   .g-grid span {{ border-right: 1px dashed rgba(148, 163, 184, 0.2); }}
   .g-grid span:last-child {{ border-right: none; }}

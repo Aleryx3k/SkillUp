@@ -297,7 +297,7 @@ def add_footer(
     tf_f.margin_left = tf_f.margin_right = tf_f.margin_top = tf_f.margin_bottom = Inches(0)
     pf = tf_f.paragraphs[0]
     rf = pf.add_run()
-    rf.text = "SkillUp · LMS-платформа · Self-Hosted · КСТ им. Панова (09.02.07)"
+    rf.text = "SkillUp · LMS-платформа · Self-Hosted · 2026"
     rf.font.name = FONT_BODY
     rf.font.size = Pt(12.0)
     rf.font.color.rgb = txt_clr

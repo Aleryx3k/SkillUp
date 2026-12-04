@@ -918,7 +918,7 @@ def build_slide_22(prs: Presentation) -> Any:
     quarters = [
         ("Q1 · 1–3 МЕС", ct.COBALT_LIGHT_TXT, "PHP 8.2 / Laravel 11 + S3, ЮKassa/СБП (54-ФЗ), чекбокс 152-ФЗ."),
         ("Q2 · 4–6 МЕС", ct.EMERALD_DARK, "Медиа-SFU LiveKit/mediasoup (500+), ABR, PostgreSQL 16 / Redis 7."),
-        ("Q3 · 7–12 МЕС", ct.PINK_DARK, "Офлайн-PWA, мобильный UX, аналитика и конструктор курсов."),
+        ("Q3 · 7–12 МЕС", ct.PINK_DARK, "Офлайн-PWA, мобильный UX, аналитика и редактор уроков."),
         ("Q4 · 13–18 МЕС", ct.LEMON, "Локальная LLM в GPU-контуре по транскриптам Whisper."),
     ]
     q_groups: List[List[Any]] = []
@@ -1108,7 +1108,7 @@ def build_slide_24(prs: Presentation) -> Any:
 
     cta_t = cs.add_textbox(
         slide, 0.82, 5.18, 6.62, 0.74,
-        "Готовы к вопросам государственной аттестационной комиссии",
+        "Готовы к вопросам государственной экзаменационной комиссии",
         pt=14.5, bold=True, color=ct.WHITE, name="s24_cta_title",
     )
     cta_s = cs.add_textbox(
