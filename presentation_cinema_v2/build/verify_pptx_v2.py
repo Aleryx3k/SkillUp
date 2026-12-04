@@ -142,186 +142,70 @@ def wrap_lines(text: str, font, max_px: float, width_factor: float = 1.0) -> Lis
 # 1. OOXML & ECMA-376 / MCE SCHEMA AUDIT (DUAL-BUILD)
 # ==============================================================================
 
+def _load_compat_auditor():
+    if str(BUILD_DIR) not in sys.path:
+        sys.path.insert(0, str(BUILD_DIR))
+    import verify_compat_matrix as vcm
+    return vcm
+
+
 def audit_ooxml_schema_v2(pptx_path: Path, expected_mode: str = "auto") -> Tuple[List[str], Dict[str, Any]]:
     """
     Проверяет целостность OOXML схемы, соответствие MCE спецификации,
-    наличие p:timing на 16/16 слайдах и корректность переходов.
+    наличие p:timing на 24/24 слайдах и ВСЕ 6 строгих гейтов MOTION_CONTRACT.md.
     """
-    print(f"\n=== 1. OOXML ECMA-376 & MCE SCHEMA AUDIT: {pptx_path.name} ===")
-    errors = []
-    stats = {
+    print(f"\n=== 1. OOXML ECMA-376, MCE & MOTION_CONTRACT AUDIT: {pptx_path.name} ===")
+    errors: List[str] = []
+    stats: Dict[str, Any] = {
         "slide_count": 0,
         "timing_count": 0,
         "alt_count": 0,
         "morph_count": 0,
         "clean_transitions": 0,
         "mode": "unknown",
+        "compat_report": None,
     }
-    valid_order = ["cSld", "clrMapOvr", "transition", "AlternateContent", "timing", "extLst"]
 
     if not pptx_path.exists():
         return [f"Файл не найден: {pptx_path}"], stats
+
+    vcm = _load_compat_auditor()
+    rep = vcm.audit_presentation_file(pptx_path, mode=expected_mode)
+    stats["compat_report"] = rep
+    stats["mode"] = rep.edition_mode
+    stats["slide_count"] = rep.total_slides
+    stats["timing_count"] = sum(1 for s in rep.slides if s.has_timing)
+    stats["alt_count"] = sum(1 for s in rep.slides if s.has_alternate_content)
+    stats["morph_count"] = sum(1 for s in rep.slides if s.has_morph)
+    stats["clean_transitions"] = sum(
+        1 for s in rep.slides if not s.has_alternate_content and s.transition_summary != "none"
+    )
+
+    for s_res in rep.slides:
+        errors.extend(s_res.errors)
+    errors.extend(rep.cross_slide_errors)
 
     with zipfile.ZipFile(pptx_path, "r") as zf:
         slide_names = sorted(
             [n for n in zf.namelist() if re.match(r"ppt/slides/slide\d+\.xml$", n)],
             key=lambda s: int(re.findall(r"\d+", s)[0]),
         )
-        stats["slide_count"] = len(slide_names)
-        if len(slide_names) != 16:
-            errors.append(f"Ожидалось ровно 16 слайдов в архиве, найдено: {len(slide_names)}")
-
-        # Автоопределение режима
-        if expected_mode == "auto":
-            is_compat = "compat" in pptx_path.name.lower() or "safe" in pptx_path.name.lower()
-            expected_mode = "safe_ecma376" if is_compat else "morph"
-        stats["mode"] = expected_mode
-
         for sname in slide_names:
             snum = int(re.findall(r"\d+", sname)[0])
-            raw_xml = zf.read(sname)
-            root = etree.fromstring(raw_xml)
-
-            # 1. Проверка порядка тегов в p:sld
-            tags = [etree.QName(ch).localname for ch in root]
-            order_indices = []
-            for t in tags:
-                if t in valid_order:
-                    order_indices.append(valid_order.index(t))
-                else:
-                    errors.append(f"Слайд {snum:02d}: Неожиданный дочерний тег <{t}> в <p:sld>")
-
-            if order_indices != sorted(order_indices):
-                errors.append(f"Слайд {snum:02d}: Нарушен порядок тегов CT_Slide: {tags}")
-
-            # 2. Сбор spid из spTree
-            spids = set()
-            for el in root.xpath(".//p:cSld/p:spTree//p:cNvPr", namespaces=NS_MAP):
-                sid = el.get("id")
-                if sid:
-                    spids.add(sid)
-
-            # 3. Аудит переходов и MCE пространства имен
-            alt_contents = root.xpath(".//mc:AlternateContent", namespaces=NS_MAP)
-            has_alt = len(alt_contents) > 0
-            has_morph = False
-
-            if expected_mode == "morph":
-                # В режиме Morph:
-                # На слайде 01 ожидается обычный переход fade
-                # На слайдах 02..16 ожидается mc:AlternateContent с p159:morph
-                if snum == 1:
-                    tr = root.find(f"{{{P_NS}}}transition")
-                    if tr is None and not has_alt:
-                        errors.append(f"Слайд 01: Отсутствует начальный переход <p:transition>")
-                    else:
-                        stats["clean_transitions"] += 1
-                else:
-                    if not has_alt:
-                        errors.append(f"Слайд {snum:02d}: Отсутствует <mc:AlternateContent> (нет Morph-перехода)")
-                    else:
-                        stats["alt_count"] += 1
-
-                        # КРИТИЧЕСКАЯ ПРОВЕРКА MCE:
-                        # Если на p:sld есть mc:Ignorable="p159", на корне p:sld ОБЯЗАН быть объявлен xmlns:p159!
-                        ignorable = root.get(f"{{{MC_NS}}}Ignorable", "")
-                        if "p159" in ignorable:
-                            root_nsmap = root.nsmap
-                            if "p159" not in root_nsmap:
-                                errors.append(f"Слайд {snum:02d} [MCE ERROR]: mc:Ignorable='p159' на корне <p:sld>, но xmlns:p159 не объявлен на корне!")
-
-                        for alt in alt_contents:
-                            # Проверка mc:Choice
-                            choices = alt.xpath("./mc:Choice", namespaces=NS_MAP)
-                            if not choices:
-                                errors.append(f"Слайд {snum:02d}: В <mc:AlternateContent> отсутствует <mc:Choice>")
-                            else:
-                                for ch in choices:
-                                    req = ch.get("Requires", "")
-                                    if "p159" not in req:
-                                        errors.append(f"Слайд {snum:02d}: Атрибут Requires в <mc:Choice> ('{req}') не содержит 'p159'")
-                                    morphs = ch.xpath(".//p159:morph", namespaces=NS_MAP)
-                                    if morphs:
-                                        has_morph = True
-                                        stats["morph_count"] += 1
-
-                                    # Проверка отсутствия недопустимого p14:dur
-                                    raw_choice = etree.tostring(ch, encoding="unicode")
-                                    if "p14:dur" in raw_choice:
-                                        errors.append(f"Слайд {snum:02d}: Найдено нарушение p14:dur внутри <mc:Choice>")
-
-                            # Проверка mc:Fallback
-                            fallbacks = alt.xpath("./mc:Fallback", namespaces=NS_MAP)
-                            if not fallbacks:
-                                errors.append(f"Слайд {snum:02d}: В <mc:AlternateContent> отсутствует <mc:Fallback>")
-                            else:
-                                for fb in fallbacks:
-                                    fb_tr = fb.find(f"{{{P_NS}}}transition")
-                                    if fb_tr is None:
-                                        errors.append(f"Слайд {snum:02d}: В <mc:Fallback> отсутствует <p:transition>")
-                                    raw_fb = etree.tostring(fb, encoding="unicode")
-                                    if "p14:dur" in raw_fb or "p14:" in raw_fb:
-                                        errors.append(f"Слайд {snum:02d}: Найдено нарушение p14:dur внутри <mc:Fallback> (WPS сбой)")
-
-            elif expected_mode == "safe_ecma376":
-                # В режиме SafeCompat: 0 AlternateContent, чистый transition на 16/16 слайдах
-                if has_alt:
-                    errors.append(f"Слайд {snum:02d}: В SafeCompat режиме обнаружен недопустимый <mc:AlternateContent>")
-                tr = root.find(f"{{{P_NS}}}transition")
-                if tr is None:
-                    errors.append(f"Слайд {snum:02d}: Отсутствует чистый переход <p:transition>")
-                else:
-                    stats["clean_transitions"] += 1
-
-            # 4. КРИТИЧЕСКАЯ ПРОВЕРКА: <p:timing> ОБЯЗАТЕЛЕН НА 16/16 СЛАЙДАХ
-            tm = root.find(f"{{{P_NS}}}timing")
-            if tm is None:
-                errors.append(f"Слайд {snum:02d} [MOTION ERROR]: Отсутствует элемент <p:timing>! (0 анимаций на слайде)")
-                continue
-            stats["timing_count"] += 1
-
-            # Проверка уникальности cTn@id
-            ctn_ids = [el.get("id") for el in tm.xpath(".//p:cTn", namespaces=NS_MAP)]
-            if len(ctn_ids) != len(set(ctn_ids)):
-                errors.append(f"Слайд {snum:02d}: Обнаружены дубликаты cTn@id в <p:timing>")
-
-            # Проверка spid в spTgt
-            for tgt in tm.xpath(".//p:spTgt", namespaces=NS_MAP):
-                sid = tgt.get("spid")
-                if sid not in spids:
-                    errors.append(f"Слайд {snum:02d}: spTgt ссылается на несуществующий spid='{sid}'")
-
-            # Проверка bldLst & animBg="1"
-            bld_els = tm.xpath(".//p:bldLst/p:bldP", namespaces=NS_MAP)
-            bld_spids = [el.get("spid") for el in bld_els]
-            if len(bld_spids) != len(set(bld_spids)):
-                errors.append(f"Слайд {snum:02d}: Обнаружены дубликаты spid в <p:bldLst>")
-            for el in bld_els:
-                sid = el.get("spid")
-                if sid not in spids:
-                    errors.append(f"Слайд {snum:02d}: bldP ссылается на несуществующий spid='{sid}'")
-                if el.get("animBg") != "1":
-                    errors.append(f"Слайд {snum:02d}: bldP spid='{sid}' не содержит обязательный атрибут animBg='1'")
-
-            # Проверка кинетических анимаций (animMotion, animScale, animEffect)
-            raw_timing = etree.tostring(tm, encoding="unicode")
-            if "#ppt_y" in raw_timing:
+            raw_xml = zf.read(sname).decode("utf-8", errors="ignore")
+            if "#ppt_y" in raw_xml:
                 errors.append(f"Слайд {snum:02d}: Обнаружена устаревшая строковая формула '#ppt_y' в <p:timing>")
 
-            has_motion = len(tm.xpath(".//p:animMotion", namespaces=NS_MAP)) > 0
-            has_scale = len(tm.xpath(".//p:animScale", namespaces=NS_MAP)) > 0
-            has_effect = len(tm.xpath(".//p:animEffect", namespaces=NS_MAP)) > 0
-            has_set = len(tm.xpath(".//p:set", namespaces=NS_MAP)) > 0
-            if not (has_motion or has_scale or has_effect or has_set):
-                errors.append(f"Слайд {snum:02d}: В <p:timing> не найдено кинетических анимаций")
-
+    total_slides = stats["slide_count"]
+    expected_alt = max(0, total_slides - 1)
     print(f"  [OOXML] Режим сборки: {stats['mode']}")
-    print(f"  [OOXML] Слайдов с <p:timing>: {stats['timing_count']} / 16 (обязательно 16)")
+    print(f"  [OOXML] Слайдов с <p:timing>: {stats['timing_count']} / {total_slides} (обязательно {total_slides})")
     if stats["mode"] == "morph":
-        print(f"  [OOXML] Слайдов с mc:AlternateContent: {stats['alt_count']} / 15 ожидаемых")
-        print(f"  [OOXML] Слайдов с p159:morph: {stats['morph_count']} / 15 ожидаемых")
+        print(f"  [OOXML] Слайдов с mc:AlternateContent: {stats['alt_count']} / {expected_alt} ожидаемых")
+        print(f"  [OOXML] Слайдов с p159:morph: {stats['morph_count']} / {expected_alt} ожидаемых")
     else:
-        print(f"  [OOXML] Чистых переходов <p:transition>: {stats['clean_transitions']} / 16")
+        print(f"  [OOXML] Чистых переходов <p:transition>: {stats['clean_transitions']} / {total_slides}")
+    print(f"  [MOTION_CONTRACT] Ошибок по 6 QA-гейтам и схеме: {len(errors)}")
 
     return errors, stats
 
@@ -337,16 +221,19 @@ def audit_geometry_and_topology_v2(prs: Presentation) -> Tuple[List[str], List[s
     warnings = []
 
     logo_count = 0
-    kpi_count = 0
+    act_badge_count = 0
     picture_count = 0
+
+    if len(prs.slides) != 24:
+        hard_errors.append(f"[SLIDE COUNT ERROR]: Ожидалось 24 слайда, найдено {len(prs.slides)}")
 
     for sidx, slide in enumerate(prs.slides, 1):
         names = [sh.name or "" for sh in slide.shapes]
 
-        if any(n.startswith("!!logo_up") for n in names):
+        if any(n == "!!logo_up" for n in names):
             logo_count += 1
-        if any(n.startswith("!!kpi_card") for n in names):
-            kpi_count += 1
+        if any(n == "!!act_badge" for n in names):
+            act_badge_count += 1
 
         text_boxes = []
 
@@ -375,6 +262,14 @@ def audit_geometry_and_topology_v2(prs: Presentation) -> Tuple[List[str], List[s
                 else:
                     hard_errors.append(f"Слайд {sidx:02d}: Фигура '{sh_name}' выходит за границы холста ({x:.2f},{y:.2f} {w:.2f}x{h:.2f})")
 
+            # Проверка безопасной зоны футера (bottom <= 7.30")
+            is_fullbleed_bg = (y <= 0.10 and h >= 7.40)
+            if not is_fullbleed_bg and (sh_name.startswith("hud_footer_") or y >= 6.86):
+                if (y + h) > 7.305:
+                    hard_errors.append(
+                        f"Слайд {sidx:02d} [FOOTER SAFE ZONE]: Элемент футера '{sh_name}' выходит ниже 7.30\" (bottom={y + h:.3f}\")"
+                    )
+
             # Картинки
             if sh.shape_type == 13:
                 try:
@@ -389,10 +284,21 @@ def audit_geometry_and_topology_v2(prs: Presentation) -> Tuple[List[str], List[s
                 tf = sh.text_frame
                 raw_full_text = tf.text.strip()
 
+                # Hard Gate 0: Minimum Font Size >= 12.0 pt
+                for p in tf.paragraphs:
+                    for r in p.runs:
+                        if not r.text.strip():
+                            continue
+                        rsz = r.font.size.pt if r.font.size else (p.font.size.pt if p.font.size else None)
+                        if rsz is None or rsz < 12.0 - 1e-3:
+                            hard_errors.append(
+                                f"Слайд {sidx:02d} [FONT SIZE < 12pt]: Шрифт {rsz}pt в '{sh_name}' ({r.text.strip()[:35]!r})"
+                            )
+
                 # Hard Gate 2: Fact-Drift & Anti-Planet Guard
                 if re.search(r"\bWorkman\b", raw_full_text, re.IGNORECASE):
                     hard_errors.append(f"Слайд {sidx:02d} [FACT ERROR]: Опечатка 'Workman' вместо 'Workerman' в '{sh_name}'")
-                if sidx <= 14 and "postgresql" in raw_full_text.lower():
+                if sidx < 22 and "postgresql" in raw_full_text.lower():
                     hard_errors.append(f"Слайд {sidx:02d} [FACT ERROR]: Упомянут 'PostgreSQL' до слайда Roadmap (в проекте MySQL!) в '{sh_name}'")
                 if "seed-раунд" in raw_full_text.lower() or "@aleryx" in raw_full_text.lower() or "-4 ₽" in raw_full_text:
                     hard_errors.append(f"Слайд {sidx:02d} [FACT ERROR]: Вымышленный контент (Seed-раунд / @aleryx / -4 ₽) в '{sh_name}'")
@@ -485,8 +391,9 @@ def audit_geometry_and_topology_v2(prs: Presentation) -> Tuple[List[str], List[s
     if picture_count < 10:
         hard_errors.append(f"[VISUAL ERROR]: Мало встроенных изображений/скриншотов ({picture_count} < 10)")
 
-    print(f"  [Топология] Слайдов с брендовым логотипом !!logo_up: {logo_count} / 16")
-    print(f"  [Топология] Слайдов со сквозными !!kpi_card_*: {kpi_count} / 16")
+    total_slides = len(prs.slides)
+    print(f"  [Топология] Слайдов с брендовым логотипом !!logo_up: {logo_count} / {total_slides}")
+    print(f"  [Топология] Слайдов со сквозным !!act_badge: {act_badge_count} / {max(0, total_slides - 1)}")
     print(f"  [Графика] Встроенных изображений (скриншоты/HD-диаграммы/иконки): {picture_count}")
     print(f"  [Геометрия & Факты] Hard errors: {len(hard_errors)}, Warnings: {len(warnings)}")
     return hard_errors, warnings
@@ -518,11 +425,17 @@ def _rgb_from_line(line):
 
 
 def render_cinema_v2_previews(prs: Presentation, out_dir: Path = OUT_PREV) -> None:
-    """Рендерит 16 слайдов презентации в разрешении 1920x1080 (16:9)."""
-    print(f"\n[Рендеринг] Создание 16 эталонных превью 1080p в {out_dir}...")
+    """Рендерит все слайды презентации в разрешении 1920x1080 (16:9)."""
+    total_slides = len(prs.slides)
+    print(f"\n[Рендеринг] Создание {total_slides} эталонных превью 1080p в {out_dir}...")
     W_PX = int(round(SLIDE_W * DPI_RENDER))
     H_PX = int(round(SLIDE_H * DPI_RENDER))
     out_dir.mkdir(parents=True, exist_ok=True)
+    for old_png in out_dir.glob("*.png"):
+        try:
+            old_png.unlink()
+        except Exception:
+            pass
 
     for sidx, slide in enumerate(prs.slides, 1):
         bg_rgb = _rgb_from_fill(slide.background.fill, (7, 10, 18))
@@ -723,23 +636,23 @@ def render_cinema_v2_previews(prs: Presentation, out_dir: Path = OUT_PREV) -> No
                 out_file.unlink()
             os.replace(tmp_file, out_file)
 
-    print(f"[Готово] 16 эталонных превью 1080p сохранены в: {out_dir}")
+    print(f"[Готово] {total_slides} эталонных превью 1080p сохранены в: {out_dir}")
 
 
 # ==============================================================================
 # MAIN VERIFICATION RUNNER
 # ==============================================================================
 
-def verify_single_pptx(target: Path, mode: str = "auto", render: bool = True) -> int:
+def _verify_single_pptx_with_report(target: Path, mode: str = "auto", render: bool = True) -> Tuple[int, Any]:
     print("=" * 68)
     print(f"ВЕРИФИКАЦИЯ PPTX: {target.name} (Режим: {mode})")
     print("=" * 68)
 
     if not target.exists():
         print(f"ОШИБКА: Файл {target} не найден!")
-        return 1
+        return 1, None
 
-    # 1. OOXML Схема, MCE пространства имен и <p:timing>
+    # 1. OOXML Схема, MCE пространства имен, <p:timing> и 6 гейтов MOTION_CONTRACT
     ooxml_errs, stats = audit_ooxml_schema_v2(target, expected_mode=mode)
 
     # 2. Геометрия, TrueType метрики и сквозные морф-теги
@@ -756,7 +669,7 @@ def verify_single_pptx(target: Path, mode: str = "auto", render: bool = True) ->
     print("\n" + "=" * 68)
     print(f"ОТЧЕТ ВЕРИФИКАЦИИ ДЛЯ {target.name}")
     print("=" * 68)
-    print(f"OOXML ECMA-376 / MCE Ошибок: {len(ooxml_errs)}")
+    print(f"OOXML / MOTION_CONTRACT Ошибок: {len(ooxml_errs)}")
     for e in ooxml_errs:
         print(f"  [OOXML ERR] {e}")
 
@@ -769,17 +682,25 @@ def verify_single_pptx(target: Path, mode: str = "auto", render: bool = True) ->
         print(f"  [WARN] {w}")
 
     if total_errors == 0:
-        print(f"\n>>> ВЕРДИКТ: УСПЕХ! 0 ОШИБОК, ВСЕ 16 СЦЕН ВАЛИДНЫ ({stats['mode'].upper()}) <<<\n")
-        return 0
+        print(f"\n>>> ВЕРДИКТ: УСПЕХ! 0 ОШИБОК, ВСЕ {len(prs.slides)} СЦЕН ВАЛИДНЫ ({stats['mode'].upper()}) <<<\n")
+        return 0, stats.get("compat_report")
     else:
         print(f"\n>>> ВЕРДИКТ: ТРЕБУЮТСЯ ИСПРАВЛЕНИЯ ({total_errors} ошибок) <<<\n")
-        return 1
+        return 1, stats.get("compat_report")
+
+
+def verify_single_pptx(target: Path, mode: str = "auto", render: bool = True) -> int:
+    code, _ = _verify_single_pptx_with_report(target, mode=mode, render=render)
+    return code
 
 
 def main():
-    if len(sys.argv) > 1:
-        target = Path(sys.argv[1])
-        code = verify_single_pptx(target)
+    args = [a for a in sys.argv[1:] if a != "--no-render"]
+    do_render = "--no-render" not in sys.argv[1:]
+
+    if args:
+        target = Path(args[0])
+        code = verify_single_pptx(target, render=do_render)
         sys.exit(code)
     else:
         # Проверка обоих файлов Dual-Build по умолчанию, если они существуют
@@ -791,13 +712,26 @@ def main():
             sys.exit(1)
 
         exit_code = 0
+        rep_main = None
+        rep_compat = None
         if has_main:
-            code1 = verify_single_pptx(PPTX_PATH_MAIN, mode="morph", render=True)
+            code1, rep_main = _verify_single_pptx_with_report(PPTX_PATH_MAIN, mode="morph", render=do_render)
             if code1 != 0:
                 exit_code = 1
         if has_compat:
-            code2 = verify_single_pptx(PPTX_PATH_COMPAT, mode="safe_ecma376", render=True)
+            code2, rep_compat = _verify_single_pptx_with_report(PPTX_PATH_COMPAT, mode="safe_ecma376", render=do_render)
             if code2 != 0:
+                exit_code = 1
+
+        if rep_main is not None and rep_compat is not None:
+            vcm = _load_compat_auditor()
+            parity_errs = vcm.verify_cross_edition_parity(rep_main, rep_compat)
+            if parity_errs:
+                print("=" * 68)
+                print(f"ОШИБКИ ПАРИТЕТА ПЕРЕХОДОВ MORPH <-> SAFECOMPAT ({len(parity_errs)})")
+                print("=" * 68)
+                for pe in parity_errs:
+                    print(f"  [PARITY ERR] {pe}")
                 exit_code = 1
 
         sys.exit(exit_code)

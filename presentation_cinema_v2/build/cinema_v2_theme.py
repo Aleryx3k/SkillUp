@@ -29,8 +29,12 @@ MARGIN_X: float = 0.55
 CANVAS_MIN_X: float = 0.55
 CANVAS_MAX_X: float = 12.783
 CONTENT_W: float = 12.233
-CONTENT_TOP_Y: float = 1.25
-CONTENT_MAX_Y: float = 6.96  # Строго выше разделителя футера (y=7.04")
+CONTENT_TOP_Y: float = 1.24
+CONTENT_MAX_Y: float = 6.86  # Строго выше разделителя футера (y=6.94")
+
+TOTAL_BUILD_SLIDES: int = 24
+SLIDE_NUM_OFFSET: int = 0  # Титульный слайд КСТ вшит как Слайд 01
+TOTAL_DISPLAY_SLIDES: int = TOTAL_BUILD_SLIDES + SLIDE_NUM_OFFSET
 
 # Директория HD-ассетов
 BUILD_DIR = Path(__file__).resolve().parent
@@ -81,6 +85,7 @@ LEMON_SOFT = RGBColor(0xFF, 0xF7, 0xCC)
 LEMON_DARK_SOFT = RGBColor(0x33, 0x2C, 0x12)
 
 PINK = RGBColor(0xD8, 0x1B, 0x7A)
+PINK_BADGE = RGBColor(0xB5, 0x12, 0x62)  # Контраст >5.3:1 на PINK_SOFT (WCAG AA)
 PINK_SOFT = RGBColor(0xFD, 0xE7, 0xF2)
 PINK_DARK = RGBColor(0xFF, 0x6F, 0xB5)
 PINK_DARK_SOFT = RGBColor(0x3A, 0x18, 0x30)
@@ -144,12 +149,12 @@ def measure_text_w(text: str, pt: float, bold: bool = False, font_name: str = FO
 
 def calc_badge_width(
     text: str,
-    pt: float = 8.5,
+    pt: float = 12.0,
     bold: bool = True,
-    min_w: float = 0.80,
-    max_w: float = 6.00,
+    min_w: float = 0.90,
+    max_w: float = 8.40,
 ) -> float:
-    w_in = measure_text_w(text, pt, bold, FONT_BODY) * 1.24 + 0.34
+    w_in = measure_text_w(text, pt, bold, FONT_BODY) * 1.18 + 0.36
     return max(min_w, min(max_w, round(w_in, 2)))
 
 
@@ -262,14 +267,21 @@ def add_brand_logo(
     return tb, up_bg
 
 
-def add_footer(slide: Any, scene_num: int, total_scenes: int = 16, dark: bool = False) -> Tuple[Any, Any]:
-    """Единый чистый футер слайда (y = 7.04" .. 7.36")."""
+def add_footer(
+    slide: Any,
+    scene_num: int,
+    total_scenes: int = TOTAL_DISPLAY_SLIDES,
+    dark: bool = False,
+    display_offset: int = SLIDE_NUM_OFFSET,
+) -> Tuple[Any, Any]:
+    """Единый чистый футер слайда (y = 6.94" .. 7.24", безопасное поле >= 0.25"), шрифт строго >= 12 pt."""
     line_clr = DARK_BORDER if dark else LIGHT_BORDER
     txt_clr = DARK_MUTED if dark else LIGHT_MUTED
+    display_num = scene_num + display_offset
 
     rule = slide.shapes.add_shape(
         MSO_SHAPE.RECTANGLE,
-        Inches(MARGIN_X), Inches(7.04), Inches(CONTENT_W), Inches(0.012),
+        Inches(MARGIN_X), Inches(6.94), Inches(CONTENT_W), Inches(0.012),
     )
     rule.name = f"hud_footer_line_{scene_num:02d}"
     disable_shadow(rule)
@@ -277,29 +289,31 @@ def add_footer(slide: Any, scene_num: int, total_scenes: int = 16, dark: bool = 
     rule.fill.fore_color.rgb = line_clr
     rule.line.fill.background()
 
-    tb_f = slide.shapes.add_textbox(Inches(MARGIN_X), Inches(7.10), Inches(9.80), Inches(0.28))
+    tb_f = slide.shapes.add_textbox(Inches(MARGIN_X), Inches(6.98), Inches(9.60), Inches(0.26))
     tb_f.name = f"hud_footer_txt_{scene_num:02d}"
     tf_f = tb_f.text_frame
     tf_f.word_wrap = False
+    tf_f.vertical_anchor = MSO_ANCHOR.MIDDLE
     tf_f.margin_left = tf_f.margin_right = tf_f.margin_top = tf_f.margin_bottom = Inches(0)
     pf = tf_f.paragraphs[0]
     rf = pf.add_run()
-    rf.text = "SkillUp · LMS Platform · Open Server 5.4.3 / Linux · Self-Hosted On-Premise"
+    rf.text = "SkillUp · LMS-платформа · Self-Hosted · 2026"
     rf.font.name = FONT_BODY
-    rf.font.size = Pt(9.0)
+    rf.font.size = Pt(12.0)
     rf.font.color.rgb = txt_clr
 
-    tb_n = slide.shapes.add_textbox(Inches(11.60), Inches(7.10), Inches(1.18), Inches(0.28))
+    tb_n = slide.shapes.add_textbox(Inches(11.18), Inches(6.98), Inches(1.60), Inches(0.26))
     tb_n.name = f"hud_footer_num_{scene_num:02d}"
     tf_n = tb_n.text_frame
     tf_n.word_wrap = False
+    tf_n.vertical_anchor = MSO_ANCHOR.MIDDLE
     tf_n.margin_left = tf_n.margin_right = tf_n.margin_top = tf_n.margin_bottom = Inches(0)
     pn = tf_n.paragraphs[0]
     pn.alignment = PP_ALIGN.RIGHT
     rn = pn.add_run()
-    rn.text = f"{scene_num:02d} / {total_scenes:02d}"
+    rn.text = f"{display_num:02d} / {total_scenes:02d}"
     rn.font.name = FONT_BODY
-    rn.font.size = Pt(9.0)
+    rn.font.size = Pt(12.0)
     rn.font.bold = True
     rn.font.color.rgb = txt_clr
 
@@ -311,26 +325,25 @@ def add_header(
     act_text: str,
     title_text: str,
     scene_num: int,
-    total_scenes: int = 16,
+    total_scenes: int = TOTAL_DISPLAY_SLIDES,
     dark: bool = False,
     badge_bg: Optional[RGBColor] = None,
     badge_fg: Optional[RGBColor] = None,
 ) -> Tuple[Any, Any, Any]:
-    """Добавляет каноническую шапку сцены + логотип SkillUp + футер."""
+    """Добавляет академическую шапку слайда + логотип SkillUp + футер (весь текст >= 12 pt)."""
     if badge_bg is None:
         badge_bg = COBALT_DARK_SOFT if dark else COBALT_SOFT
     if badge_fg is None:
         badge_fg = COBALT_LIGHT_TXT if dark else COBALT
 
     ink = DARK_INK if dark else LIGHT_INK
-    muted = DARK_MUTED if dark else LIGHT_MUTED
     line_clr = DARK_BORDER if dark else LIGHT_BORDER
 
     act_clean = safe_text(act_text).upper()
-    bw = calc_badge_width(act_clean, pt=8.5, bold=True, min_w=1.80, max_w=5.20)
+    bw = calc_badge_width(act_clean, pt=12.0, bold=True, min_w=2.00, max_w=8.40)
     pill = slide.shapes.add_shape(
         MSO_SHAPE.ROUNDED_RECTANGLE,
-        Inches(MARGIN_X), Inches(0.28), Inches(bw), Inches(0.30),
+        Inches(MARGIN_X), Inches(0.22), Inches(bw), Inches(0.36),
     )
     pill.name = "!!act_badge"
     disable_shadow(pill)
@@ -351,12 +364,12 @@ def add_header(
     rp = pp.add_run()
     rp.text = act_clean
     rp.font.name = FONT_BODY
-    rp.font.size = Pt(8.5)
+    rp.font.size = Pt(12.0)
     rp.font.bold = True
     rp.font.color.rgb = badge_fg
 
     # Заголовок слайда
-    tb_t = slide.shapes.add_textbox(Inches(MARGIN_X), Inches(0.61), Inches(10.30), Inches(0.49))
+    tb_t = slide.shapes.add_textbox(Inches(MARGIN_X), Inches(0.62), Inches(10.90), Inches(0.48))
     tb_t.name = f"hud_title_{scene_num:02d}"
     tf_t = tb_t.text_frame
     tf_t.word_wrap = True
@@ -366,32 +379,17 @@ def add_header(
     rt_h = pt_h.add_run()
     rt_h.text = safe_text(title_text)
     rt_h.font.name = FONT_TITLE
-    rt_h.font.size = Pt(19.0)
+    rt_h.font.size = Pt(19.5)
     rt_h.font.bold = True
     rt_h.font.color.rgb = ink
 
     # Логотип справа
-    add_brand_logo(slide, x=11.74, y=0.26, dark=dark, morph=True, scale=1.0)
-
-    # Индикатор сцены справа под логотипом
-    tb_sc = slide.shapes.add_textbox(Inches(10.98), Inches(0.66), Inches(1.80), Inches(0.28))
-    tb_sc.name = f"hud_scene_badge_{scene_num:02d}"
-    tf_sc = tb_sc.text_frame
-    tf_sc.word_wrap = False
-    tf_sc.margin_left = tf_sc.margin_right = tf_sc.margin_top = tf_sc.margin_bottom = Inches(0)
-    p_sc = tf_sc.paragraphs[0]
-    p_sc.alignment = PP_ALIGN.RIGHT
-    r_sc = p_sc.add_run()
-    r_sc.text = f"СЦЕНА {scene_num:02d} / {total_scenes:02d}"
-    r_sc.font.name = FONT_BODY
-    r_sc.font.size = Pt(9.5)
-    r_sc.font.bold = True
-    r_sc.font.color.rgb = muted
+    add_brand_logo(slide, x=11.74, y=0.24, dark=dark, morph=True, scale=1.0)
 
     # Тонкая линия под шапкой
     hdr_rule = slide.shapes.add_shape(
         MSO_SHAPE.RECTANGLE,
-        Inches(MARGIN_X), Inches(1.13), Inches(CONTENT_W), Inches(0.012),
+        Inches(MARGIN_X), Inches(1.14), Inches(CONTENT_W), Inches(0.012),
     )
     hdr_rule.name = f"hud_top_line_{scene_num:02d}"
     disable_shadow(hdr_rule)
@@ -400,4 +398,4 @@ def add_header(
     hdr_rule.line.fill.background()
 
     add_footer(slide, scene_num=scene_num, total_scenes=total_scenes, dark=dark)
-    return pill, tb_t, tb_sc
+    return pill, tb_t, None

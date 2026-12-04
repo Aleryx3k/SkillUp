@@ -26,6 +26,7 @@ build_cinema_v2_pptx.py
 from __future__ import annotations
 import argparse
 import os
+import re
 import shutil
 import sys
 import time
@@ -71,6 +72,33 @@ def _safe_save_presentation(prs: Presentation, target_path: Path, label: str = "
         return alt_path
 
 
+def _sync_speaker_notes_from_md(prs: Presentation, md_path: Path) -> int:
+    """Синхронизирует заметки докладчика на всех 24 слайдах из SPEAKER_NOTES.md."""
+    if not md_path.exists():
+        raise FileNotFoundError(f"Не найден файл заметок спикера: {md_path}")
+    text = md_path.read_text(encoding="utf-8")
+    speech_part = text.split("## Шпаргалка", 1)[0]
+    pattern = re.compile(
+        r"###\s+Слайд\s+(\d{2})\s*/\s*24\s*·\s*(.+?)\r?\n(.*?)(?=\r?\n###\s+Слайд\s+|\r?\n##\s+|\r?\n---\s*\r?\n|\Z)",
+        re.S,
+    )
+    synced = 0
+    for m in pattern.finditer(speech_part):
+        snum = int(m.group(1))
+        if not (1 <= snum <= len(prs.slides)):
+            continue
+        header = m.group(2).strip().replace("*", "")
+        body = m.group(3).strip()
+        body = body.replace("**", "").replace("`", "")
+        body = re.sub(r"\r?\n{3,}", "\n\n", body).strip()
+        prs.slides[snum - 1].notes_slide.notes_text_frame.text = f"Слайд {snum:02d} · {header}\n\n{body}"
+        synced += 1
+    if synced != len(prs.slides):
+        raise RuntimeError(f"Ожидалось 24 заметки слайдов в {md_path.name}, но найдено {synced}!")
+    print(f"[Заметки спикера] Синхронизировано {synced}/{len(prs.slides)} слайдов из {md_path.name}.")
+    return synced
+
+
 def apply_ooxml_postproc(pptx_path: Path, mode: str) -> bool:
     """
     Запуск модуля cinema_v2_ooxml_postproc для фиксации пространств имен или замены на чистый ECMA-376.
@@ -100,22 +128,22 @@ def build_dual_presentations(mode: str = "all") -> Tuple[Optional[Path], Optiona
     prs.slide_width = Inches(ct.SLIDE_W)
     prs.slide_height = Inches(ct.SLIDE_H)
 
-    print("\n[Фаза 1/3] Построение Сцен 01–08 (Архитектура, Воронка, WebRTC)...")
-    for s_idx in range(1, 9):
+    print("\n[Фаза 1/3] Построение Сцен 01–12 (Титул проекта, Обзор, Аналоги, Архитектура, ER, Студент, Преподаватель/Админ)...")
+    for s_idx in range(1, 13):
         print(f"  -> Сцена {s_idx:02d}...")
         slide = scenes_p1.create_scene(s_idx, prs)
         morph.ensure_slide_element_order(slide)
 
-    print("\n[Фаза 2/3] Построение Сцен 09–16 (ИБ, Стек, Финпотоки, Оффер)...")
-    for s_idx in range(9, 17):
+    print("\n[Фаза 2/3] Построение Сцен 13–24 (Сертификат, WebRTC, Чат, Quiz, ИБ, HLS, FileStorage, CI, TCO, Roadmap, OpenServer, Итоги)...")
+    for s_idx in range(13, 25):
         print(f"  -> Сцена {s_idx:02d}...")
         slide = scenes_p2.create_scene(s_idx, prs)
         morph.ensure_slide_element_order(slide)
 
     slide_count = len(prs.slides)
     print(f"\n[Успех] Сгенерировано ровно {slide_count} слайдов.")
-    if slide_count != 16:
-        raise RuntimeError(f"Ожидалось 16 слайдов, но создано {slide_count}!")
+    if slide_count != 24:
+        raise RuntimeError(f"Ожидалось 24 слайда, но создано {slide_count}!")
 
     # Санитизация Morph-тегов (правило 5-10 устойчивых сущностей, устранение дубля Слайда 06)
     try:
@@ -124,6 +152,8 @@ def build_dual_presentations(mode: str = "all") -> Tuple[Optional[Path], Optiona
         print(f"[Санитизация Morph] Очищено {clean_rep['total_fixed']} избыточных '!!'-тегов, дубль на Слайде 06 устранён.")
     except Exception as ex:
         print(f"[Санитизация Morph Warn] {ex}")
+
+    _sync_speaker_notes_from_md(prs, OUT_DIR / "SPEAKER_NOTES.md")
 
     saved_morph: Optional[Path] = None
     saved_safe: Optional[Path] = None
