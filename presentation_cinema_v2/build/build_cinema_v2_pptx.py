@@ -26,6 +26,7 @@ build_cinema_v2_pptx.py
 from __future__ import annotations
 import argparse
 import os
+import re
 import shutil
 import sys
 import time
@@ -69,6 +70,33 @@ def _safe_save_presentation(prs: Presentation, target_path: Path, label: str = "
         print(f"  [Внимание] {target_path.name} открыт в WPS Presentation (wpp.exe) или PowerPoint.")
         print(f"  [Сохранение] Сохранено во временный файл: {alt_path} ({size_kb:.1f} КБ)")
         return alt_path
+
+
+def _sync_speaker_notes_from_md(prs: Presentation, md_path: Path) -> int:
+    """Синхронизирует заметки докладчика на всех 24 слайдах из SPEAKER_NOTES.md."""
+    if not md_path.exists():
+        raise FileNotFoundError(f"Не найден файл заметок спикера: {md_path}")
+    text = md_path.read_text(encoding="utf-8")
+    speech_part = text.split("## Шпаргалка", 1)[0]
+    pattern = re.compile(
+        r"###\s+Слайд\s+(\d{2})\s*/\s*24\s*·\s*(.+?)\r?\n(.*?)(?=\r?\n###\s+Слайд\s+|\r?\n##\s+|\r?\n---\s*\r?\n|\Z)",
+        re.S,
+    )
+    synced = 0
+    for m in pattern.finditer(speech_part):
+        snum = int(m.group(1))
+        if not (1 <= snum <= len(prs.slides)):
+            continue
+        header = m.group(2).strip().replace("*", "")
+        body = m.group(3).strip()
+        body = body.replace("**", "").replace("`", "")
+        body = re.sub(r"\r?\n{3,}", "\n\n", body).strip()
+        prs.slides[snum - 1].notes_slide.notes_text_frame.text = f"Слайд {snum:02d} · {header}\n\n{body}"
+        synced += 1
+    if synced != len(prs.slides):
+        raise RuntimeError(f"Ожидалось 24 заметки слайдов в {md_path.name}, но найдено {synced}!")
+    print(f"[Заметки спикера] Синхронизировано {synced}/{len(prs.slides)} слайдов из {md_path.name}.")
+    return synced
 
 
 def apply_ooxml_postproc(pptx_path: Path, mode: str) -> bool:
@@ -124,6 +152,8 @@ def build_dual_presentations(mode: str = "all") -> Tuple[Optional[Path], Optiona
         print(f"[Санитизация Morph] Очищено {clean_rep['total_fixed']} избыточных '!!'-тегов, дубль на Слайде 06 устранён.")
     except Exception as ex:
         print(f"[Санитизация Morph Warn] {ex}")
+
+    _sync_speaker_notes_from_md(prs, OUT_DIR / "SPEAKER_NOTES.md")
 
     saved_morph: Optional[Path] = None
     saved_safe: Optional[Path] = None
