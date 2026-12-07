@@ -8,6 +8,7 @@ cinema_v2_scenes_p1.py
 
 from __future__ import annotations
 
+import re
 from typing import Any, List, Sequence, Tuple
 
 from pptx import Presentation
@@ -59,11 +60,16 @@ def _add_card_bullets(
         rb.font.bold = True
         rb.font.color.rgb = b_clr
 
-        rt = p.add_run()
-        rt.text = ct.safe_text(raw)
-        rt.font.name = ct.FONT_BODY
-        rt.font.size = Pt(pt)
-        rt.font.color.rgb = t_clr
+        for seg in re.split(r"(\*\*.*?\*\*)", ct.safe_text(raw)):
+            if not seg:
+                continue
+            is_hl = seg.startswith("**") and seg.endswith("**") and len(seg) > 4
+            rt = p.add_run()
+            rt.text = seg[2:-2] if is_hl else seg
+            rt.font.name = ct.FONT_BODY
+            rt.font.size = Pt(pt)
+            rt.font.bold = is_hl
+            rt.font.color.rgb = b_clr if is_hl else t_clr
 
     return tb
 
@@ -853,17 +859,17 @@ def build_slide_06(prs: Presentation) -> Any:
         {
             "pill": "СЛОЙ 1 · КЛИЕНТ (REACT 18 SPA + ПРОМО)", "icon": "code", "col": ct.COBALT, "bg": ct.COBALT_SOFT,
             "items": [
-                "React 18 + TypeScript SPA: готовая сборка LMS в поставке (светлая/тёмная темы, плеер HLS с водяным знаком).",
-                "Отдельная 5-страничная промо-витрина: каталог, преподаватели, отзывы, заявки и проверка сертификата.",
-                "Встроенный WebRTC-клиент: прямые P2P-соединения, камера до 720p, экран до 30 fps и локальная запись .webm.",
+                "**React 18 + TypeScript SPA:** готовая сборка LMS в поставке (светлая/тёмная темы, **плеер HLS с водяным знаком**).",
+                "**5-страничная промо-витрина:** каталог, преподаватели, отзывы, заявки и **проверка сертификата**.",
+                "**Встроенный WebRTC-клиент:** прямые **P2P-соединения**, камера до **720p**, экран до **30 fps** и локальная запись .webm.",
             ],
         },
         {
             "pill": "СЛОЙ 2 · ЯДРО LARAVEL 8 REST API", "icon": "server", "col": ct.EMERALD, "bg": ct.EMERALD_SOFT,
             "items": [
-                "Laravel 8 (PHP 7.4): 126 основных маршрутов REST API (128 всего) и 25 серверных контроллеров.",
-                "Аутентификация JWT (HS256, 7 дн.) через заголовок запроса (не в cookie) и сверка роли с БД.",
-                "Защита и валидация: 2FA TOTP (шифрованный секрет и одноразовый шаг входа), AtomicThrottle (429) и 4 Laravel Policies.",
+                "**Laravel 8 (PHP 7.4):** **126 основных маршрутов REST API** (128 всего) и **25 серверных контроллеров**.",
+                "**Аутентификация JWT (HS256, 7 дн.):** через заголовок запроса (не в cookie) и **сверка роли с БД**.",
+                "**Защита и валидация:** **2FA TOTP** (шифрованный секрет и одноразовый шаг), **AtomicThrottle (429)** и **4 Laravel Policies**.",
             ],
         },
     ]
@@ -940,17 +946,17 @@ def build_slide_07(prs: Presentation) -> Any:
         {
             "pill": "СЛОЙ 3 · REAL-TIME И ОЧЕРЕДИ ЗАДАЧ", "icon": "zap", "col": ct.PINK_DARK, "bg": ct.PINK_DARK_SOFT,
             "items": [
-                "Workerman 4.1 WS (:5002, WebinarHub): сигналинг WebRTC, присутствие и чат с лимитом 6 сообщ./10 с.",
-                "Фоновая очередь задач в БД: нарезка видео HLS AES-128 (VideoPipeline) и автосубтитры через Whisper.",
-                "Рассылка уведомлений студентам о новых уроках, заданиях и вебинарах; РФ STUN + TURN.",
+                "**Workerman 4.1 WS (:5002, WebinarHub):** сигналинг **WebRTC**, присутствие и чат с лимитом **6 сообщ./10 с**.",
+                "**Фоновая очередь в БД:** нарезка видео **HLS AES-128** (VideoPipeline) и автосубтитры через **Whisper**.",
+                "**Уведомления и сеть:** оповещения о новых уроках, заданиях и вебинарах; **РФ STUN + TURN**.",
             ],
         },
         {
             "pill": "СЛОЙ 4 · БАЗА ДАННЫХ И ХРАНИЛИЩЕ", "icon": "database", "col": ct.INDIGO_DARK, "bg": ct.INDIGO_DARK_SOFT,
             "items": [
-                "MySQL 5.7+ / 8.0: 41 таблица из 39 миграций (42 в дампе со служебной), ключи UUIDv7 и связи FK.",
-                "FileStorage вне публичной папки: проверка расширений и первых 512 Б (Magic Bytes), выдача по HMAC (TTL 3 ч).",
-                "Локальное хранилище на PHP 7.4 (подключение S3 в Q1 с PHP 8.2); 52 автотеста PHPUnit и PHPStan Level 5.",
+                "**MySQL 5.7+ / 8.0:** **41 таблица** из 39 миграций (42 в дампе), ключи **UUIDv7** и связи FK.",
+                "**FileStorage вне public/:** проверка расширений и первых **512 Б (Magic Bytes)**, выдача по **HMAC (TTL 3 ч)**.",
+                "**Локальный диск на PHP 7.4** (S3 в Q1 с PHP 8.2); **52 автотеста PHPUnit** и **PHPStan Level 5**.",
             ],
         },
     ]

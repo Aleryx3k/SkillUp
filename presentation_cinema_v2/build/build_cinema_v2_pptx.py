@@ -73,13 +73,13 @@ def _safe_save_presentation(prs: Presentation, target_path: Path, label: str = "
 
 
 def _sync_speaker_notes_from_md(prs: Presentation, md_path: Path) -> int:
-    """Синхронизирует заметки докладчика на всех 24 слайдах из SPEAKER_NOTES.md."""
+    """Синхронизирует заметки докладчика на всех 25 слайдах из SPEAKER_NOTES.md."""
     if not md_path.exists():
         raise FileNotFoundError(f"Не найден файл заметок спикера: {md_path}")
     text = md_path.read_text(encoding="utf-8")
     speech_part = text.split("## Шпаргалка", 1)[0]
     pattern = re.compile(
-        r"###\s+Слайд\s+(\d{2})\s*/\s*24\s*·\s*(.+?)\r?\n(.*?)(?=\r?\n###\s+Слайд\s+|\r?\n##\s+|\r?\n---\s*\r?\n|\Z)",
+        r"###\s+Слайд\s+(\d{2})\s*/\s*25\s*·\s*(.+?)\r?\n(.*?)(?=\r?\n###\s+Слайд\s+|\r?\n##\s+|\r?\n---\s*\r?\n|\Z)",
         re.S,
     )
     synced = 0
@@ -91,10 +91,10 @@ def _sync_speaker_notes_from_md(prs: Presentation, md_path: Path) -> int:
         body = m.group(3).strip()
         body = body.replace("**", "").replace("`", "")
         body = re.sub(r"\r?\n{3,}", "\n\n", body).strip()
-        prs.slides[snum].notes_slide.notes_text_frame.text = f"Слайд {snum + 1:02d} · {header}\n\n{body}"
+        prs.slides[snum - 1].notes_slide.notes_text_frame.text = f"Слайд {snum:02d} · {header}\n\n{body}"
         synced += 1
-    if synced != len(prs.slides) - 1:
-        raise RuntimeError(f"Ожидалось 24 заметки слайдов в {md_path.name}, но найдено {synced}!")
+    if synced != len(prs.slides):
+        raise RuntimeError(f"Ожидалось 25 заметок слайдов в {md_path.name}, но найдено {synced}!")
     print(f"[Заметки спикера] Синхронизировано {synced}/{len(prs.slides)} слайдов из {md_path.name}.")
     return synced
 
