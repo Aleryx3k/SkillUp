@@ -26,6 +26,7 @@ use App\Models\Review;
 use App\Models\User;
 use App\Models\Webinar;
 use App\Services\FileStorage;
+use App\Services\VideoPipeline;
 use App\Support\Passwords;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
@@ -298,6 +299,45 @@ class DemoContentSeeder extends Seeder
                 'status' => 'APPROVED',
             ])->save();
             $this->bump('отзывов');
+        }
+
+        // Демо-видео первых уроков ключевых курсов (для плеера с водяным знаком).
+        $demoVideo = __DIR__.'/data/demo-lesson.webm';
+        if (is_file($demoVideo)) {
+            $bytes = file_get_contents($demoVideo);
+            if ($bytes !== false && $bytes !== '') {
+                $pipeline = app(VideoPipeline::class);
+                foreach (['py', 'sql', 'web'] as $courseKey) {
+                    $lessonId = $this->courses[$courseKey]['lessons'][0]['id'] ?? null;
+                    if ($lessonId === null) {
+                        continue;
+                    }
+                    $lesson = Lesson::query()->find($lessonId);
+                    if ($lesson === null) {
+                        continue;
+                    }
+                    $hasFile = $lesson->video_s3_key !== null && $lesson->video_s3_key !== '' && FileStorage::disk()->exists($lesson->video_s3_key);
+                    if ($hasFile && $lesson->video_status === 'READY') {
+                        continue;
+                    }
+                    $key = "videos/{$lesson->id}/demo-lesson.webm";
+                    FileStorage::disk()->put($key, $bytes);
+                    $lesson->forceFill([
+                        'video_status' => 'PROCESSING',
+                        'video_error' => null,
+                        'video_s3_key' => $key,
+                        'video_url' => null,
+                        'hls_playlist_url' => null,
+                    ])->save();
+                    try {
+                        $result = $pipeline->process($lesson->id, $key);
+                        $pipeline->finish($lesson->id, $key, $result);
+                        $this->bump('видео уроков');
+                    } catch (\Throwable $e) {
+                        $pipeline->fail($lesson->id, $key, $e->getMessage());
+                    }
+                }
+            }
         }
 
         // Журнал безопасности.
