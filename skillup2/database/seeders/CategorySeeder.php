@@ -44,12 +44,12 @@ class CategorySeeder extends Seeder
 
     /** Признаки в названии курса → название категории направления. */
     private const RULES = [
-        'Frontend' => ['javascript', 'html'],
-        'Backend' => ['python', 'git'],
-        'Базы данных' => ['sql'],
-        'Прототипирование' => ['figma'],
-        'UI/UX' => ['ui/ux'],
-        'Анализ данных' => ['аналитик'],
+        'Frontend' => ['javascript', 'html', 'typescript'],
+        'Backend' => ['python', 'git', 'php', 'laravel', 'docker', 'тестирование', 'безопасность', 'алгоритм', 'websocket', 'rest api'],
+        'Базы данных' => ['sql', 'проектирование бд'],
+        'Прототипирование' => ['figma', 'дизайн-систем'],
+        'UI/UX' => ['ui/ux', 'мобильных приложений', 'продуктовый дизайн'],
+        'Анализ данных' => ['аналитик', 'bi-дашборд'],
     ];
 
     public function run(): void

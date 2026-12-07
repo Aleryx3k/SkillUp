@@ -22,6 +22,7 @@ use App\Models\Notification;
 use App\Models\Question;
 use App\Models\Quiz;
 use App\Models\QuizSubmission;
+use App\Models\Review;
 use App\Models\User;
 use App\Models\Webinar;
 use App\Services\FileStorage;
@@ -62,6 +63,7 @@ class DemoContentSeeder extends Seeder
             $new && $this->bump('студентов');
         }
         $admin = User::query()->where('email', 'admin@skillup.ru')->first();
+        $mainTeacher = $this->users['teacher@skillup.ru'];
 
         foreach ($d['COURSES'] as $c) {
             $course = Course::query()->where('title', $c['title'])->first();
@@ -78,11 +80,16 @@ class DemoContentSeeder extends Seeder
                     }
                 }
                 $this->bump('курсов');
+            } elseif ($course->teacher_id !== $mainTeacher->id) {
+                $course->forceFill(['teacher_id' => $mainTeacher->id])->save();
             }
             $this->courses[$c['key']] = $this->courseInfo($course);
         }
         $base = Course::query()->where('title', $d['BASE_COURSE'])->first();
         if ($base !== null) {
+            if ($base->teacher_id !== $mainTeacher->id) {
+                $base->forceFill(['teacher_id' => $mainTeacher->id])->save();
+            }
             $this->courses[$d['BASE_COURSE']] = $this->courseInfo($base);
         }
 
@@ -130,7 +137,14 @@ class DemoContentSeeder extends Seeder
         foreach ($d['WEBINARS'] as $w) {
             $course = $this->courses[$w['course']] ?? null;
             $room = 'skillup-'.$w['id'];
-            if ($course === null || Webinar::query()->where('room_name', $room)->exists()) {
+            if ($course === null) {
+                continue;
+            }
+            $existingWebinar = Webinar::query()->where('room_name', $room)->first();
+            if ($existingWebinar !== null) {
+                if ($existingWebinar->teacher_id !== $mainTeacher->id) {
+                    $existingWebinar->forceFill(['teacher_id' => $mainTeacher->id])->save();
+                }
                 continue;
             }
             [$h, $min] = array_map('intval', explode(':', $w['t']));
@@ -263,6 +277,27 @@ class DemoContentSeeder extends Seeder
                 (new Notification)->forceFill(['user_id' => $maria, 'type' => $type, 'title' => $title, 'body' => $body, 'link' => $link, 'is_read' => $read])->save();
             }
             $this->bump('уведомлений', 3);
+        }
+
+        // Отзывы студентов (одобренные для публичного каталога).
+        foreach ($d['REVIEWS'] ?? [] as $rev) {
+            [$email, $key, $rating, $body] = $rev;
+            $course = $this->courses[$key] ?? null;
+            $student = $this->users[$email] ?? null;
+            if ($course === null || $student === null) {
+                continue;
+            }
+            if (Review::query()->where('user_id', $student->id)->where('course_id', $course['id'])->exists()) {
+                continue;
+            }
+            (new Review)->forceFill([
+                'user_id' => $student->id,
+                'course_id' => $course['id'],
+                'rating' => (int) $rating,
+                'body' => (string) $body,
+                'status' => 'APPROVED',
+            ])->save();
+            $this->bump('отзывов');
         }
 
         // Журнал безопасности.
