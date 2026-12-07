@@ -224,8 +224,8 @@ def audit_geometry_and_topology_v2(prs: Presentation) -> Tuple[List[str], List[s
     act_badge_count = 0
     picture_count = 0
 
-    if len(prs.slides) != 24:
-        hard_errors.append(f"[SLIDE COUNT ERROR]: Ожидалось 24 слайда, найдено {len(prs.slides)}")
+    if len(prs.slides) != 25:
+        hard_errors.append(f"[SLIDE COUNT ERROR]: Ожидалось 25 слайдов, найдено {len(prs.slides)}")
 
     for sidx, slide in enumerate(prs.slides, 1):
         names = [sh.name or "" for sh in slide.shapes]
@@ -298,7 +298,7 @@ def audit_geometry_and_topology_v2(prs: Presentation) -> Tuple[List[str], List[s
                 # Hard Gate 2: Fact-Drift & Anti-Planet Guard
                 if re.search(r"\bWorkman\b", raw_full_text, re.IGNORECASE):
                     hard_errors.append(f"Слайд {sidx:02d} [FACT ERROR]: Опечатка 'Workman' вместо 'Workerman' в '{sh_name}'")
-                if sidx < 22 and "postgresql" in raw_full_text.lower():
+                if sidx < 23 and "postgresql" in raw_full_text.lower():
                     hard_errors.append(f"Слайд {sidx:02d} [FACT ERROR]: Упомянут 'PostgreSQL' до слайда Roadmap (в проекте MySQL!) в '{sh_name}'")
                 if "seed-раунд" in raw_full_text.lower() or "@aleryx" in raw_full_text.lower() or "-4 ₽" in raw_full_text:
                     hard_errors.append(f"Слайд {sidx:02d} [FACT ERROR]: Вымышленный контент (Seed-раунд / @aleryx / -4 ₽) в '{sh_name}'")

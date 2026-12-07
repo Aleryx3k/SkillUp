@@ -33,7 +33,7 @@ CONTENT_TOP_Y: float = 1.24
 CONTENT_MAX_Y: float = 6.86  # Строго выше разделителя футера (y=6.94")
 
 TOTAL_BUILD_SLIDES: int = 24
-SLIDE_NUM_OFFSET: int = 0  # Титульный слайд КСТ вшит как Слайд 01
+SLIDE_NUM_OFFSET: int = 1  # Официальный титульник КСТ — Слайд 01, далее 02/25..25/25
 TOTAL_DISPLAY_SLIDES: int = TOTAL_BUILD_SLIDES + SLIDE_NUM_OFFSET
 
 # Директория HD-ассетов

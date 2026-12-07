@@ -142,13 +142,165 @@ def _add_arch_bus_strip(
 
 
 # ==============================================================================
-# СЦЕНА 01 (LIGHT, 01 / 24): ТИТУЛЬНЫЙ СЛАЙД ПРОЕКТА (09.02.07)
+# СЦЕНА 00 (LIGHT, 01 / 25): ОФИЦИАЛЬНЫЙ ТИТУЛЬНЫЙ СЛАЙД (КСТ им. М.Ф. Панова)
+# ==============================================================================
+
+def build_slide_00_kst_title(prs: Presentation) -> Any:
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    ct.apply_slide_background(slide, dark=False)
+    morph.apply_standard_transition(slide, kind="fade", spd="med")
+
+    # Полнокадровый фон шаблона КСТ им. М.Ф. Панова (префикс hud_ исключает ORPHAN GATE)
+    bg_pic = slide.shapes.add_picture(
+        str(ct.HD_DIR / "kst_title_bg.png"),
+        Inches(0.0), Inches(0.0), width=Inches(ct.SLIDE_W), height=Inches(ct.SLIDE_H),
+    )
+    bg_pic.name = "hud_s00_kst_bg"
+
+    navy_kst = RGBColor(0x24, 0x45, 0x5A)
+    black_kst = RGBColor(0x00, 0x00, 0x00)
+
+    # 1. Шапка образовательной организации (Arial 12.5 pt, h=1.54 без TIGHT)
+    org_tb = slide.shapes.add_textbox(Inches(2.40), Inches(0.12), Inches(8.53), Inches(1.54))
+    org_tb.name = "s00_org_txt"
+    tf_o = org_tb.text_frame
+    tf_o.word_wrap = True
+    tf_o.margin_left = tf_o.margin_right = tf_o.margin_top = tf_o.margin_bottom = Inches(0)
+    org_lines = [
+        "ДЕПАРТАМЕНТ ОБРАЗОВАНИЯ И НАУКИ ГОРОДА МОСКВЫ",
+        "ГОСУДАРСТВЕННОЕ БЮДЖЕТНОЕ ПРОФЕССИОНАЛЬНОЕ",
+        "ОБРАЗОВАТЕЛЬНОЕ УЧРЕЖДЕНИЕ ГОРОДА МОСКВЫ",
+        "«КОЛЛЕДЖ СОВРЕМЕННЫХ ТЕХНОЛОГИЙ",
+        "имени Героя Советского Союза М.Ф. Панова»",
+    ]
+    for idx, txt in enumerate(org_lines):
+        po = tf_o.paragraphs[0] if idx == 0 else tf_o.add_paragraph()
+        po.alignment = PP_ALIGN.CENTER
+        po.line_spacing = 1.12
+        ro = po.add_run()
+        ro.text = txt
+        ro.font.name = "Arial"
+        ro.font.size = Pt(12.5)
+        ro.font.bold = False
+        ro.font.color.rgb = navy_kst
+
+    # 2. Заголовок «ДИПЛОМНАЯ РАБОТА»
+    title_tb = slide.shapes.add_textbox(Inches(2.00), Inches(1.60), Inches(9.33), Inches(0.82))
+    title_tb.name = "s00_diploma_title"
+    tf_t = title_tb.text_frame
+    tf_t.word_wrap = True
+    tf_t.margin_left = tf_t.margin_right = tf_t.margin_top = tf_t.margin_bottom = Inches(0)
+    pt_t = tf_t.paragraphs[0]
+    pt_t.alignment = PP_ALIGN.CENTER
+    rt_t = pt_t.add_run()
+    rt_t.text = "ПРОЕКТНАЯ РАБОТА"
+    rt_t.font.name = "Arial"
+    rt_t.font.size = Pt(34.0)
+    rt_t.font.bold = True
+    rt_t.font.color.rgb = navy_kst
+
+    # 3. Тема работы (подчёркнута как в официальном шаблоне)
+    topic_tb = slide.shapes.add_textbox(Inches(0.75), Inches(2.52), Inches(9.50), Inches(1.35))
+    topic_tb.name = "s00_hero_title"
+    tf_h = topic_tb.text_frame
+    tf_h.word_wrap = True
+    tf_h.margin_left = tf_h.margin_right = tf_h.margin_top = tf_h.margin_bottom = Inches(0)
+
+    p1 = tf_h.paragraphs[0]
+    p1.alignment = PP_ALIGN.CENTER
+    p1.line_spacing = 1.18
+    r1_lbl = p1.add_run()
+    r1_lbl.text = "Тема: "
+    r1_lbl.font.name = "Arial"
+    r1_lbl.font.size = Pt(24.0)
+    r1_lbl.font.underline = False
+    r1_lbl.font.color.rgb = black_kst
+
+    r1_val = p1.add_run()
+    r1_val.text = "SkillUp — образовательная LMS-платформа"
+    r1_val.font.name = "Arial"
+    r1_val.font.size = Pt(24.0)
+    r1_val.font.underline = True
+    r1_val.font.color.rgb = black_kst
+
+    p2 = tf_h.add_paragraph()
+    p2.alignment = PP_ALIGN.CENTER
+    p2.line_spacing = 1.18
+    r2_val = p2.add_run()
+    r2_val.text = "с защищённым доступом"
+    r2_val.font.name = "Arial"
+    r2_val.font.size = Pt(24.0)
+    r2_val.font.underline = True
+    r2_val.font.color.rgb = black_kst
+
+    # 4. Реквизиты (редактируемые поля по шаблону, Arial 16.0 pt)
+    def _add_kst_meta(name: str, x: float, y: float, w: float, text: str) -> Any:
+        tb = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(0.46))
+        tb.name = name
+        tf = tb.text_frame
+        tf.word_wrap = True
+        tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = Inches(0)
+        p = tf.paragraphs[0]
+        p.alignment = PP_ALIGN.LEFT
+        p.line_spacing = 1.12
+        r = p.add_run()
+        r.text = text
+        r.font.name = "Arial"
+        r.font.size = Pt(16.0)
+        r.font.bold = False
+        r.font.color.rgb = black_kst
+        return tb
+
+    spec_tb = _add_kst_meta(
+        "s00_meta_spec", 0.45, 4.68, 8.85,
+        "Специальность: 09.02.07 Информационные системы и программирование",
+    )
+    group_tb = _add_kst_meta("s00_meta_group", 2.70, 5.18, 5.60, "Группа: СИП-213/25")
+    stud_tb = _add_kst_meta("s00_meta_students", 2.70, 5.68, 5.60, "Студенты: Рытов А.А., Арапов Н.Р.")
+
+    # 5. Город и год (bottom = 7.28" <= 7.305" в безопасной зоне)
+    city_tb = slide.shapes.add_textbox(Inches(4.50), Inches(6.82), Inches(4.33), Inches(0.46))
+    city_tb.name = "s00_city_year"
+    tf_c = city_tb.text_frame
+    tf_c.word_wrap = True
+    tf_c.margin_left = tf_c.margin_right = tf_c.margin_top = tf_c.margin_bottom = Inches(0)
+    pc = tf_c.paragraphs[0]
+    pc.alignment = PP_ALIGN.CENTER
+    rc = pc.add_run()
+    rc.text = "Москва 2026 г."
+    rc.font.name = "Arial"
+    rc.font.size = Pt(17.0)
+    rc.font.bold = False
+    rc.font.color.rgb = navy_kst
+
+    slide.notes_slide.notes_text_frame.text = (
+        "Слайд 01 · Официальный титульный лист (КСТ им. М.Ф. Панова)\n\n"
+        "Здравствуйте, уважаемые члены государственной экзаменационной комиссии! "
+        "Представляем проектную работу по специальности 09.02.07 «Информационные системы и программирование», "
+        "группа СИП-213/25. Разработчики — Рытов А.А. и Арапов Н.Р. "
+        "Тема проекта: «SkillUp — образовательная LMS-платформа с защищённым доступом»."
+    )
+
+    _ = bg_pic
+    auto_items: List[Any] = [
+        (org_tb, "fade", 0, 280),
+        (title_tb, "fade", 120, 280),
+        (topic_tb, "fade", 240, 280),
+        ([spec_tb, group_tb, stud_tb], "fade", 360, 280),
+        (city_tb, "fade", 480, 280),
+    ]
+    motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
+    return slide
+
+
+# ==============================================================================
+# СЦЕНА 01 (LIGHT, 02 / 25): ТИТУЛЬНЫЙ СЛАЙД ПРОЕКТА (09.02.07)
 # ==============================================================================
 
 def build_slide_01(prs: Presentation) -> Any:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     ct.apply_slide_background(slide, dark=False)
-    morph.apply_standard_transition(slide, kind="fade", spd="med")
+    morph.apply_continuous_morph(slide, spd="fast", fallback="fade")
 
     # Верхняя шапка с каноническими !!act_badge, !!logo_skill, !!logo_up
     act_pill = cs.add_pill(

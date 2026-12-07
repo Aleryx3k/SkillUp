@@ -91,9 +91,9 @@ def _sync_speaker_notes_from_md(prs: Presentation, md_path: Path) -> int:
         body = m.group(3).strip()
         body = body.replace("**", "").replace("`", "")
         body = re.sub(r"\r?\n{3,}", "\n\n", body).strip()
-        prs.slides[snum - 1].notes_slide.notes_text_frame.text = f"Слайд {snum:02d} · {header}\n\n{body}"
+        prs.slides[snum].notes_slide.notes_text_frame.text = f"Слайд {snum + 1:02d} · {header}\n\n{body}"
         synced += 1
-    if synced != len(prs.slides):
+    if synced != len(prs.slides) - 1:
         raise RuntimeError(f"Ожидалось 24 заметки слайдов в {md_path.name}, но найдено {synced}!")
     print(f"[Заметки спикера] Синхронизировано {synced}/{len(prs.slides)} слайдов из {md_path.name}.")
     return synced
@@ -128,7 +128,10 @@ def build_dual_presentations(mode: str = "all") -> Tuple[Optional[Path], Optiona
     prs.slide_width = Inches(ct.SLIDE_W)
     prs.slide_height = Inches(ct.SLIDE_H)
 
-    print("\n[Фаза 1/3] Построение Сцен 01–12 (Титул проекта, Обзор, Аналоги, Архитектура, ER, Студент, Преподаватель/Админ)...")
+    print("\n[Фаза 1/3] Построение Сцен 00–12 (Титульник КСТ, Титул проекта, Обзор, Аналоги, Архитектура, ER, Студент, Преподаватель/Админ)...")
+    print("  -> Сцена 00 (Официальный титульник КСТ им. М.Ф. Панова)...")
+    slide0 = scenes_p1.build_slide_00_kst_title(prs)
+    morph.ensure_slide_element_order(slide0)
     for s_idx in range(1, 13):
         print(f"  -> Сцена {s_idx:02d}...")
         slide = scenes_p1.create_scene(s_idx, prs)
@@ -142,8 +145,8 @@ def build_dual_presentations(mode: str = "all") -> Tuple[Optional[Path], Optiona
 
     slide_count = len(prs.slides)
     print(f"\n[Успех] Сгенерировано ровно {slide_count} слайдов.")
-    if slide_count != 24:
-        raise RuntimeError(f"Ожидалось 24 слайда, но создано {slide_count}!")
+    if slide_count != 25:
+        raise RuntimeError(f"Ожидалось 25 слайдов, но создано {slide_count}!")
 
     # Санитизация Morph-тегов (правило 5-10 устойчивых сущностей, устранение дубля Слайда 06)
     try:
