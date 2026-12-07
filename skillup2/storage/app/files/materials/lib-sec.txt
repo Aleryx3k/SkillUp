@@ -1,0 +1,5 @@
+Шпаргалка: OWASP Top 10 и Zero Trust
+
+КОНТРОЛЬ ДОСТУПА: Policy на сервере + UUIDv7
+ФАЙЛЫ: запрет .php/.exe, Magic Bytes, хранение вне public/, HMAC TTL
+МЕДИА: AES-128-CBC HLS + ffprobe whitelist

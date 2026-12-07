@@ -1,0 +1,13 @@
+Шпаргалка по Git
+
+НАЧАЛО: git init | git clone <url>
+СНИМОК: git status | git add . | git commit -m "Что сделано"
+ИСТОРИЯ: git log --oneline | git diff
+ВЕТКИ: git branch | git switch -c feature | git merge feature
+УДАЛЁННЫЙ РЕПОЗИТОРИЙ: git pull | git push -u origin feature
+ОТКАТ: git restore файл | git revert <коммит>
+
+ЗОЛОТЫЕ ПРАВИЛА
+- Один коммит содержит одну мысль
+- Перед работой делайте git pull
+- Не добавляйте в репозиторий пароли и ключи

@@ -1,0 +1,22 @@
+Шпаргалка: Python на одной странице
+
+ПЕРЕМЕННЫЕ И ТИПЫ
+x = 5 (int), y = 3.14 (float), s = "текст" (str), ok = True (bool)
+f"Привет, {name}" - f-строка
+
+СПИСКИ И СЛОВАРИ
+a = [1, 2, 3]; a.append(4); a[0]; len(a)
+d = {"ключ": 1}; d["ключ"]; d.get("нет", 0)
+
+УСЛОВИЯ И ЦИКЛЫ
+if x > 0: ... elif x == 0: ... else: ...
+for i in range(5): ...
+while условие: ...   (break, continue)
+
+ФУНКЦИИ
+def area(w, h=1):
+    return w * h
+
+ФАЙЛЫ
+with open("a.txt", encoding="utf-8") as f:
+    for line in f: ...

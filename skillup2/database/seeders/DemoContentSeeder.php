@@ -6,6 +6,7 @@ use App\Models\ActivityDay;
 use App\Models\Assignment;
 use App\Models\AssignmentSubmission;
 use App\Models\AuditLog;
+use App\Models\Certificate;
 use App\Models\Course;
 use App\Models\Enrollment;
 use App\Models\Event;
@@ -25,6 +26,7 @@ use App\Models\QuizSubmission;
 use App\Models\Review;
 use App\Models\User;
 use App\Models\Webinar;
+use App\Services\CertificatePdf;
 use App\Services\FileStorage;
 use App\Services\VideoPipeline;
 use App\Support\Passwords;
@@ -337,6 +339,31 @@ class DemoContentSeeder extends Seeder
                         $pipeline->fail($lesson->id, $key, $e->getMessage());
                     }
                 }
+            }
+        }
+
+        // Готовый сертификат для демо-студента (по завершённому на 100% курсу «HTML и CSS с нуля»).
+        $webCourse = $this->courses['web'] ?? null;
+        $mariaUser = $this->users['student@skillup.ru'] ?? null;
+        if ($webCourse !== null && $mariaUser !== null && ! Certificate::query()->where('user_id', $mariaUser->id)->where('course_id', $webCourse['id'])->exists()) {
+            try {
+                $certCode = CertificatePdf::newCode();
+                $certKey = "certs/{$certCode}.pdf";
+                $issuedAt = now('UTC');
+                $pdfBytes = app(CertificatePdf::class)->render($mariaUser->full_name, $webCourse['title'], $certCode, $issuedAt);
+                FileStorage::disk()->put($certKey, $pdfBytes);
+                (new Certificate)->forceFill([
+                    'user_id' => $mariaUser->id,
+                    'course_id' => $webCourse['id'],
+                    'certificate_code' => $certCode,
+                    'issued_at' => $issuedAt,
+                    'pdf_s3_url' => FileStorage::url($certKey),
+                    'student_name' => $mariaUser->full_name,
+                    'course_title' => $webCourse['title'],
+                ])->save();
+                $this->bump('сертификатов');
+            } catch (\Throwable $e) {
+                // Не блокируем основной сидинг при отсутствии шрифтов/расширений PDF.
             }
         }
 

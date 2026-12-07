@@ -1,0 +1,5 @@
+Шпаргалка: Пирамида тестов, PHPUnit и PHPStan
+
+ПИРАМИДА: Unit -> Feature API -> E2E
+КОМАНДЫ CI:
+php -l | vendor/bin/phpunit | vendor/bin/phpstan analyse --level=5

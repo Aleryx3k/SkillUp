@@ -1,0 +1,4 @@
+Шпаргалка: Токены и дизайн-система
+
+ТОКЕНЫ: Light & Dark, контраст >= 4.5:1
+КОМПОНЕНТЫ: Auto Layout + Variants + tokens.json

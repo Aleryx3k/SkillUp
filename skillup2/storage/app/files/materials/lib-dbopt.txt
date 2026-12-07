@@ -1,0 +1,5 @@
+Шпаргалка: Индексы MySQL и EXPLAIN
+
+UUIDv7: монотонный ключ без фрагментации InnoDB
+EXPLAIN: избегайте type=ALL и Using filesort
+ИНДЕКС: правило левого префикса (a, b)

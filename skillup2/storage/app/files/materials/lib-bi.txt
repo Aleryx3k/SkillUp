@@ -1,0 +1,4 @@
+Шпаргалка: Метрики LMS и SQL-витрины
+
+МЕТРИКИ: Completion Rate, DAU/WAU/MAU, Retention, средний балл
+SQL: COUNT(*), AVG(score), GROUP BY, оконные функции OVER()

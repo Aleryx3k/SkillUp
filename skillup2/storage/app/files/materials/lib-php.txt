@@ -1,0 +1,9 @@
+Шпаргалка: Laravel API, Policy и очереди
+
+МАРШРУТЫ И POLICY
+Route::prefix('v1')->group(...)
+$this->authorize('update', $course)
+
+ОЧЕРЕДИ И БЕЗОПАСНОСТЬ
+CourseAccess::canManage($user, $course)
+AtomicThrottle: защита от перебора (HTTP 429)

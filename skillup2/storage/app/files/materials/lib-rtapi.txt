@@ -1,0 +1,4 @@
+Шпаргалка: Workerman WS :5002 и WebRTC P2P
+
+WS :5002: чат, присутствие, опросы, лимит 6 сообщ./10 с
+WebRTC: SDP offer/answer + ICE через STUN (Sipnet/Zadarma)

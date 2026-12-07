@@ -1,0 +1,8 @@
+Шпаргалка: Linux и Docker Compose
+
+LINUX
+chmod 755 dir; tail -f storage/logs/laravel.log
+
+DOCKER
+docker compose up -d --build
+docker compose logs -f app

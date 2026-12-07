@@ -1,0 +1,8 @@
+Шпаргалка: TypeScript + React 18
+
+ТИПЫ И УТИЛИТЫ
+Pick<T, K>, Omit<T, K>, Partial<T>
+unknown вместо any + type guards
+
+ХУКИ
+const [items, setItems] = useState<Course[]>([])

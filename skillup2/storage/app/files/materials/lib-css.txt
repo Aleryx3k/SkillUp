@@ -1,0 +1,18 @@
+Flexbox и Grid: быстрый справочник
+
+FLEXBOX (одна ось)
+display: flex; flex-direction: row | column;
+justify-content: space-between; align-items: center;
+gap: 12px; flex: 1 1 200px;
+
+GRID (две оси)
+display: grid;
+grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+gap: 16px;
+
+АДАПТИВНОСТЬ
+<meta name="viewport" content="width=device-width, initial-scale=1">
+@media (max-width: 600px) { ... }
+
+ЕДИНИЦЫ
+rem для текста, % и fr для сеток, vw и vh для блоков на весь экран.
