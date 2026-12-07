@@ -1403,6 +1403,78 @@ def render_roadmap_gantt(page) -> None:
     page.screenshot(path=str(HD_DIR / "roadmap_gantt_hd.png"), omit_background=True)
 
 
+def render_watermark_loupe(page) -> None:
+    """560x260 @ 3x: дизайнерская лупа 3x с выноской на водяной знак студента поверх плеера (Слайд 16)."""
+    W, H = 560, 260
+    html = f"""<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  html, body {{ width: {W}px; height: {H}px; background: transparent; font-family: {FONT_CSS}; overflow: hidden; }}
+  .stage {{ position: relative; width: {W}px; height: {H}px; background: transparent; }}
+  svg.overlay {{ position: absolute; inset: 0; z-index: 2; }}
+  .loupe {{
+    position: absolute; left: 146px; top: 56px; width: 406px; height: 194px;
+    background: linear-gradient(145deg, #161D3D 0%, #090C1C 100%);
+    border: 2.5px solid #FFE45C; border-radius: 18px;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
+    padding: 13px 15px; display: flex; flex-direction: column; justify-content: space-between;
+    z-index: 3;
+  }}
+  .l-hdr {{ display: flex; align-items: center; justify-content: space-between; gap: 8px; }}
+  .l-left {{ display: flex; align-items: center; gap: 8px; }}
+  .l-ico {{
+    width: 24px; height: 24px; border-radius: 50%; background: #FFE45C; color: #14152E;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }}
+  .l-title {{ font-size: 11.5px; font-weight: 800; color: #FFE45C; letter-spacing: 0.35px; }}
+  .l-pill {{
+    background: rgba(216, 27, 122, 0.22); border: 1px solid rgba(244, 114, 182, 0.55);
+    color: #F9A8D4; padding: 3px 9px; border-radius: 999px; font-size: 10px; font-weight: 800;
+  }}
+  .lens {{
+    position: relative; background: #05060C; border: 1.5px solid #2C3668; border-radius: 11px;
+    padding: 18px 14px; text-align: center; overflow: hidden;
+  }}
+  .lens::after {{
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(125deg, rgba(255, 255, 255, 0.08) 0%, transparent 48%, rgba(255, 228, 92, 0.05) 100%);
+    pointer-events: none;
+  }}
+  .wm-zoom {{
+    position: relative; z-index: 2; font-size: 18.5px; font-weight: 600; color: #E2E8F0;
+    letter-spacing: 0.2px; white-space: nowrap;
+  }}
+  .l-cap {{ font-size: 11px; color: #9BA3C9; text-align: center; font-weight: 600; }}
+</style></head>
+<body><div class="stage">
+  <svg class="overlay" width="{W}" height="{H}" viewBox="0 0 {W} {H}">
+    <rect x="6" y="11" width="118" height="27" rx="13" fill="rgba(255, 228, 92, 0.14)" stroke="#FFE45C" stroke-width="2.4"/>
+    <line x1="116" y1="36" x2="156" y2="76" stroke="#FFE45C" stroke-width="2.6" stroke-dasharray="5 4"/>
+    <circle cx="116" cy="36" r="4.5" fill="#FFE45C" stroke="#14152E" stroke-width="1.5"/>
+    <circle cx="156" cy="76" r="4.5" fill="#FFE45C" stroke="#14152E" stroke-width="1.5"/>
+  </svg>
+  <div class="loupe">
+    <div class="l-hdr">
+      <div class="l-left">
+        <div class="l-ico">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#14152E" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        </div>
+        <span class="l-title">ЛУПА 3× · ВОДЯНОЙ ЗНАК</span>
+      </div>
+      <span class="l-pill">ПОВЕРХ ВИДЕО</span>
+    </div>
+    <div class="lens">
+      <div class="wm-zoom">Мария Студентова · student@skillup.ru</div>
+    </div>
+    <div class="l-cap">Динамическая метка ФИО + email защищает от записи экрана</div>
+  </div>
+</div></body></html>"""
+    page.set_viewport_size({"width": W, "height": H})
+    page.set_content(html)
+    page.screenshot(path=str(HD_DIR / "watermark_loupe_hd.png"), omit_background=True)
+
+
 def render_icons(page) -> None:
     """Рендерит прозрачные 128x128 Lucide PNG-иконки в белом и тёмном цветах."""
     page.set_viewport_size({"width": 64, "height": 64})
@@ -1442,6 +1514,7 @@ def build_all_assets() -> None:
             ("webrtc_stage_hd.png + webrtc_coords.json", render_webrtc_stage),
             ("chat_webinar_hd.png", render_chat_webinar),
             ("quiz_engine_hd.png", render_quiz_engine),
+            ("watermark_loupe_hd.png", render_watermark_loupe),
             ("media_pipeline_hd.png", render_media_pipeline),
             ("ci_quality_hd.png", render_ci_quality),
             ("roadmap_gantt_hd.png", render_roadmap_gantt),

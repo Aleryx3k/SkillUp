@@ -222,8 +222,8 @@ def build_slide_13(prs: Presentation) -> Any:
     cert_group: List[Any] = [cert_card] + ([cert_pic] if cert_pic is not None else [])
     auto_items: List[Any] = [
         (hdr_title, "fly_right", 0, 280),
-        (cert_group, "fade", 60, 340),
-    ] + [(grp, "fly_left", 90 + i * 80, 320) for i, grp in enumerate(spec_groups)]
+        (cert_group, "fade", 220, 420),
+    ] + [(grp, "fly_left", 850 + i * 520, 400) for i, grp in enumerate(spec_groups)]
 
     motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
     return slide
@@ -284,15 +284,15 @@ def build_slide_14(prs: Presentation) -> Any:
 
     auto_items: List[Any] = [(hdr_title, "fly_right", 0, 280)]
     if stage_pic is not None:
-        auto_items.append((stage_pic, "zoom_pop", 40, 340))
+        auto_items.append((stage_pic, "zoom_pop", 200, 420))
     if pulse_ring is not None:
-        auto_items.append((pulse_ring, "fade", 320, 220))
-        auto_items.append((pulse_ring, "node_pulse", 480, 650, {"scale": 1.08, "repeat_count": 5000}))
+        auto_items.append((pulse_ring, "fade", 650, 220))
+        auto_items.append((pulse_ring, "node_pulse", 850, 650, {"scale": 1.08, "repeat_count": 5000}))
     if live_pulse is not None:
-        auto_items.append((live_pulse, "fade", 320, 220))
-        auto_items.append((live_pulse, "node_pulse", 480, 650, {"scale": 1.25, "repeat_count": 5000}))
+        auto_items.append((live_pulse, "fade", 650, 220))
+        auto_items.append((live_pulse, "node_pulse", 850, 650, {"scale": 1.25, "repeat_count": 5000}))
     auto_items.extend(packet_items)
-    auto_items.extend([(k, "float_up", 180 + i * 80, 340) for i, k in enumerate(kpis)])
+    auto_items.extend([(k, "float_up", 950 + i * 580, 400) for i, k in enumerate(kpis)])
 
     motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
     return slide
@@ -392,9 +392,9 @@ def build_slide_15(prs: Presentation) -> Any:
     chat_group: List[Any] = [chat_frame_card] + ([chat_pic] if chat_pic is not None else [])
     auto_items: List[Any] = [
         (hdr_title, "fly_right", 0, 280),
-        (chat_group, "fade", 50, 340),
-        ([lb_card, lb_t, lb_p1, lb_p2, lb_p3], "float_up", 110, 300),
-    ] + [(grp, "fly_left", 120 + idx * 85, 320) for idx, grp in enumerate(card_groups)]
+        (chat_group, "fade", 200, 420),
+        ([lb_card, lb_t, lb_p1, lb_p2, lb_p3], "float_up", 800, 380),
+    ] + [(grp, "fly_left", 1350 + idx * 550, 400) for idx, grp in enumerate(card_groups)]
 
     motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
     return slide
@@ -425,6 +425,11 @@ def build_slide_16(prs: Presentation) -> Any:
         border_color=ct.COBALT_DARK,
         name="s16_lesson_showcase",
     )
+    loupe_pic = slide.shapes.add_picture(
+        str(ct.HD_DIR / "watermark_loupe_hd.png"),
+        Inches(2.74), Inches(2.82), width=Inches(3.10), height=Inches(1.44),
+    )
+    loupe_pic.name = "s16_watermark_loupe"
 
     quiz_card, quiz_pic = cs.add_mockup_frame(
         slide, 7.22, 1.26, 5.56, 4.04,
@@ -466,9 +471,10 @@ def build_slide_16(prs: Presentation) -> Any:
     quiz_group = [quiz_card] + ([quiz_pic] if quiz_pic else [])
     auto_items = [
         (hdr_title, "fly_right", 0, 280),
-        (lesson_group, "fade", 60, 340),
-        (quiz_group, "float_up", 130, 340),
-        ([anti_cheat, ac_t, ac_d], "float_up", 220, 320),
+        (lesson_group, "fade", 220, 400),
+        (loupe_pic, "zoom_pop", 920, 440),
+        (quiz_group, "float_up", 1650, 420),
+        ([anti_cheat, ac_t, ac_d], "float_up", 2350, 400),
     ]
     motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
     return slide
@@ -552,11 +558,11 @@ def build_slide_17(prs: Presentation) -> Any:
     )
 
     auto_items: List[Any] = [(hdr_title, "fly_right", 0, 280)] + [
-        (grp, "float_up", 60 + i * 75, 320) for i, grp in enumerate(card_groups)
+        (grp, "float_up", 220 + i * 580, 400) for i, grp in enumerate(card_groups)
     ]
     for i, r in enumerate(ico_rings):
-        auto_items.append((r, "fade", 280 + i * 60, 220))
-        auto_items.append((r, "node_pulse", 440 + i * 60, 680, {"scale": 1.14, "repeat_count": 3000}))
+        auto_items.append((r, "fade", 520 + i * 580, 220))
+        auto_items.append((r, "node_pulse", 720 + i * 580, 680, {"scale": 1.14, "repeat_count": 3000}))
 
     motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
     return slide
@@ -655,9 +661,9 @@ def build_slide_18(prs: Presentation) -> Any:
 
     auto_items: List[Any] = [(hdr_title, "fly_right", 0, 280)]
     if pipe_pic:
-        auto_items.append((pipe_pic, "zoom_pop", 50, 340))
+        auto_items.append((pipe_pic, "zoom_pop", 200, 420))
     auto_items.extend(pipe_kinetics)
-    auto_items.extend([(grp, "float_up", 140 + i * 75, 320) for i, grp in enumerate(det_groups)])
+    auto_items.extend([(grp, "float_up", 850 + i * 550, 400) for i, grp in enumerate(det_groups)])
 
     motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
     return slide
@@ -737,10 +743,10 @@ def build_slide_19(prs: Presentation) -> Any:
 
     auto_items = [
         (hdr_title, "fly_right", 0, 280),
-        ([zt_bg, n_cli, n_shd, n_sto], "fade", 260, 300),
-        (bad_dot, "packet_pass", 420, 500, (dx_bad, 0.0)),
-        (ok_dot, "packet_pass", 820, 480, (dx_ok, 0.0)),
-    ] + [(grp, "float_up", 60 + i * 70, 320) for i, grp in enumerate(rule_groups)]
+        ([zt_bg, n_cli, n_shd, n_sto], "fade", 2450, 380),
+        (bad_dot, "packet_pass", 2750, 500, (dx_bad, 0.0)),
+        (ok_dot, "packet_pass", 3200, 480, (dx_ok, 0.0)),
+    ] + [(grp, "float_up", 220 + i * 550, 400) for i, grp in enumerate(rule_groups)]
     motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
     return slide
 
@@ -807,8 +813,8 @@ def build_slide_20(prs: Presentation) -> Any:
 
     auto_items: List[Any] = [(hdr_title, "fly_right", 0, 280)]
     if ci_pic is not None:
-        auto_items.append((ci_pic, "zoom_pop", 50, 340))
-    auto_items.extend([(grp, "float_up", 140 + i * 80, 320) for i, grp in enumerate(card_groups)])
+        auto_items.append((ci_pic, "zoom_pop", 220, 420))
+    auto_items.extend([(grp, "float_up", 900 + i * 580, 400) for i, grp in enumerate(card_groups)])
 
     motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
     return slide
@@ -885,10 +891,10 @@ def build_slide_21(prs: Presentation) -> Any:
     pay_group = [pay_card] + ([pay_pic] if pay_pic else [])
     auto_items: List[Any] = [
         (hdr_title, "fly_right", 0, 280),
-        (tco_group, "fade", 60, 340),
-        (pay_group, "fade", 140, 340),
-    ] + [(k, "float_up", 200 + i * 70, 320) for i, k in enumerate(kpis)] + [
-        ([note_card, note_txt], "fade", 360, 280),
+        (tco_group, "fade", 220, 420),
+        (pay_group, "fade", 900, 420),
+    ] + [(k, "float_up", 1550 + i * 480, 380) for i, k in enumerate(kpis)] + [
+        ([note_card, note_txt], "fade", 2950, 360),
     ]
 
     motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
@@ -940,8 +946,8 @@ def build_slide_22(prs: Presentation) -> Any:
 
     auto_items: List[Any] = [(hdr_title, "fly_right", 0, 280)]
     if gantt_pic is not None:
-        auto_items.append((gantt_pic, "zoom_pop", 50, 340))
-    auto_items.extend([(grp, "float_up", 140 + i * 65, 320) for i, grp in enumerate(q_groups)])
+        auto_items.append((gantt_pic, "zoom_pop", 220, 420))
+    auto_items.extend([(grp, "float_up", 900 + i * 500, 400) for i, grp in enumerate(q_groups)])
 
     motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
     return slide
@@ -1030,9 +1036,9 @@ def build_slide_23(prs: Presentation) -> Any:
     )
 
     auto_items: List[Any] = [(hdr_title, "fly_right", 0, 280)] + [
-        (grp, "float_up", 60 + i * 70, 320) for i, grp in enumerate(d_groups)
+        (grp, "float_up", 220 + i * 580, 400) for i, grp in enumerate(d_groups)
     ] + [
-        ([arch_card, arch_t, arch_b], "float_up", 300, 320),
+        ([arch_card, arch_t, arch_b], "float_up", 2000, 400),
     ]
 
     motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
@@ -1108,7 +1114,7 @@ def build_slide_24(prs: Presentation) -> Any:
 
     cta_t = cs.add_textbox(
         slide, 0.82, 5.18, 6.62, 0.74,
-        "Готовы к вопросам государственной экзаменационной комиссии",
+        "Спасибо за внимание! Готовы к вашим вопросам",
         pt=14.5, bold=True, color=ct.WHITE, name="s24_cta_title",
     )
     cta_s = cs.add_textbox(
@@ -1154,14 +1160,14 @@ def build_slide_24(prs: Presentation) -> Any:
         "с сигналингом Workerman WS :5002, тестирование QuizEngine, защита видео HLS AES-128 с водяным знаком, "
         "хранилище FileStorage и 52 автотеста с PHPStan L5 в CI. Экономика показывает окупаемость за 6,7–8,2 месяца. "
         "Исходный код проекта доступен в репозитории GitHub по QR-коду справа (github.com/Aleryx3k/SkillUp). "
-        "Готовы к вопросам государственной аттестационной комиссии."
+        "Готовы к вашим вопросам."
     )
 
     auto_items = [
-        (tb_title, "fly_right", 20, 280),
-        (act_badge, "fade", 40, 280),
-    ] + [(grp, "float_up", 80 + idx * 65, 320) for idx, grp in enumerate(pillar_groups)] + [
-        ([cta_banner, cta_t, cta_s, gh_card, gh_pill, gh_url, gh_sub, qr_bg, qr_pic], "float_up", 380, 360),
+        (tb_title, "fly_right", 0, 280),
+        (act_badge, "fade", 120, 280),
+    ] + [(grp, "float_up", 260 + idx * 450, 380) for idx, grp in enumerate(pillar_groups)] + [
+        ([cta_banner, cta_t, cta_s, gh_card, gh_pill, gh_url, gh_sub, qr_bg, qr_pic], "float_up", 2600, 440),
     ]
     motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
     return slide

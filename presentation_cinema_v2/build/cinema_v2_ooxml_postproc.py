@@ -494,16 +494,20 @@ def fix_pptx_ooxml_namespaces(
             else:
                 shutil.move(str(tmp_zip_path), str(target_file))
         except PermissionError:
-            # File might be locked by PowerPoint or WPS Presentation
-            fallback_target = target_file.with_name(
-                f"{target_file.stem}_postproc{target_file.suffix}"
-            )
-            shutil.move(str(tmp_zip_path), str(fallback_target))
-            print(
-                f"  [Предупреждение] Целевой файл {target_file.name} заблокирован другим процессом. "
-                f"Сохранено в: {fallback_target.name}"
-            )
-            return fallback_target
+            try:
+                shutil.copyfile(str(tmp_zip_path), str(target_file))
+                tmp_zip_path.unlink(missing_ok=True)
+            except PermissionError:
+                # File might be locked by PowerPoint or WPS Presentation
+                fallback_target = target_file.with_name(
+                    f"{target_file.stem}_postproc{target_file.suffix}"
+                )
+                shutil.move(str(tmp_zip_path), str(fallback_target))
+                print(
+                    f"  [Предупреждение] Целевой файл {target_file.name} заблокирован другим процессом. "
+                    f"Сохранено в: {fallback_target.name}"
+                )
+                return fallback_target
 
         print(
             f"  [OOXML PostProc Успех] Режим '{effective_mode}': обработано слайдов {processed_slides} -> {target_file.name}"

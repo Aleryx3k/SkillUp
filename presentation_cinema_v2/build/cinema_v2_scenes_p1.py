@@ -463,7 +463,7 @@ def build_slide_03(prs: Presentation) -> Any:
     )
 
     auto_items = [(hdr_title, "fly_right", 0, 280)] + [
-        (grp, "fade", 60 + i * 75, 300) for i, grp in enumerate(block_groups)
+        (grp, "fade", 220 + i * 500, 400) for i, grp in enumerate(block_groups)
     ]
     motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
     return slide
@@ -583,9 +583,9 @@ def build_slide_04(prs: Presentation) -> Any:
 
     auto_items = [
         (hdr_title, "fly_right", 0, 280),
-        ([goal_card, goal_pill, goal_txt], "float_up", 60, 300),
-        ([task_card, task_pill, task_bul], "float_up", 120, 300),
-        (matrix_shapes, "fade", 180, 340),
+        ([goal_card, goal_pill, goal_txt], "float_up", 220, 400),
+        ([task_card, task_pill, task_bul], "float_up", 820, 400),
+        (matrix_shapes, "fade", 1450, 420),
     ]
     motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
     return slide
@@ -675,10 +675,10 @@ def build_slide_05(prs: Presentation) -> Any:
     right_group: List[Any] = [right_card] + ([right_pic] if right_pic is not None else [])
     auto_items = [
         (hdr_title, "fly_right", 0, 280),
-        ([pol_card, pol_pill, pol_txt], "fade", 40, 280),
-        (right_group, "fade", 80, 320),
-        ([info_box, info_hdr, info_bul], "float_up", 160, 320),
-    ] + [(grp, "float_up", 80 + i * 75, 320) for i, grp in enumerate(role_groups)]
+        ([pol_card, pol_pill, pol_txt], "fade", 220, 360),
+        (right_group, "fade", 1950, 420),
+        ([info_box, info_hdr, info_bul], "float_up", 2450, 400),
+    ] + [(grp, "float_up", 300 + i * 550, 400) for i, grp in enumerate(role_groups)]
     motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
     return slide
 
@@ -745,9 +745,9 @@ def build_slide_06(prs: Presentation) -> Any:
     gap_mid_x = (c1x + c2x) / 2.0
     pkt_specs: List[Any] = [
         (cs.add_packet_dot(slide, gap_mid_x, c1y - 0.19, size=0.09, fill_color=ct.COBALT, border_color=ct.WHITE, name="s06_pkt_req_1"),
-         "packet_pass", 280, 420, (0.20 / ct.SLIDE_W, 0.0)),
+         "packet_pass", 1950, 420, (0.20 / ct.SLIDE_W, 0.0)),
         (cs.add_packet_dot(slide, gap_mid_x, c1y + 0.19, size=0.09, fill_color=ct.EMERALD, border_color=ct.WHITE, name="s06_pkt_res_1"),
-         "packet_pass", 520, 420, (-0.20 / ct.SLIDE_W, 0.0)),
+         "packet_pass", 2350, 420, (-0.20 / ct.SLIDE_W, 0.0)),
     ]
 
     slide.notes_slide.notes_text_frame.text = (
@@ -760,11 +760,11 @@ def build_slide_06(prs: Presentation) -> Any:
 
     auto_items = [
         (hdr_title, "fly_right", 0, 280),
-        (layer_groups[0], "float_up", 60, 320),
-        (layer_groups[1], "float_up", 150, 320),
-        (bus_shapes, "fade", 200, 300),
-        (pulse_ring, "fade", 260, 220),
-        (pulse_ring, "node_pulse", 420, 650, {"scale": 1.14, "repeat_count": 3000}),
+        (layer_groups[0], "float_up", 250, 420),
+        (layer_groups[1], "float_up", 950, 420),
+        (bus_shapes, "fade", 1600, 380),
+        (pulse_ring, "fade", 1950, 220),
+        (pulse_ring, "node_pulse", 2150, 650, {"scale": 1.14, "repeat_count": 3000}),
     ] + pkt_specs
     motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
     return slide
@@ -833,9 +833,9 @@ def build_slide_07(prs: Presentation) -> Any:
     gap_34_x = (c3x + c4x) / 2.0
     pkt_specs: List[Any] = [
         (cs.add_packet_dot(slide, gap_23_x, c3y - 0.19, size=0.09, fill_color=ct.PINK_DARK, border_color=ct.WHITE, name="s07_pkt_ws_1"),
-         "packet_pass", 280, 420, (0.20 / ct.SLIDE_W, 0.0)),
+         "packet_pass", 1950, 420, (0.20 / ct.SLIDE_W, 0.0)),
         (cs.add_packet_dot(slide, gap_34_x, c3y - 0.19, size=0.09, fill_color=ct.INDIGO_DARK, border_color=ct.WHITE, name="s07_pkt_db_1"),
-         "packet_pass", 500, 420, (0.20 / ct.SLIDE_W, 0.0)),
+         "packet_pass", 2350, 420, (0.20 / ct.SLIDE_W, 0.0)),
     ]
 
     slide.notes_slide.notes_text_frame.text = (
@@ -848,11 +848,11 @@ def build_slide_07(prs: Presentation) -> Any:
 
     auto_items = [
         (hdr_title, "fly_right", 0, 280),
-        (layer_groups[0], "float_up", 60, 320),
-        (layer_groups[1], "float_up", 150, 320),
-        (bus_shapes, "fade", 200, 300),
-        (pulse_ring, "fade", 260, 220),
-        (pulse_ring, "node_pulse", 420, 650, {"scale": 1.14, "repeat_count": 3000}),
+        (layer_groups[0], "float_up", 250, 420),
+        (layer_groups[1], "float_up", 950, 420),
+        (bus_shapes, "fade", 1600, 380),
+        (pulse_ring, "fade", 1950, 220),
+        (pulse_ring, "node_pulse", 2150, 650, {"scale": 1.14, "repeat_count": 3000}),
     ] + pkt_specs
     motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
     return slide
@@ -900,8 +900,8 @@ def build_slide_08(prs: Presentation) -> Any:
     er_grp: List[Any] = [er_card] + ([er_pic] if er_pic is not None else [])
     auto_items: List[Any] = [
         (hdr_title, "fly_right", 0, 280),
-        (er_grp, "fade", 60, 340),
-    ] + [(k, "float_up", 160 + i * 65, 300) for i, k in enumerate(kpis)]
+        (er_grp, "fade", 220, 420),
+    ] + [(k, "float_up", 900 + i * 480, 380) for i, k in enumerate(kpis)]
     motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
     return slide
 
@@ -977,7 +977,7 @@ def build_slide_09(prs: Presentation) -> Any:
             slide, gap_mid_x, 6.40, size=0.09,
             fill_color=ct.COBALT, border_color=ct.WHITE, name=f"s09_pkt_{i+1}",
         )
-        pkt_specs.append((dot, "packet_pass", 280 + i * 120, 420, (0.14 / ct.SLIDE_W, 0.0)))
+        pkt_specs.append((dot, "packet_pass", 3150 + i * 240, 420, (0.14 / ct.SLIDE_W, 0.0)))
 
     slide.notes_slide.notes_text_frame.text = (
         "Открываем второй блок — сквозной путь студента за 6 логических этапов. На старте пользователь проходит "
@@ -989,8 +989,8 @@ def build_slide_09(prs: Presentation) -> Any:
 
     auto_items = [
         (hdr_title, "fly_right", 0, 280),
-        (track_nodes, "fade", 260, 300),
-    ] + [(grp, "float_up", 50 + i * 65, 300) for i, grp in enumerate(step_groups)] + pkt_specs
+        (track_nodes, "fade", 2950, 380),
+    ] + [(grp, "float_up", 220 + i * 460, 380) for i, grp in enumerate(step_groups)] + pkt_specs
     motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
     return slide
 
@@ -1036,7 +1036,7 @@ def build_slide_10(prs: Presentation) -> Any:
     )
 
     auto_items = [(hdr_title, "fly_right", 0, 280)] + [
-        (grp, "float_up", 60 + i * 95, 340) for i, grp in enumerate(mock_groups)
+        (grp, "float_up", 250 + i * 650, 420) for i, grp in enumerate(mock_groups)
     ]
     motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
     return slide
@@ -1121,8 +1121,8 @@ def build_slide_11(prs: Presentation) -> Any:
     cab_group: List[Any] = [cab_card] + ([cab_pic] if cab_pic is not None else [])
     auto_items = [
         (hdr_title, "fly_right", 0, 280),
-        (cab_group, "fade", 60, 340),
-    ] + [(grp, "fly_left", 100 + i * 90, 320) for i, grp in enumerate(right_groups)]
+        (cab_group, "fade", 220, 420),
+    ] + [(grp, "fly_left", 850 + i * 580, 400) for i, grp in enumerate(right_groups)]
     motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
     return slide
 
@@ -1190,9 +1190,9 @@ def build_slide_12(prs: Presentation) -> Any:
     ta_group: List[Any] = [ta_card] + ([ta_pic] if ta_pic is not None else [])
     auto_items = [
         (hdr_title, "fly_right", 0, 280),
-        (ta_group, "fade", 60, 340),
-        ([t_card, t_pill, t_bul], "float_up", 150, 300),
-        ([a_card, a_pill, a_bul], "float_up", 220, 300),
+        (ta_group, "fade", 220, 420),
+        ([t_card, t_pill, t_bul], "float_up", 900, 400),
+        ([a_card, a_pill, a_bul], "float_up", 1550, 400),
     ]
     motion.apply_cinema_animations(slide, auto_items=auto_items, click_steps=[])
     return slide
