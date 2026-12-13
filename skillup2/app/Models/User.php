@@ -77,6 +77,10 @@ class User extends Authenticatable
     {
         return $this->hasMany(Course::class, 'teacher_id');
     }
+    public function coCourses(): HasMany
+    {
+        return $this->hasMany(Course::class, 'co_teacher_id');
+    }
     public function submissions(): HasMany
     {
         return $this->hasMany(QuizSubmission::class, 'student_id');

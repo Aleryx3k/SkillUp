@@ -8,6 +8,7 @@ use App\Services\Reports\ReportBuilder;
 use App\Services\Reports\ReportCatalog;
 use App\Services\Reports\ReportExporter;
 use App\Services\Reports\SourceImport;
+use App\Support\Role;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -42,8 +43,12 @@ class ReportController extends Controller
     public function index(Request $request): JsonResponse
     {
         [$from, $to] = $this->period($request);
+        $isAdmin = $request->user() !== null && $request->user()->role === Role::ADMIN;
         $reports = [];
         foreach (array_keys(ReportCatalog::REPORTS) as $code) {
+            if (! $isAdmin && $code === 'events') {
+                continue;
+            }
             $definition = ReportCatalog::definition($code);
             $reports[] = [
                 'code' => $definition['code'],
@@ -71,6 +76,9 @@ class ReportController extends Controller
         if (! ReportCatalog::exists($code)) {
             return response()->json(['error' => 'Отчёт не найден'], 404);
         }
+        if ($code === 'events' && ($request->user() === null || $request->user()->role !== Role::ADMIN)) {
+            return response()->json(['error' => 'Журнал событий доступен только администратору'], 403);
+        }
         [$from, $to] = $this->period($request);
 
         return response()->json($this->builder->build($code, $from, $to, $this->reason($request)));
@@ -81,6 +89,9 @@ class ReportController extends Controller
     {
         if (! ReportCatalog::exists($code)) {
             return response()->json(['error' => 'Отчёт не найден'], 404);
+        }
+        if ($code === 'events' && ($request->user() === null || $request->user()->role !== Role::ADMIN)) {
+            return response()->json(['error' => 'Журнал событий доступен только администратору'], 403);
         }
         if (! $this->exporter->supported($format)) {
             return response()->json(['error' => 'Формат не поддерживается: '.$format], 400);
@@ -103,6 +114,9 @@ class ReportController extends Controller
     {
         if (! ReportCatalog::exists($code)) {
             return response()->json(['error' => 'Отчёт не найден'], 404);
+        }
+        if ($code === 'events' && ($request->user() === null || $request->user()->role !== Role::ADMIN)) {
+            return response()->json(['error' => 'Журнал событий доступен только администратору'], 403);
         }
         [$from, $to] = $this->period($request);
         $report = $this->builder->build($code, $from, $to, $this->reason($request));

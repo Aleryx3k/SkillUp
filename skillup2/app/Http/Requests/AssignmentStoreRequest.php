@@ -26,6 +26,11 @@ class AssignmentStoreRequest extends FormRequest
 
     private ?Carbon $parsedDueDateValue = null;
 
+    /** @var string[]|null */
+    private ?array $parsedKeywordsValue = null;
+
+    private int $parsedMinLengthValue = 20;
+
     public function authorize(): bool
     {
         $lesson = Lesson::query()->with('module.course')->find((string) $this->route('id'));
@@ -99,10 +104,25 @@ class AssignmentStoreRequest extends FormRequest
                 $dueDate = null;
             }
 
+            $rawKeywords = $this->input('autoCheckKeywords');
+            $keywords = null;
+            if (is_string($rawKeywords) && trim($rawKeywords) !== '') {
+                $parts = array_filter(array_map('trim', explode(',', $rawKeywords)), fn ($v) => $v !== '');
+                $keywords = $parts !== [] ? array_values(array_unique($parts)) : null;
+            } elseif (is_array($rawKeywords)) {
+                $parts = array_filter(array_map(fn ($v) => is_string($v) ? trim($v) : '', $rawKeywords), fn ($v) => $v !== '');
+                $keywords = $parts !== [] ? array_values(array_unique($parts)) : null;
+            }
+
+            $rawMinLen = Input::jsNumber($this->input('autoCheckMinLength'));
+            $minLen = is_nan($rawMinLen) || $rawMinLen <= 0 ? 20 : min(5000, (int) round($rawMinLen));
+
             $this->cleanTitleValue = $title;
             $this->cleanDescriptionValue = $description;
             $this->parsedMaxScoreValue = (int) $maxScore;
             $this->parsedDueDateValue = $dueDate;
+            $this->parsedKeywordsValue = $keywords;
+            $this->parsedMinLengthValue = $minLen;
         });
     }
 
@@ -129,5 +149,16 @@ class AssignmentStoreRequest extends FormRequest
     public function parsedDueDate(): ?Carbon
     {
         return $this->parsedDueDateValue;
+    }
+
+    /** @return string[]|null */
+    public function parsedAutoCheckKeywords(): ?array
+    {
+        return $this->parsedKeywordsValue;
+    }
+
+    public function parsedAutoCheckMinLength(): int
+    {
+        return $this->parsedMinLengthValue;
     }
 }

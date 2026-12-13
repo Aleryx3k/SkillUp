@@ -124,6 +124,15 @@ Route::prefix('v1')->group(function (): void {
         Route::get('me/courses', [DashboardController::class, 'courses']);
     });
 
+    // Отчёты для преподавателя и администратора (без json-only, чтобы читать ?from=&to=&reason=).
+    Route::prefix('reports')->middleware(['jwt', 'role:TEACHER,ADMIN'])->controller(ReportController::class)->group(function (): void {
+        Route::get('', 'index');
+        Route::get('{code}', 'show');
+        Route::get('{code}/download/{format}', 'download')
+            ->where('format', 'pdf|docx|xlsx|csv|json|xml');
+        Route::get('{code}/archive', 'archive');
+    });
+
     // Блок 2.3: курсы, уроки, прогресс, форум, расписание (backend/src/routes/api.ts).
     Route::middleware(['json-only', 'jwt'])->group(function (): void {
         Route::get('courses/{id}', [CourseController::class, 'show']);
@@ -196,6 +205,7 @@ Route::prefix('v1')->group(function (): void {
             Route::post('lessons/{id}/quizzes', [QuizController::class, 'store']);
             Route::post('lessons/{id}/assignments', [AssignmentController::class, 'store']);
             Route::get('courses/{id}/assignments', [AssignmentController::class, 'forCourse']);
+            Route::post('courses/{id}/assignments/auto-grade', [AssignmentController::class, 'autoGradeCourse']);
             Route::post('submissions/{id}/grade', [AssignmentController::class, 'grade']);
             Route::delete('assignments/{id}', [AssignmentController::class, 'destroy']);
             Route::delete('materials/{id}', [MaterialController::class, 'destroy']);

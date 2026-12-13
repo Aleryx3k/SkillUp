@@ -57,8 +57,19 @@ class DemoContentSeeder extends Seeder
         $hash = Passwords::hash(BaseSeeder::PASSWORD);
         $tz = config('skillup.display_timezone');
 
+        $teacherBios = [
+            'teacher@skillup.ru' => 'Fullstack-разработчик и архитектор веб-приложений с 9-летним опытом на PHP/Laravel, TypeScript, Python и Real-time WebSocket. Ведущий методист SkillUp.',
+            'dmitry@skillup.ru' => 'Senior Frontend & DevOps инженер. Специализируется на React, HTML/CSS, Docker, Linux и построении надёжных CI/CD-процессов.',
+            'alexander@skillup.ru' => 'Database Architect и Lead QA Engineer. Проектирует высоконагруженные SQL-базы данных, автоматизирует тестирование и аудит безопасности.',
+            'elena@skillup.ru' => 'Lead Product Designer с опытом в финтехе и EdTech. Проводит UX-исследования, строит дизайн-системы и обучает прототипированию в Figma.',
+        ];
+
         foreach ($d['TEACHERS'] as $t) {
-            $this->users[$t['email']] = $this->user($t['email'], $t['name'], 'TEACHER', $hash);
+            $u = $this->user($t['email'], $t['name'], 'TEACHER', $hash);
+            if (isset($teacherBios[$t['email']]) && $u->bio !== $teacherBios[$t['email']]) {
+                $u->forceFill(['bio' => $teacherBios[$t['email']]])->save();
+            }
+            $this->users[$t['email']] = $u;
         }
         foreach ($d['STUDENTS'] as $s) {
             $new = ! User::query()->where('email', $s['email'])->exists();
@@ -68,10 +79,48 @@ class DemoContentSeeder extends Seeder
         $admin = User::query()->where('email', 'admin@skillup.ru')->first();
         $mainTeacher = $this->users['teacher@skillup.ru'];
 
+        // Распределение 20 курсов (5/5/5/5), часы, стоимость и со-преподаватель Иван на 8 курсах.
+        $coursePlan = [
+            'Основы веб-разработки' => ['teacher' => 'teacher@skillup.ru', 'co' => null, 'hours' => 36, 'price' => 0],
+            'Python для начинающих' => ['teacher' => 'teacher@skillup.ru', 'co' => null, 'hours' => 40, 'price' => 0],
+            'PHP и Laravel: бэкенд-разработка' => ['teacher' => 'teacher@skillup.ru', 'co' => null, 'hours' => 56, 'price' => 11900],
+            'TypeScript на практике' => ['teacher' => 'teacher@skillup.ru', 'co' => null, 'hours' => 32, 'price' => 7900],
+            'REST API и WebSocket в реальном времени' => ['teacher' => 'teacher@skillup.ru', 'co' => null, 'hours' => 48, 'price' => 12900],
+
+            'HTML и CSS с нуля' => ['teacher' => 'dmitry@skillup.ru', 'co' => 'teacher@skillup.ru', 'hours' => 24, 'price' => 0],
+            'JavaScript и React' => ['teacher' => 'dmitry@skillup.ru', 'co' => 'teacher@skillup.ru', 'hours' => 52, 'price' => 10900],
+            'Git и командная работа' => ['teacher' => 'dmitry@skillup.ru', 'co' => null, 'hours' => 16, 'price' => 0],
+            'Docker и Linux для разработчика' => ['teacher' => 'dmitry@skillup.ru', 'co' => 'teacher@skillup.ru', 'hours' => 36, 'price' => 8900],
+            'Алгоритмы и структуры данных' => ['teacher' => 'dmitry@skillup.ru', 'co' => null, 'hours' => 44, 'price' => 9900],
+
+            'SQL и базы данных' => ['teacher' => 'alexander@skillup.ru', 'co' => 'teacher@skillup.ru', 'hours' => 32, 'price' => 6900],
+            'Проектирование БД и оптимизация SQL' => ['teacher' => 'alexander@skillup.ru', 'co' => null, 'hours' => 40, 'price' => 9500],
+            'Тестирование ПО и автотесты (QA)' => ['teacher' => 'alexander@skillup.ru', 'co' => 'teacher@skillup.ru', 'hours' => 48, 'price' => 10900],
+            'Информационная безопасность веб-приложений' => ['teacher' => 'alexander@skillup.ru', 'co' => 'teacher@skillup.ru', 'hours' => 38, 'price' => 11500],
+            'Аналитика данных и BI-дашборды' => ['teacher' => 'alexander@skillup.ru', 'co' => null, 'hours' => 42, 'price' => 10500],
+
+            'UI/UX-дизайн: основы' => ['teacher' => 'elena@skillup.ru', 'co' => 'teacher@skillup.ru', 'hours' => 30, 'price' => 6500],
+            'Figma: прототипы и анимации' => ['teacher' => 'elena@skillup.ru', 'co' => null, 'hours' => 28, 'price' => 5900],
+            'Дизайн-системы и UI-киты в Figma' => ['teacher' => 'elena@skillup.ru', 'co' => 'teacher@skillup.ru', 'hours' => 36, 'price' => 8900],
+            'Дизайн мобильных приложений' => ['teacher' => 'elena@skillup.ru', 'co' => null, 'hours' => 44, 'price' => 11900],
+            'Продуктовый дизайн и UX-исследования' => ['teacher' => 'elena@skillup.ru', 'co' => null, 'hours' => 64, 'price' => 14900],
+        ];
+
         foreach ($d['COURSES'] as $c) {
+            $plan = $coursePlan[$c['title']] ?? ['teacher' => $c['teacher'], 'co' => null, 'hours' => 24, 'price' => 0];
+            $ownerId = $this->users[$plan['teacher']]->id;
+            $coTeacherId = $plan['co'] !== null ? $this->users[$plan['co']]->id : null;
             $course = Course::query()->where('title', $c['title'])->first();
             if ($course === null) {
-                $course = (new Course)->forceFill(['title' => $c['title'], 'description' => $c['description'], 'track' => $c['track'], 'teacher_id' => $this->users[$c['teacher']]->id]);
+                $course = (new Course)->forceFill([
+                    'title' => $c['title'],
+                    'description' => $c['description'],
+                    'track' => $c['track'],
+                    'teacher_id' => $ownerId,
+                    'co_teacher_id' => $coTeacherId,
+                    'duration_hours' => $plan['hours'],
+                    'price' => $plan['price'],
+                ]);
                 $course->save();
                 foreach ($c['modules'] as $mi => $m) {
                     $module = (new Module)->forceFill(['course_id' => $course->id, 'title' => $m['title'], 'order_num' => $mi + 1]);
@@ -83,29 +132,57 @@ class DemoContentSeeder extends Seeder
                     }
                 }
                 $this->bump('курсов');
-            } elseif ($course->teacher_id !== $mainTeacher->id) {
-                $course->forceFill(['teacher_id' => $mainTeacher->id])->save();
+            } else {
+                $course->forceFill([
+                    'teacher_id' => $ownerId,
+                    'co_teacher_id' => $coTeacherId,
+                    'duration_hours' => $plan['hours'],
+                    'price' => $plan['price'],
+                ])->save();
             }
             $this->courses[$c['key']] = $this->courseInfo($course);
         }
         $base = Course::query()->where('title', $d['BASE_COURSE'])->first();
         if ($base !== null) {
-            if ($base->teacher_id !== $mainTeacher->id) {
-                $base->forceFill(['teacher_id' => $mainTeacher->id])->save();
-            }
+            $basePlan = $coursePlan[$d['BASE_COURSE']] ?? ['teacher' => 'teacher@skillup.ru', 'co' => null, 'hours' => 36, 'price' => 0];
+            $base->forceFill([
+                'teacher_id' => $this->users[$basePlan['teacher']]->id,
+                'co_teacher_id' => $basePlan['co'] !== null ? $this->users[$basePlan['co']]->id : null,
+                'duration_hours' => $basePlan['hours'],
+                'price' => $basePlan['price'],
+            ])->save();
             $this->courses[$d['BASE_COURSE']] = $this->courseInfo($base);
         }
 
-        // Задания по урокам (по одному на урок из конспекта).
+        // Задания по урокам (по одному на урок из конспекта) + ключевые слова для автопроверки.
         foreach ($d['COURSES'] as $c) {
             $flat = array_merge(...array_map(fn ($m) => $m['lessons'], $c['modules']));
             foreach ($flat as $i => $l) {
                 $lessonId = $this->courses[$c['key']]['lessons'][$i]['id'] ?? null;
                 $title = 'Задание: '.$l['title'];
-                if ($lessonId === null || Assignment::query()->where('lesson_id', $lessonId)->where('title', $title)->exists()) {
+                if ($lessonId === null) {
                     continue;
                 }
-                (new Assignment)->forceFill(['lesson_id' => $lessonId, 'title' => $title, 'description' => $l['task'], 'max_score' => 100, 'due_date' => now('UTC')->addDays(7 + $i * 3)])->save();
+                $keywords = $this->extractKeywords($l['title'].' '.$l['task']);
+                $existing = Assignment::query()->where('lesson_id', $lessonId)->where('title', $title)->first();
+                if ($existing !== null) {
+                    if ($existing->auto_check_keywords === null && $keywords !== []) {
+                        $existing->forceFill([
+                            'auto_check_keywords' => $keywords,
+                            'auto_check_min_length' => 20,
+                        ])->save();
+                    }
+                    continue;
+                }
+                (new Assignment)->forceFill([
+                    'lesson_id' => $lessonId,
+                    'title' => $title,
+                    'description' => $l['task'],
+                    'max_score' => 100,
+                    'due_date' => now('UTC')->addDays(7 + $i * 3),
+                    'auto_check_keywords' => $keywords !== [] ? $keywords : null,
+                    'auto_check_min_length' => 20,
+                ])->save();
                 $this->bump('заданий');
             }
         }
@@ -376,6 +453,8 @@ class DemoContentSeeder extends Seeder
             $this->bump('записей журнала', count($rows));
         }
 
+        \App\Support\PublicCatalogCache::forgetAll();
+
         if ($this->command !== null) {
             $this->command->info('Контент добавлен: '.json_encode($this->report, JSON_UNESCAPED_UNICODE));
         }
@@ -432,5 +511,29 @@ class DemoContentSeeder extends Seeder
     private function bump(string $key, int $n = 1): void
     {
         $this->report[$key] = ($this->report[$key] ?? 0) + $n;
+    }
+
+    /** @return string[] */
+    private function extractKeywords(string $text): array
+    {
+        $stop = [
+            'для', 'или', 'при', 'как', 'что', 'это', 'без', 'под', 'над', 'через',
+            'напишите', 'создайте', 'реализуйте', 'добавьте', 'настройте', 'проверьте',
+            'сделайте', 'опишите', 'подготовьте', 'используйте', 'задание', 'практика',
+        ];
+        $clean = mb_strtolower((string) preg_replace('/[^\p{L}\p{N}_-]+/u', ' ', $text), 'UTF-8');
+        $words = preg_split('/\s+/u', trim($clean)) ?: [];
+        $out = [];
+        foreach ($words as $w) {
+            if (mb_strlen($w, 'UTF-8') < 4 || in_array($w, $stop, true)) {
+                continue;
+            }
+            $out[] = $w;
+            if (count($out) >= 5) {
+                break;
+            }
+        }
+
+        return array_values(array_unique($out));
     }
 }

@@ -321,7 +321,8 @@
       lastPath = path;
     }
 
-    if (path === '/catalog') {
+    // Нативные фильтры направлений теперь встроены в React-страницы /catalog и /courses.
+    if (false && path === '/catalog') {
       if (!document.querySelector('[data-sx="catalog"]')) {
         mountCatalog();
       } else if (state.courses && state.filtered) {

@@ -50,7 +50,7 @@ final class CourseAccess
 
     public static function canManage(User $user, Course $course): bool
     {
-        return $user->role === Role::ADMIN || $course->teacher_id === $user->id;
+        return $user->role === Role::ADMIN || $course->teacher_id === $user->id || $course->co_teacher_id === $user->id;
     }
 
     public static function canAccess(User $user, Course $course): bool

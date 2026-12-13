@@ -12,6 +12,7 @@ use App\Models\AssignmentSubmission;
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\User;
+use App\Services\AssignmentAutoGrader;
 use App\Services\FileStorage;
 use App\Services\Notifications;
 use App\Support\Camel;
@@ -37,11 +38,14 @@ class AssignmentController extends Controller
      */
     private Notifications $notifications;
 
+    private AssignmentAutoGrader $autoGrader;
+
     private const MAX_FILE = 128 * 1024 * 1024;
 
-    public function __construct(Notifications $notifications)
+    public function __construct(Notifications $notifications, AssignmentAutoGrader $autoGrader)
     {
         $this->notifications = $notifications;
+        $this->autoGrader = $autoGrader;
     }
 
     public function forLesson(Request $request, string $id): JsonResponse
@@ -70,6 +74,8 @@ class AssignmentController extends Controller
             'description' => $request->cleanDescription(),
             'max_score' => $request->parsedMaxScore(),
             'due_date' => $request->parsedDueDate(),
+            'auto_check_keywords' => $request->parsedAutoCheckKeywords(),
+            'auto_check_min_length' => $request->parsedAutoCheckMinLength(),
         ]);
 
         if ($lesson->module !== null) {
@@ -150,14 +156,17 @@ class AssignmentController extends Controller
                 $row = AssignmentSubmission::query()->where('assignment_id', $assignment->id)->where('student_id', $user->id)->lockForUpdate()->first();
                 $old = $row === null ? null : $row->file_url;
                 $row ??= (new AssignmentSubmission)->forceFill(['assignment_id' => $assignment->id, 'student_id' => $user->id]);
+                $fileUrl = $key !== null ? FileStorage::url($key) : $old;
+                $auto = $this->autoGrader->evaluate($assignment, $content, $fileUrl);
                 $row->forceFill([
                     'content' => $content,
-                    'status' => 'SUBMITTED',
-                    'score' => null,
-                    'feedback' => null,
-                    'graded_at' => null,
+                    'status' => $auto !== null ? 'GRADED' : 'SUBMITTED',
+                    'score' => $auto !== null ? $auto['score'] : null,
+                    'feedback' => $auto !== null ? $auto['feedback'] : null,
+                    'auto_graded' => $auto !== null,
+                    'graded_at' => $auto !== null ? now('UTC') : null,
                     'submitted_at' => now('UTC'),
-                ] + ($key !== null ? ['file_url' => FileStorage::url($key)] : []))->save();
+                ] + ($key !== null ? ['file_url' => $fileUrl] : []))->save();
 
                 return [$row->refresh(), $key !== null ? $old : null];
             });
@@ -177,6 +186,16 @@ class AssignmentController extends Controller
             FileStorage::delete($oldKey);
         }
 
+        if ($submission->status === 'GRADED') {
+            $this->notifications->send(
+                $user->id,
+                'ASSIGNMENT_GRADED',
+                "Задание автопроверено: {$assignment->title}",
+                "Оценка: {$submission->score}/{$assignment->max_score}. {$submission->feedback}",
+                "/lessons/{$assignment->lesson_id}",
+            );
+        }
+
         return response()->json(AssignmentPayload::submission($submission));
     }
 
@@ -191,6 +210,7 @@ class AssignmentController extends Controller
             'score' => $score,
             'feedback' => $feedback,
             'status' => 'GRADED',
+            'auto_graded' => false,
             'graded_at' => now('UTC'),
         ])->save();
 
@@ -203,6 +223,60 @@ class AssignmentController extends Controller
         );
 
         return response()->json(AssignmentPayload::submission($submission->refresh()));
+    }
+
+    /** Пакетная автопроверка всех непроверенных сдач по курсу. */
+    public function autoGradeCourse(Request $request, string $id): JsonResponse
+    {
+        $course = Course::query()->find($id);
+        if ($course === null) {
+            return response()->json(['error' => 'Курс не найден'], 404);
+        }
+        /** @var User $user */
+        $user = $request->user();
+        if ($user->cannot('manage', $course)) {
+            return response()->json(['error' => 'Автопроверку может запускать только преподаватель курса или администратор'], 403);
+        }
+
+        $assignments = Assignment::query()
+            ->whereHas('lesson.module', fn ($q) => $q->where('course_id', $id))
+            ->with(['submissions' => fn ($q) => $q->where('status', 'SUBMITTED')])
+            ->get();
+
+        $gradedCount = 0;
+        $updated = [];
+
+        foreach ($assignments as $assignment) {
+            foreach ($assignment->submissions as $submission) {
+                $auto = $this->autoGrader->evaluate($assignment, $submission->content, $submission->file_url, true);
+                if ($auto === null) {
+                    continue;
+                }
+                $submission->forceFill([
+                    'score' => $auto['score'],
+                    'feedback' => $auto['feedback'],
+                    'status' => 'GRADED',
+                    'auto_graded' => true,
+                    'graded_at' => now('UTC'),
+                ])->save();
+
+                $this->notifications->send(
+                    $submission->student_id,
+                    'ASSIGNMENT_GRADED',
+                    "Задание автопроверено: {$assignment->title}",
+                    "Оценка: {$auto['score']}/{$assignment->max_score}. {$auto['feedback']}",
+                    "/lessons/{$assignment->lesson_id}",
+                );
+
+                $gradedCount++;
+                $updated[] = AssignmentPayload::submission($submission->refresh());
+            }
+        }
+
+        return response()->json([
+            'gradedCount' => $gradedCount,
+            'submissions' => $updated,
+        ]);
     }
 
     /** Мои задания со статусами: курсы, на которые есть запись, и собственная сдача. */

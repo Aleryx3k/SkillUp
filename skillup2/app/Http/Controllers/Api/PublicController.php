@@ -86,7 +86,7 @@ class PublicController extends Controller
             ];
             $items = PublicCatalogCache::rememberCourses($cacheFilters, function () use ($categoryIds): array {
                 $query = CoursePayload::publicQuery()
-                    ->with(['teacher:id,full_name', 'categories:id,name,slug,kind'])
+                    ->with(['teacher:id,full_name', 'coTeacher:id,full_name', 'categories:id,name,slug,kind'])
                     ->orderByDesc('created_at')->orderByDesc('id');
                 if ($categoryIds !== []) {
                     $query->whereHas('categories', fn ($q) => $q->whereIn('categories.id', $categoryIds));
@@ -105,7 +105,7 @@ class PublicController extends Controller
         $term = mb_substr($trimmedSearch, 0, self::MAX_SEARCH);
         $like = '%'.addcslashes($term, '%_\\').'%';
         $query = CoursePayload::publicQuery()
-            ->with(['teacher:id,full_name', 'categories:id,name,slug,kind'])
+            ->with(['teacher:id,full_name', 'coTeacher:id,full_name', 'categories:id,name,slug,kind'])
             ->where(fn ($q) => $q->where('courses.title', 'like', $like)->orWhere('courses.description', 'like', $like))
             ->orderByDesc('created_at')->orderByDesc('id');
         if ($categoryIds !== []) {
@@ -164,6 +164,7 @@ class PublicController extends Controller
             ->with([
                 'categories:id,name,slug,kind',
                 'teacher:id,full_name,bio',
+                'coTeacher:id,full_name',
                 // Программа курса: только названия модулей и уроков (без видео, материалов и текстов).
                 'modules' => fn ($q) => $q->select('id', 'course_id', 'title', 'order_num')->orderBy('order_num')->orderBy('id'),
                 'modules.lessons' => fn ($q) => $q->select('id', 'module_id', 'title', 'order_num')->orderBy('order_num')->orderBy('id'),
@@ -185,9 +186,15 @@ class PublicController extends Controller
     {
         $items = PublicCatalogCache::rememberTeachers(function (): array {
             return User::query()->where('role', Role::TEACHER)
-                ->with(['coursesTaught' => fn ($q) => $q->select('id', 'title', 'teacher_id')->orderBy('title')])
+                ->with([
+                    'coursesTaught' => fn ($q) => $q->select('id', 'title', 'description', 'teacher_id', 'duration_hours', 'price')
+                        ->withCount('enrollments')
+                        ->with('categories:id,name,slug,kind')
+                        ->orderBy('title'),
+                    'coCourses' => fn ($q) => $q->select('id', 'title', 'co_teacher_id', 'duration_hours', 'price')->orderBy('title'),
+                ])
                 ->orderBy('full_name')->orderBy('id')->limit(200)->get()
-                ->filter(fn (User $t) => $t->bio !== null || $t->coursesTaught->isNotEmpty())
+                ->filter(fn (User $t) => $t->bio !== null || $t->coursesTaught->isNotEmpty() || $t->coCourses->isNotEmpty())
                 ->map(fn (User $t) => CoursePayload::publicTeacher($t))
                 ->values()
                 ->all();
@@ -199,7 +206,13 @@ class PublicController extends Controller
     public function teacher(string $id): JsonResponse
     {
         $teacher = User::query()->where('role', Role::TEACHER)
-            ->with(['coursesTaught' => fn ($q) => $q->select('id', 'title', 'teacher_id')->orderBy('title')])
+            ->with([
+                'coursesTaught' => fn ($q) => $q->select('id', 'title', 'description', 'teacher_id', 'duration_hours', 'price')
+                    ->withCount('enrollments')
+                    ->with('categories:id,name,slug,kind')
+                    ->orderBy('title'),
+                'coCourses' => fn ($q) => $q->select('id', 'title', 'co_teacher_id', 'duration_hours', 'price')->orderBy('title'),
+            ])
             ->find($id);
         if ($teacher === null) {
             return response()->json(['error' => 'Преподаватель не найден'], 404);

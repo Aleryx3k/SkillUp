@@ -7,12 +7,23 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * Таблица assignment_submissions (model AssignmentSubmission в backend/prisma/schema.prisma).
  * Массово присваиваются только поля, которые присылает клиент; остальное ставит сервер.
+ *
+ * @property string $id
+ * @property string $assignment_id
+ * @property string $student_id
+ * @property ?string $content
+ * @property ?string $file_url
+ * @property string $status
+ * @property ?int $score
+ * @property ?string $feedback
+ * @property bool $auto_graded
  */
 class AssignmentSubmission extends Model
 {
     protected $fillable = ['content', 'file_url'];
     protected $casts = [
         'score' => 'integer',
+        'auto_graded' => 'boolean',
         'submitted_at' => 'datetime',
         'graded_at' => 'datetime',
     ];
@@ -23,6 +34,7 @@ class AssignmentSubmission extends Model
         'status' => 'SUBMITTED',
         'score' => null,
         'feedback' => null,
+        'auto_graded' => false,
         'graded_at' => null,
     ];
     public const CREATED_AT = 'submitted_at';

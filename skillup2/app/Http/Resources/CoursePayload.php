@@ -46,10 +46,16 @@ final class CoursePayload
             'title' => $course->title,
             'description' => $course->description,
             'track' => $course->track,
+            'durationHours' => (int) $course->duration_hours,
+            'price' => (int) $course->price,
             'teacher' => $course->teacher === null ? null : [
                 'id' => $course->teacher->id,
                 'fullName' => $course->teacher->full_name,
             ],
+            'coTeacher' => $course->relationLoaded('coTeacher') && $course->coTeacher !== null ? [
+                'id' => $course->coTeacher->id,
+                'fullName' => $course->coTeacher->full_name,
+            ] : null,
             'modulesCount' => (int) $course->modules_count,
             'lessonsCount' => (int) $course->lessons_count,
             'studentsCount' => (int) $course->enrollments_count,
@@ -100,11 +106,45 @@ final class CoursePayload
     /** Карточка преподавателя на публичной витрине (/v1/public/teachers). */
     public static function publicTeacher(User $teacher): array
     {
+        $courses = $teacher->coursesTaught->map(function (Course $c) {
+            return [
+                'id' => $c->id,
+                'title' => $c->title,
+                'description' => $c->description,
+                'durationHours' => (int) $c->duration_hours,
+                'price' => (int) $c->price,
+                'studentsCount' => (int) ($c->getAttribute('enrollments_count') ?? 0),
+                'categories' => $c->relationLoaded('categories')
+                    ? $c->categories->map(fn (Category $cat) => [
+                        'id' => $cat->id,
+                        'name' => $cat->name,
+                        'slug' => $cat->slug,
+                        'kind' => $cat->kind,
+                    ])->all()
+                    : [],
+            ];
+        })->all();
+
+        $coCourses = $teacher->relationLoaded('coCourses')
+            ? $teacher->coCourses->map(fn (Course $c) => [
+                'id' => $c->id,
+                'title' => $c->title,
+                'durationHours' => (int) $c->duration_hours,
+                'price' => (int) $c->price,
+            ])->all()
+            : [];
+
+        $studentsCount = $teacher->coursesTaught->sum(fn (Course $c) => (int) ($c->getAttribute('enrollments_count') ?? 0));
+
         return [
             'id' => $teacher->id,
             'fullName' => $teacher->full_name,
             'bio' => $teacher->bio,
-            'courses' => $teacher->coursesTaught->map(fn ($c) => ['id' => $c->id, 'title' => $c->title])->all(),
+            'avatarUrl' => $teacher->avatar_url,
+            'coursesCount' => count($courses),
+            'studentsCount' => (int) $studentsCount,
+            'courses' => $courses,
+            'coCourses' => $coCourses,
         ];
     }
 

@@ -49,6 +49,8 @@ class CourseController extends Controller
             ->withCount('enrollments')
             ->with([
                 'teacher:id,full_name',
+                'coTeacher:id,full_name',
+                'categories:id,name,slug,kind',
                 'modules' => fn ($q) => $q->orderBy('order_num')->orderBy('id'),
                 'modules.lessons' => fn ($q) => $q->orderBy('order_num')->orderBy('id'),
             ])
@@ -84,7 +86,9 @@ class CourseController extends Controller
     {
         $course = Course::query()
             ->with([
-                'teacher:id,full_name,email',
+                'teacher:id,full_name,email,bio',
+                'coTeacher:id,full_name,bio',
+                'categories:id,name,slug,kind',
                 'modules' => fn ($q) => $q->orderBy('order_num')->orderBy('id'),
                 'modules.lessons' => fn ($q) => $q->orderBy('order_num')->orderBy('id'),
                 'modules.lessons.quizzes' => fn ($q) => $q->orderBy('id'),
@@ -120,11 +124,18 @@ class CourseController extends Controller
             return response()->json(['error' => 'Текст содержит недопустимые символы'], 400);
         }
 
+        $rawHours = Input::jsNumber($request->input('durationHours'));
+        $durationHours = is_nan($rawHours) || $rawHours <= 0 ? 24 : min(500, (int) round($rawHours));
+        $rawPrice = Input::jsNumber($request->input('price'));
+        $price = is_nan($rawPrice) || $rawPrice < 0 ? 0 : min(500000, (int) round($rawPrice));
+
         $course = (new Course)->forceFill([
             'title' => $title,
             'description' => $description,
             'teacher_id' => $request->user()->id,
             'track' => Input::track($request->input('track')),
+            'duration_hours' => $durationHours,
+            'price' => $price,
         ]);
         $course->save();
         PublicCatalogCache::forgetAll();
